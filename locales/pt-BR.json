@@ -110,5 +110,8 @@
     "FILTER_RESET": "🔄 Todos os filtros foram resetados.",
     "FILTER_ACTIVE": "Ativado",
     "FILTER_NONE_ACTIVE": "Nenhum filtro ativado.",
-    "FILTER_SELECT": "Selecione um filtro para ativar ou remover."
+    "FILTER_SELECT": "Selecione um filtro para ativar ou remover.",
+    "HISTORY_TITLE": "Histórico",
+    "HISTORY_EMPTY": "Ainda não há músicas no histórico.",
+    "HISTORY_FOOTER": "{0} salvas"
 }

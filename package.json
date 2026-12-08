@@ -5,7 +5,7 @@
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
-    "test": "node scripts/test-autoplay.js && node scripts/test-resilience.js",
+    "test": "node scripts/test-autoplay.js && node scripts/test-resilience.js && node scripts/test-remote-control.js && node scripts/test-playback-history.js && node scripts/test-watchdog.js",
     "docker:build": "docker build -t beatdock:latest .",
     "docker:up": "docker compose up -d",
     "docker:down": "docker compose down",

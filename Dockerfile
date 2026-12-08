@@ -21,6 +21,8 @@ RUN addgroup -g 1001 -S nodejs && \
 
 WORKDIR /app
 
+RUN mkdir -p /app/data && chown nodejs:nodejs /app/data
+
 # Copy node modules from builder
 COPY --from=builder --chown=nodejs:nodejs /app/node_modules ./node_modules
 

@@ -102,5 +102,8 @@
     "FILTER_RESET": "🔄 All filters have been reset.",
     "FILTER_ACTIVE": "Active",
     "FILTER_NONE_ACTIVE": "No filters active.",
-    "FILTER_SELECT": "Select a filter to apply or remove."
+    "FILTER_SELECT": "Select a filter to apply or remove.",
+    "HISTORY_TITLE": "Playback history",
+    "HISTORY_EMPTY": "No songs have been saved yet.",
+    "HISTORY_FOOTER": "{0} saved"
 }
