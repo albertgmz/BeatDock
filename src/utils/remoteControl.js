@@ -1,3 +1,5 @@
+const fs = require('fs');
+const path = require('path');
 const http = require('http');
 const crypto = require('crypto');
 const { URL } = require('url');
@@ -5,9 +7,15 @@ const { clearGuildLifecycleTimers, schedulePlayerUpdate } = require('./playerLif
 const { playbackHistory } = require('./playbackHistory');
 const logger = require('./logger');
 const { collectStatus } = require('./diagnostics');
+const { validatePlaybackQuery } = require('./queryGuard');
 
 const DEFAULT_PORT = 3000;
-const ACTIONS = new Set(['nowplaying', 'pause', 'skip', 'back', 'stop', 'shuffle', 'loop', 'volume', 'history', 'restart', 'status', 'logs']);
+const ACTIONS = new Set(['nowplaying', 'pause', 'skip', 'back', 'stop', 'shuffle', 'loop', 'volume', 'history', 'restart', 'status', 'logs', 'queue', 'search', 'play']);
+// Searching YouTube can take a few seconds, unlike the player commands.
+const SEARCH_TIMEOUT_MS = 8000;
+const SEARCH_LIMIT = 8;
+const QUEUE_LIMIT = 50;
+const PANEL_PATH = path.join(__dirname, '..', 'web', 'panel.html');
 const RESTART_DELAY_MS = 500;
 const locks = new Map();
 
@@ -68,6 +76,16 @@ function toSeconds(ms) {
 
 const LOOP_NAMES = { off: 'off', track: 'song', queue: 'queue' };
 
+function trackItem(track) {
+    return {
+        title: track?.info?.title || 'Unknown',
+        author: track?.info?.author || '',
+        duration: track?.info?.isStream ? null : toSeconds(track?.info?.duration),
+        uri: track?.info?.uri || null,
+        artwork: track?.info?.artworkUrl || null,
+    };
+}
+
 function nowPlaying(player) {
     const current = player?.queue?.current;
     if (!current) return { playing: false };
@@ -80,7 +98,41 @@ function nowPlaying(player) {
         duration: current.info?.isStream ? null : toSeconds(current.info?.duration),
         volume: Number.isFinite(player.volume) ? player.volume : null,
         loop: LOOP_NAMES[player.repeatMode] || 'off',
+        uri: current.info?.uri || null,
+        artwork: current.info?.artworkUrl || null,
+        queueLength: player.queue?.tracks?.length ?? 0,
     };
+}
+
+function queueState(player) {
+    const tracks = player?.queue?.tracks || [];
+    return {
+        current: player?.queue?.current ? trackItem(player.queue.current) : null,
+        tracks: tracks.slice(0, QUEUE_LIMIT).map(trackItem),
+        total: tracks.length,
+    };
+}
+
+function connectedNode(client) {
+    return [...(client.lavalink?.nodeManager?.nodes?.values() || [])].find((node) => node.connected) || null;
+}
+
+// Search with the player when there is one (same defaults as /play),
+// otherwise straight on a connected Lavalink node.
+async function searchTracks(client, player, query) {
+    const source = player || connectedNode(client);
+    if (!source) return { error: { status: 503, message: translate(client, 'LAVALINK_UNAVAILABLE') } };
+    const result = await source.search({ query }, null);
+    return { result };
+}
+
+async function readQuery(client, searchParams) {
+    const query = String(searchParams.get('q') || '').trim();
+    if (!query) return { error: { status: 400, message: 'Missing q (what to search for).' } };
+    if (query.length > 200) return { error: { status: 400, message: 'Search is limited to 200 characters.' } };
+    const safety = await validatePlaybackQuery(query);
+    if (!safety.allowed) return { error: { status: 400, message: translate(client, 'QUERY_NOT_ALLOWED') } };
+    return { query };
 }
 
 function nowPlayingText(client, state) {
@@ -169,6 +221,23 @@ async function runAction(client, player, action, searchParams) {
             player.setVolume(level);
             return { status: 200, message: translate(client, 'VOLUME_SET', level) };
         }
+        case 'play': {
+            const { query, error } = await readQuery(client, searchParams);
+            if (error) return error;
+            const found = await searchTracks(client, player, query);
+            if (found.error) return found.error;
+            const res = found.result;
+            if (!res?.tracks?.length) return { status: 404, message: translate(client, 'NO_RESULTS') };
+            const playNext = searchParams.get('next') === '1';
+            const isPlaylist = res.loadType === 'playlist';
+            const added = isPlaylist ? res.tracks : [res.tracks[0]];
+            player.queue.add(isPlaylist ? res.tracks : res.tracks[0], playNext ? 0 : undefined);
+            if (!player.playing && !player.paused) await player.play();
+            const title = isPlaylist
+                ? `${res.playlist?.name || res.playlist?.title || 'Playlist'} (${added.length})`
+                : added[0].info?.title || 'Unknown';
+            return { status: 200, message: `${playNext ? 'Playing next' : 'Added to queue'}: ${title}` };
+        }
         default:
             return { status: 404, message: 'Unknown action.' };
     }
@@ -249,6 +318,33 @@ function sendStatus(res, req, client, guildId) {
     writeResponse(res, req, 200, 'text/html; charset=utf-8', body);
 }
 
+let panelHtml = null;
+function readPanel() {
+    if (panelHtml === null) {
+        try {
+            panelHtml = fs.readFileSync(PANEL_PATH, 'utf8');
+        } catch (error) {
+            logger.error('Could not read the web panel:', error);
+            panelHtml = '';
+        }
+    }
+    return panelHtml;
+}
+
+// The panel page holds no data; it asks for the token and then calls the
+// same token-protected endpoints, so serving it without a token is safe.
+function sendPanel(res, req) {
+    const html = readPanel();
+    if (!html) {
+        sendJson(res, req, 500, { ok: false, error: 'panel missing' });
+        return;
+    }
+    writeResponse(res, req, 200, 'text/html; charset=utf-8', html, {
+        'Content-Security-Policy': "default-src 'self'; img-src 'self' https: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        'Referrer-Policy': 'no-referrer',
+    });
+}
+
 function createRemoteControlServer(client, options = {}) {
     const env = options.env || process.env;
     const token = String(options.token ?? env.CONTROL_TOKEN ?? '').trim();
@@ -287,6 +383,18 @@ function createRemoteControlServer(client, options = {}) {
                 url = new URL(req.url, 'http://127.0.0.1');
             } catch {
                 sendJson(res, req, 400, { ok: false, error: 'bad request' });
+                return;
+            }
+
+            const firstSegment = url.pathname.split('/').filter(Boolean)[0]?.toLowerCase();
+            if (firstSegment === 'panel') {
+                sendPanel(res, req);
+                return;
+            }
+            // A browser opening the bare address without a token lands on the panel.
+            if (!firstSegment && !url.searchParams.get('token') && !req.headers.authorization && wantsHtml(req)) {
+                res.writeHead(302, { ...CORS_HEADERS, Location: '/panel', 'Cache-Control': 'no-store' });
+                res.end();
                 return;
             }
 
@@ -338,11 +446,44 @@ function createRemoteControlServer(client, options = {}) {
                 return;
             }
             if (action === 'history') {
+                if (url.searchParams.get('format') === 'json') {
+                    sendJson(res, req, guildId ? 200 : 409, guildId
+                        ? { entries: playbackHistory.list(guildId).slice(0, 30) }
+                        : { ok: false, error: 'Set CONTROL_GUILD_ID to the Discord server id.' });
+                    return;
+                }
                 sendHistory(res, req, client, guildId);
                 return;
             }
 
             const player = guildId ? client.lavalink.getPlayer(guildId) : null;
+            if (action === 'queue') {
+                sendJson(res, req, 200, queueState(player));
+                return;
+            }
+            if (action === 'search') {
+                const { query, error } = await readQuery(client, url.searchParams);
+                if (error) {
+                    sendResult(res, req, error.status, error.message);
+                    return;
+                }
+                const found = await withTimeout(searchTracks(client, player, query), SEARCH_TIMEOUT_MS);
+                if (found.status === 504) {
+                    sendJson(res, req, 504, { ok: false, error: 'Timed out' });
+                    return;
+                }
+                if (found.error) {
+                    sendResult(res, req, found.error.status, found.error.message);
+                    return;
+                }
+                const result = found.result;
+                sendJson(res, req, 200, {
+                    loadType: result?.loadType || 'empty',
+                    playlist: result?.loadType === 'playlist' ? (result.playlist?.name || result.playlist?.title || 'Playlist') : null,
+                    tracks: (result?.tracks || []).slice(0, result?.loadType === 'playlist' ? QUEUE_LIMIT : SEARCH_LIMIT).map(trackItem),
+                });
+                return;
+            }
             if (action === 'nowplaying') {
                 const state = nowPlaying(player);
                 if (wantsHtml(req)) {
@@ -362,15 +503,20 @@ function createRemoteControlServer(client, options = {}) {
                 return;
             }
             if (!player) {
-                sendResult(res, req, 409, translate(client, 'NOTHING_PLAYING'));
+                // The web can't join a voice channel for you; /play in Discord does.
+                const message = action === 'play'
+                    ? 'The bot has to be in a voice channel first. Start something with /play in Discord.'
+                    : translate(client, 'NOTHING_PLAYING');
+                sendResult(res, req, 409, message);
                 return;
             }
 
             // The inner timeout frees the guild lock if Lavalink stalls; the
             // outer one bounds time spent waiting behind an earlier request.
+            const timeoutMs = action === 'play' ? SEARCH_TIMEOUT_MS : actionTimeoutMs;
             const result = await withTimeout(
-                withLock(guildId, () => withTimeout(runAction(client, player, action, url.searchParams), actionTimeoutMs)),
-                actionTimeoutMs,
+                withLock(guildId, () => withTimeout(runAction(client, player, action, url.searchParams), timeoutMs)),
+                timeoutMs,
             );
 
             if (!result.skipUpdate && result.status < 400) {

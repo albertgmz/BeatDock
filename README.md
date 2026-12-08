@@ -312,6 +312,12 @@ http://192.168.1.20:3000/logs?token=your_control_token
 
 `/pause` toggles pause and resume. `/loop` cycles song, queue and off.
 
+### Web panel
+
+Open `http://<host>:3000/panel` (or just `http://<host>:3000/` in a browser). The first time it asks for `CONTROL_TOKEN` and saves it in that browser only; `http://<host>:3000/panel?token=...` saves it and removes it from the address bar. It shows the current song with artwork and progress, all playback controls and a volume slider, a search box to add songs (or play them next), the queue, history, a status tab with the watchdog's actions and a restart button, and the recent logs. It works on phones, follows the browser language (English or Spanish), and refreshes every 2 seconds.
+
+The panel adds these endpoints, also token-protected: `/queue`, `/search?q=...`, `/play?q=...` (`&next=1` to play it next) and `/history?format=json`. Adding songs needs the bot to already be in a voice channel; start with `/play` in Discord. Anyone with the token can now also queue songs.
+
 ### When playback gets stuck
 
 - `/status` shows a snapshot of everything that can stall playback, with a one-line verdict on top (`OK`, or what is wrong). It covers the Discord connection and ping, the Lavalink node (connected, load, dropped audio frames), the player (voice connection, whether the position is moving, queue), the bot process (memory, event-loop delay), recent watchdog actions and the last warnings.

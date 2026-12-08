@@ -14,7 +14,11 @@ function fakeClient() {
         position: 73400,
         volume: 80,
         queue: {
-            tracks: [{ info: { title: 'Next' } }],
+            add(tracks, index) {
+                const list = [].concat(tracks);
+                if (index === 0) this.tracks.unshift(...list); else this.tracks.push(...list);
+            },
+            tracks: [{ info: { title: 'Next', author: 'B', duration: 61000, uri: 'https://example.com/next' } }],
             previous: [],
             current: { info: { title: 'Song', author: 'Artist', duration: 215900 } },
         },
@@ -25,6 +29,19 @@ function fakeClient() {
             this.skipped = (this.skipped || 0) + 1;
         },
         async destroy() { this.destroyed = true; },
+        async search({ query }) {
+            this.searches = (this.searches || 0) + 1;
+            if (query === 'nothing') return { loadType: 'empty', tracks: [] };
+            return {
+                loadType: 'search',
+                tracks: [
+                    { info: { title: `Found ${query}`, author: 'C', duration: 120000, uri: 'https://example.com/found', artworkUrl: 'https://example.com/a.jpg' } },
+                    { info: { title: 'Second', author: 'D', duration: 90000 } },
+                ],
+            };
+        },
+        playing: true,
+        async play() { this.playCalls = (this.playCalls || 0) + 1; },
         setVolume(level) { this.volume = level; },
         setRepeatMode(mode) { this.repeatMode = mode; },
     };
@@ -104,6 +121,7 @@ async function main() {
         assert.deepEqual(res.json, {
             playing: true, paused: false, title: 'Song', author: 'Artist',
             position: 73, duration: 215, volume: 80, loop: 'off',
+            uri: null, artwork: null, queueLength: 1,
         });
     });
 
@@ -207,6 +225,65 @@ async function main() {
         assert.match(res.body, /<!doctype html>/);
     });
 
+    await check('serves the panel page without a token', async () => {
+        const res = await request(port, '/panel');
+        assert.equal(res.status, 200);
+        assert.match(res.headers.get('content-type'), /text\/html/);
+        assert.match(res.headers.get('content-security-policy'), /default-src 'self'/);
+        assert.match(res.body, /BeatDock/);
+        assert.doesNotMatch(res.body, new RegExp(TOKEN));
+    });
+
+    await check('sends a browser at the bare address to the panel', async () => {
+        const response = await fetch(`http://127.0.0.1:${port}/`, { headers: { Accept: 'text/html' }, redirect: 'manual' });
+        assert.equal(response.status, 302);
+        assert.equal(response.headers.get('location'), '/panel');
+    });
+
+    await check('lists the queue as JSON', async () => {
+        const res = await request(port, `/queue?token=${TOKEN}`);
+        assert.equal(res.status, 200);
+        assert.equal(res.json.current.title, 'Song');
+        assert.equal(res.json.total, 1);
+        assert.deepEqual(res.json.tracks[0], { title: 'Next', author: 'B', duration: 61, uri: 'https://example.com/next', artwork: null });
+        const denied = await request(port, '/queue');
+        assert.equal(denied.status, 401);
+    });
+
+    await check('searches and returns tracks', async () => {
+        const res = await request(port, `/search?token=${TOKEN}&q=${encodeURIComponent('daft punk')}`);
+        assert.equal(res.status, 200);
+        assert.equal(res.json.tracks.length, 2);
+        assert.equal(res.json.tracks[0].title, 'Found daft punk');
+        assert.equal(res.json.tracks[0].artwork, 'https://example.com/a.jpg');
+        const missing = await request(port, `/search?token=${TOKEN}`);
+        assert.equal(missing.status, 400);
+    });
+
+    await check('adds a song, or plays it next', async () => {
+        const res = await request(port, `/play?token=${TOKEN}&q=hello`);
+        assert.equal(res.status, 200);
+        assert.match(res.json.message, /Added to queue: Found hello/);
+        assert.equal(client.player.queue.tracks.at(-1).info.title, 'Found hello');
+        const next = await request(port, `/play?token=${TOKEN}&q=first&next=1`);
+        assert.match(next.json.message, /Playing next: Found first/);
+        assert.equal(client.player.queue.tracks[0].info.title, 'Found first');
+        const none = await request(port, `/play?token=${TOKEN}&q=nothing`);
+        assert.equal(none.status, 404);
+        assert.equal(none.json.ok, false);
+    });
+
+    await check('rejects a blocked play query', async () => {
+        const res = await request(port, `/play?token=${TOKEN}&q=${encodeURIComponent('file:///etc/passwd')}`);
+        assert.equal(res.status, 400);
+    });
+
+    await check('returns history as JSON on request', async () => {
+        const res = await request(port, `/history?token=${TOKEN}&format=json`);
+        assert.equal(res.status, 200);
+        assert.ok(Array.isArray(res.json.entries));
+    });
+
     await check('stops playback', async () => {
         const res = await request(port, `/stop?token=${TOKEN}`);
         assert.equal(res.status, 200);
@@ -229,6 +306,9 @@ async function main() {
 
     await check('restarts once, even with nothing playing', async () => {
         client.lavalink.players.clear();
+        const play = await request(port, `/play?token=${TOKEN}&q=hello`);
+        assert.equal(play.status, 409, 'play without a voice channel');
+        assert.match(play.json.error, /voice channel/);
         const res = await request(port, `/restart?token=${TOKEN}`);
         assert.equal(res.status, 202);
         assert.match(res.body, /Restarting/);
