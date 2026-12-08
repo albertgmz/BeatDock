@@ -173,6 +173,26 @@ async function main() {
         await request(port, `/pause?token=${TOKEN}`);
     });
 
+    await check('reports status as JSON without the player lock', async () => {
+        const res = await request(port, `/status?token=${TOKEN}`);
+        assert.equal(res.status, 200);
+        assertCors(res);
+        assert.ok(res.json.process.uptimeSec >= 0);
+        assert.equal(res.json.player.track.title, 'Song');
+        assert.equal(typeof res.json.summary, 'string');
+    });
+
+    await check('serves recent logs as JSON and as a page', async () => {
+        const json = await request(port, `/logs?token=${TOKEN}&level=warn`);
+        assert.equal(json.status, 200);
+        assert.ok(Array.isArray(json.json.lines));
+        assert.ok(json.json.lines.every((line) => ['warn', 'error'].includes(line.level)));
+        const page = await request(port, `/logs?token=${TOKEN}`, { Accept: 'text/html' });
+        assert.match(page.body, /Newest first/);
+        const denied = await request(port, '/logs');
+        assert.equal(denied.status, 401);
+    });
+
     await check('serves history as an HTML page', async () => {
         const res = await request(port, `/history?token=${TOKEN}`);
         assert.match(res.headers.get('content-type'), /text\/html/);

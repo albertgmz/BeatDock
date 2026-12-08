@@ -26,6 +26,7 @@ const {
 const { verifyNodePlugins } = require('./utils/nodePluginCheck');
 const { startRemoteControl } = require('./utils/remoteControl');
 const { playbackHistory } = require('./utils/playbackHistory');
+const { createPlaybackWatchdog } = require('./utils/playbackWatchdog');
 const loadCommands = require('./handlers/commandHandler');
 const registerEvents = require('./handlers/eventHandler');
 const logger = require('./utils/logger');
@@ -329,6 +330,8 @@ function setupShutdown(client) {
             client.healthcheckHeartbeat = null;
         }
 
+        client.watchdog?.stop();
+
         if (client.remoteControl) {
             await new Promise((resolve) => client.remoteControl.close(resolve));
             client.remoteControl = null;
@@ -368,6 +371,8 @@ async function bootstrap() {
     registerEvents(client);
     setupShutdown(client);
     await client.login(process.env.TOKEN);
+    client.watchdog = createPlaybackWatchdog(client);
+    client.watchdog.start();
     client.remoteControl = await startRemoteControl(client);
     client.healthcheckHeartbeat = startHealthcheckHeartbeat();
 }

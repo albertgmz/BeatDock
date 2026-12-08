@@ -4,9 +4,10 @@ const { URL } = require('url');
 const { clearGuildLifecycleTimers, schedulePlayerUpdate } = require('./playerLifecycle');
 const { playbackHistory } = require('./playbackHistory');
 const logger = require('./logger');
+const { collectStatus } = require('./diagnostics');
 
 const DEFAULT_PORT = 3000;
-const ACTIONS = new Set(['nowplaying', 'pause', 'skip', 'back', 'stop', 'shuffle', 'loop', 'volume', 'history', 'restart']);
+const ACTIONS = new Set(['nowplaying', 'pause', 'skip', 'back', 'stop', 'shuffle', 'loop', 'volume', 'history', 'restart', 'status', 'logs']);
 const RESTART_DELAY_MS = 500;
 const locks = new Map();
 
@@ -223,6 +224,31 @@ function sendHistory(res, req, client, guildId) {
     sendHtml(res, req, guildId ? 200 : 409, inner);
 }
 
+const LOG_COLORS = { error: '#ff6b6b', warn: '#ffd166', cmd: '#c792ea', track: '#82aaff', debug: '#777' };
+
+function sendLogs(res, req, searchParams) {
+    const level = (searchParams.get('level') || '').toLowerCase();
+    const lines = logger.recent(level || undefined).slice(-300).reverse();
+    if (!wantsHtml(req)) {
+        sendJson(res, req, 200, { lines });
+        return;
+    }
+    const rows = lines.map((line) => `<div style="color:${LOG_COLORS[line.level] || '#ddd'};white-space:pre-wrap;border-bottom:1px solid #222;padding:2px 0">${escapeHtml(line.time.slice(11, 19))} ${escapeHtml(line.level.toUpperCase().padEnd(5))} ${escapeHtml(line.message)}</div>`).join('');
+    const body = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BeatDock logs</title><body style="margin:0;padding:12px;background:#111;color:#ddd;font:13px ui-monospace,Menlo,Consolas,monospace"><p style="font:15px system-ui">Newest first · ${lines.length} lines · filter: <a style="color:#82aaff" href="?token=${encodeURIComponent(searchParams.get('token') || '')}">all</a> · <a style="color:#ffd166" href="?token=${encodeURIComponent(searchParams.get('token') || '')}&amp;level=warn">warnings and errors</a></p>${rows || '<p>No log lines yet.</p>'}`;
+    writeResponse(res, req, 200, 'text/html; charset=utf-8', body);
+}
+
+function sendStatus(res, req, client, guildId) {
+    const status = collectStatus(client, { guildId, watchdog: client.watchdog });
+    if (!wantsHtml(req)) {
+        sendJson(res, req, 200, status);
+        return;
+    }
+    const ok = status.summary === 'OK';
+    const body = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BeatDock status</title><body style="margin:0;padding:12px;background:#111;color:#ddd;font:13px ui-monospace,Menlo,Consolas,monospace"><p style="font:20px system-ui;color:${ok ? '#7bd88f' : '#ff6b6b'}">${escapeHtml(status.summary)}</p><pre style="white-space:pre-wrap">${escapeHtml(JSON.stringify(status, null, 2))}</pre>`;
+    writeResponse(res, req, 200, 'text/html; charset=utf-8', body);
+}
+
 function createRemoteControlServer(client, options = {}) {
     const env = options.env || process.env;
     const token = String(options.token ?? env.CONTROL_TOKEN ?? '').trim();
@@ -301,6 +327,16 @@ function createRemoteControlServer(client, options = {}) {
             }
 
             const guildId = resolveGuildId(client, env);
+            // Read-only diagnostics skip the player lock so they answer even
+            // while a command is stuck.
+            if (action === 'status') {
+                sendStatus(res, req, client, guildId);
+                return;
+            }
+            if (action === 'logs') {
+                sendLogs(res, req, url.searchParams);
+                return;
+            }
             if (action === 'history') {
                 sendHistory(res, req, client, guildId);
                 return;

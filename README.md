@@ -282,6 +282,8 @@ All configuration is done through the `.env` file. Only `TOKEN` is required.
 | `CONTROL_TOKEN` | - | Password required on every remote-control URL |
 | `CONTROL_GUILD_ID` | - | Discord server id to control. Required when the bot is in more than one server |
 | `HISTORY_LIMIT` | `50` | Songs remembered per server for `/history`, saved in `./data` |
+| `WATCHDOG_AUTOFIX` | `true` | Try to fix playback that is stuck (see below). `false` only logs it |
+| `WATCHDOG_STUCK_MS` | `20000` | How long a playing song may make no progress before it counts as stuck |
 
 ### Remote control
 
@@ -304,9 +306,17 @@ http://192.168.1.20:3000/loop?token=your_control_token
 http://192.168.1.20:3000/volume/80?token=your_control_token
 http://192.168.1.20:3000/history?token=your_control_token
 http://192.168.1.20:3000/restart?token=your_control_token
+http://192.168.1.20:3000/status?token=your_control_token
+http://192.168.1.20:3000/logs?token=your_control_token
 ```
 
 `/pause` toggles pause and resume. `/loop` cycles song, queue and off.
+
+### When playback gets stuck
+
+- `/status` shows a snapshot of everything that can stall playback, with a one-line verdict on top (`OK`, or what is wrong). It covers the Discord connection and ping, the Lavalink node (connected, load, dropped audio frames), the player (voice connection, whether the position is moving, queue), the bot process (memory, event-loop delay), recent watchdog actions and the last warnings.
+- `/logs` shows the last 300 log lines, newest first. `/logs?level=warn` shows only warnings and errors. Both work while a command is stuck, and return JSON to scripts.
+- A watchdog checks every 5 seconds for a song that should be playing but has made no progress for `WATCHDOG_STUCK_MS`. That happens when the voice connection drops, Lavalink stops sending updates, or the position freezes. It first rejoins voice or restarts the song at the same spot. If the song is still stuck, it skips to the next song (or restarts this one from the start). If that fails too, it stops and logs an error suggesting `/restart`. Every step is logged and listed in `/status`. Stalls Lavalink reports itself (`trackStuck`, `trackError`) keep their existing handling. Paused songs, live streams and a disconnected Lavalink node (which reconnects on its own) are left alone.
 
 `/restart` restarts the bot process (not Lavalink) for when it stops responding. It drops the current queue, and the bot leaves the voice channel. Docker's `restart: unless-stopped` brings it back in about 15 seconds; outside Docker the bot just exits.
 
