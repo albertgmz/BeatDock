@@ -52,6 +52,17 @@ function parseUrlToken(token) {
     return null;
 }
 
+// A pasted link without https:// (e.g. "youtube.com/watch?v=...") would
+// otherwise be sent to Lavalink as a text search and find nothing.
+function normalizePlaybackQuery(query) {
+    const trimmed = String(query || '').trim();
+    if (!trimmed || /\s/.test(trimmed) || hasSearchPrefix(trimmed)) return trimmed;
+    if (/^(www\.|[a-z0-9-]+(\.[a-z0-9-]+)+)(:\d+)?\//i.test(trimmed)) {
+        return `https://${trimmed}`;
+    }
+    return trimmed;
+}
+
 async function validatePlaybackQueryInner(query) {
     const trimmed = String(query || '').trim();
     if (!trimmed || hasSearchPrefix(trimmed)) {
@@ -112,4 +123,4 @@ async function validatePlaybackQuery(query) {
     }
 }
 
-module.exports = { validatePlaybackQuery };
+module.exports = { validatePlaybackQuery, normalizePlaybackQuery };

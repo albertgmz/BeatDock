@@ -1,6 +1,6 @@
 const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const { isLavalinkAvailable, handleLavalinkError } = require('../utils/interactionHelpers');
-const { validatePlaybackQuery } = require('../utils/queryGuard');
+const { validatePlaybackQuery, normalizePlaybackQuery } = require('../utils/queryGuard');
 const { getValidVolume } = require('../utils/volumeValidator');
 const logger = require('../utils/logger');
 
@@ -19,7 +19,7 @@ module.exports = {
                 .setRequired(false)),
     async execute(interaction) {
         const { client, guild, member, options } = interaction;
-        const query = options.getString('query');
+        const query = normalizePlaybackQuery(options.getString('query'));
         const playNext = options.getBoolean('next') || false;
         const voiceChannel = member.voice.channel;
         const lang = client.defaultLanguage;
