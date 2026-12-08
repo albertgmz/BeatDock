@@ -24,6 +24,8 @@ const {
     clearGuild: clearFailureState,
 } = require('./utils/playbackFailureTracker');
 const { verifyNodePlugins } = require('./utils/nodePluginCheck');
+const { startRemoteControl } = require('./utils/remoteControl');
+const { playbackHistory } = require('./utils/playbackHistory');
 const loadCommands = require('./handlers/commandHandler');
 const registerEvents = require('./handlers/eventHandler');
 const logger = require('./utils/logger');
@@ -242,6 +244,7 @@ function registerLavalinkEvents(client) {
         });
         client.updatePresence();
 
+        playbackHistory.record(player.guildId, track);
         logger.track(`Now playing: ${track.info?.title} — ${track.info?.author}`);
     });
 
@@ -326,6 +329,11 @@ function setupShutdown(client) {
             client.healthcheckHeartbeat = null;
         }
 
+        if (client.remoteControl) {
+            await new Promise((resolve) => client.remoteControl.close(resolve));
+            client.remoteControl = null;
+        }
+
         client.publicNodeProvider?.destroy();
 
         searchSessions.destroy();
@@ -360,6 +368,7 @@ async function bootstrap() {
     registerEvents(client);
     setupShutdown(client);
     await client.login(process.env.TOKEN);
+    client.remoteControl = await startRemoteControl(client);
     client.healthcheckHeartbeat = startHealthcheckHeartbeat();
 }
 

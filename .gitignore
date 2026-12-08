@@ -145,6 +145,7 @@ start.bat
 
 # Docker volumes
 docker-volumes/
+data/
 
 # Build artifacts
 build/
