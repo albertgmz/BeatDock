@@ -1,0 +1,665 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0f1115">
+<meta name="referrer" content="no-referrer">
+<title>BeatDock</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --panel-2: #1e222b; --line: #2a2f3a;
+    --text: #e8eaf0; --muted: #9aa3b2; --accent: #7c9cff; --accent-2: #a78bfa;
+    --ok: #4ade80; --warn: #fbbf24; --bad: #f87171; --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 0; background: none; }
+  button:disabled { opacity: .4; cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .hidden { display: none !important; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+
+  header { display: flex; align-items: center; gap: 12px; }
+  header h1 { font-size: 20px; margin: 0; letter-spacing: .2px; }
+  header h1 span { background: linear-gradient(90deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .pill { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); font-size: 13px; max-width: 60%; }
+  .pill span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .dot.bad { background: var(--bad); box-shadow: 0 0 8px var(--bad); }
+  .icon-btn { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; color: var(--muted); }
+  .icon-btn:hover { background: var(--panel-2); color: var(--text); }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+
+  .now { display: grid; grid-template-columns: 132px 1fr; gap: 18px; align-items: center; }
+  .art { width: 132px; height: 132px; border-radius: 12px; background: linear-gradient(135deg, #2b3350, #3b2b55); display: grid; place-items: center; overflow: hidden; color: #ffffff55; font-size: 44px; }
+  .art img { width: 100%; height: 100%; object-fit: cover; }
+  .meta { min-width: 0; }
+  .title { font-size: 19px; font-weight: 650; margin: 0 0 2px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .title a { color: inherit; text-decoration: none; }
+  .title a:hover { text-decoration: underline; }
+  .author { color: var(--muted); margin: 0 0 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar { height: 6px; background: var(--panel-2); border-radius: 99px; overflow: hidden; }
+  .bar > div { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width .5s linear; }
+  .times { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; margin-top: 4px; font-variant-numeric: tabular-nums; }
+
+  .controls { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+  .ctl { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: var(--panel-2); border: 1px solid var(--line); }
+  .ctl:hover:not(:disabled) { border-color: var(--accent); }
+  .ctl.main { width: 60px; height: 60px; background: linear-gradient(135deg, var(--accent), var(--accent-2)); border: 0; color: #0f1115; }
+  .ctl.on { border-color: var(--accent); color: var(--accent); }
+  .ctl .badge { position: absolute; font-size: 9px; font-weight: 700; transform: translate(12px, 12px); background: var(--accent); color: #0f1115; border-radius: 6px; padding: 0 3px; }
+  .ctl { position: relative; }
+  svg { width: 20px; height: 20px; fill: currentColor; }
+  .ctl.main svg { width: 26px; height: 26px; }
+
+  .volume { display: flex; align-items: center; gap: 10px; margin-top: 14px; color: var(--muted); }
+  .volume input { flex: 1; accent-color: var(--accent); }
+  .volume output { width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
+
+  .search { display: flex; gap: 8px; }
+  .search input { flex: 1; min-width: 0; padding: 11px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); }
+  .btn { padding: 10px 16px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); white-space: nowrap; }
+  .btn:hover:not(:disabled) { border-color: var(--accent); }
+  .btn.primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #0f1115; border: 0; font-weight: 600; }
+  .btn.danger { color: var(--bad); }
+  .btn.small { padding: 6px 10px; font-size: 13px; }
+  .hint { color: var(--muted); font-size: 13px; margin: 8px 2px 0; }
+
+  .list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; }
+  .row { display: grid; grid-template-columns: 44px 1fr auto; gap: 12px; align-items: center; padding: 6px; border-radius: 10px; }
+  .row:hover { background: var(--panel-2); }
+  .row .thumb { width: 44px; height: 44px; border-radius: 8px; background: var(--panel-2); overflow: hidden; display: grid; place-items: center; color: var(--muted); font-size: 13px; }
+  .row .thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .row .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .a { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .actions { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .empty { color: var(--muted); padding: 12px 6px; }
+
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: -4px -4px 8px; padding: 0 4px; overflow-x: auto; }
+  .tab { padding: 10px 14px; color: var(--muted); border-bottom: 2px solid transparent; white-space: nowrap; }
+  .tab[aria-selected="true"] { color: var(--text); border-color: var(--accent); }
+  .tab .count { font-size: 12px; color: var(--muted); margin-left: 4px; }
+
+  .status-head { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 600; margin-bottom: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+  .stat { background: var(--panel-2); border-radius: 10px; padding: 10px 12px; }
+  .stat .k { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .5px; }
+  .stat .v { font-weight: 600; margin-top: 2px; word-break: break-word; }
+  .stat .v.ok { color: var(--ok); } .stat .v.bad { color: var(--bad); } .stat .v.warn { color: var(--warn); }
+  h3 { font-size: 14px; color: var(--muted); font-weight: 600; margin: 16px 0 6px; text-transform: uppercase; letter-spacing: .5px; }
+  .incident { padding: 8px 10px; border-left: 3px solid var(--warn); background: var(--panel-2); border-radius: 6px; margin-bottom: 6px; font-size: 13px; }
+  .incident.bad { border-color: var(--bad); }
+  .incident .when { color: var(--muted); }
+
+  .logs { font: 12.5px/1.5 ui-monospace, Menlo, Consolas, monospace; max-height: 60vh; overflow: auto; background: #0b0d11; border-radius: 10px; padding: 8px 10px; }
+  .logs div { white-space: pre-wrap; word-break: break-word; border-bottom: 1px solid #161a22; padding: 2px 0; }
+  .lvl-error { color: var(--bad); } .lvl-warn { color: var(--warn); } .lvl-cmd { color: #c792ea; } .lvl-track { color: #82aaff; } .lvl-debug { color: #6b7280; }
+  .toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+  .toolbar label { color: var(--muted); font-size: 13px; display: flex; gap: 6px; align-items: center; }
+
+  .gate { max-width: 420px; margin: 12vh auto 0; }
+  .gate h2 { margin: 0 0 6px; }
+  .gate p { color: var(--muted); margin: 0 0 14px; }
+  .gate form { display: grid; gap: 10px; }
+  .gate input { padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); }
+  .error { color: var(--bad); font-size: 14px; min-height: 1.2em; }
+
+  .toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(20px); background: var(--panel-2); border: 1px solid var(--line); padding: 10px 16px; border-radius: 12px; opacity: 0; transition: .25s; pointer-events: none; max-width: 90vw; box-shadow: 0 8px 30px #0008; }
+  .toast.show { opacity: 1; transform: translateX(-50%); }
+  .toast.bad { border-color: var(--bad); }
+
+  @media (max-width: 560px) {
+    .now { grid-template-columns: 1fr; text-align: center; }
+    .art { width: 180px; height: 180px; margin: 0 auto; }
+    .author { margin-bottom: 10px; }
+    .row { grid-template-columns: 40px 1fr; }
+    .row .actions { grid-column: 2; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+
+<div class="gate card hidden" id="gate">
+  <h2>BeatDock</h2>
+  <p data-i18n="gateText"></p>
+  <form id="gateForm">
+    <input id="tokenInput" type="password" autocomplete="current-password" required data-i18n-placeholder="tokenPlaceholder">
+    <button class="btn primary" type="submit" data-i18n="connect"></button>
+    <div class="error" id="gateError" role="alert"></div>
+  </form>
+</div>
+
+<div class="wrap hidden" id="app">
+  <header>
+    <h1><span>BeatDock</span></h1>
+    <button class="pill" id="statusPill" type="button" data-i18n-title="openStatus"><span class="dot" id="statusDot"></span><span id="statusText">…</span></button>
+    <button class="icon-btn" id="logout" type="button" data-i18n-title="forget" aria-label="Forget token">
+      <svg viewBox="0 0 24 24"><path d="M10 17v-3H3v-4h7V7l5 5-5 5zm9-14H12v2h7v14h-7v2h7a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2z"/></svg>
+    </button>
+  </header>
+
+  <section class="card" aria-live="polite">
+    <div class="now">
+      <div class="art" id="art">♪</div>
+      <div class="meta">
+        <p class="title" id="title"></p>
+        <p class="author" id="author"></p>
+        <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="barWrap"><div id="bar"></div></div>
+        <div class="times"><span id="pos">0:00</span><span id="dur">0:00</span></div>
+      </div>
+    </div>
+    <div class="controls">
+      <button class="ctl" id="shuffleBtn" type="button" data-i18n-title="shuffle"><svg viewBox="0 0 24 24"><path d="M10.6 9.2 5.4 4 4 5.4l5.2 5.2 1.4-1.4zM14.5 4l2 2L4 18.6 5.4 20 18 7.5l2 2V4h-5.5zm.3 9.4-1.4 1.4 3.1 3.1-2 2.1H20v-5.5l-2 2-3.2-3.1z"/></svg></button>
+      <button class="ctl" id="backBtn" type="button" data-i18n-title="back"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
+      <button class="ctl main" id="pauseBtn" type="button" data-i18n-title="pause"><svg viewBox="0 0 24 24" id="pauseIcon"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg></button>
+      <button class="ctl" id="skipBtn" type="button" data-i18n-title="skip"><svg viewBox="0 0 24 24"><path d="m6 18 8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button>
+      <button class="ctl" id="loopBtn" type="button" data-i18n-title="loop"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg><span class="badge hidden" id="loopBadge"></span></button>
+      <button class="ctl" id="stopBtn" type="button" data-i18n-title="stop"><svg viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg></button>
+    </div>
+    <div class="volume">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4z"/></svg>
+      <input type="range" min="1" max="100" id="volume" data-i18n-aria="volume">
+      <output id="volumeOut">–</output>
+    </div>
+  </section>
+
+  <section class="card">
+    <form class="search" id="searchForm" role="search">
+      <input id="searchInput" type="search" maxlength="200" autocomplete="off" data-i18n-placeholder="searchPlaceholder" data-i18n-aria="search">
+      <button class="btn primary" type="submit" id="searchBtn" data-i18n="search"></button>
+    </form>
+    <p class="hint" id="searchHint" data-i18n="searchHint"></p>
+    <ul class="list" id="results"></ul>
+  </section>
+
+  <section class="card">
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" data-tab="queue" aria-selected="true"><span data-i18n="queue"></span><span class="count" id="queueCount"></span></button>
+      <button class="tab" role="tab" data-tab="history" aria-selected="false" data-i18n="history"></button>
+      <button class="tab" role="tab" data-tab="status" aria-selected="false" data-i18n="status"></button>
+      <button class="tab" role="tab" data-tab="logs" aria-selected="false" data-i18n="logs"></button>
+    </div>
+    <div data-panel="queue"><ul class="list" id="queueList"></ul></div>
+    <div data-panel="history" class="hidden"><ul class="list" id="historyList"></ul></div>
+    <div data-panel="status" class="hidden" id="statusPanel"></div>
+    <div data-panel="logs" class="hidden">
+      <div class="toolbar">
+        <label><input type="checkbox" id="problemsOnly"> <span data-i18n="problemsOnly"></span></label>
+        <button class="btn small" id="refreshLogs" type="button" data-i18n="refresh"></button>
+      </div>
+      <div class="logs" id="logs"></div>
+    </div>
+  </section>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const STRINGS = {
+    en: {
+      gateText: 'Enter the control token (CONTROL_TOKEN in the bot\'s .env). It is saved in this browser only.',
+      tokenPlaceholder: 'Control token', connect: 'Connect', badToken: 'Wrong token.', unreachable: 'Cannot reach the bot.',
+      openStatus: 'Open status', forget: 'Forget token on this browser',
+      nothing: 'Nothing playing', nothingHint: 'Start something with /play in Discord, then control it here.',
+      shuffle: 'Shuffle queue', back: 'Previous', pause: 'Pause / resume', skip: 'Next', loop: 'Loop (off → song → queue)', stop: 'Stop and leave',
+      volume: 'Volume', search: 'Search', searchPlaceholder: 'Search a song or paste a link',
+      searchHint: 'The bot has to be in a voice channel to add songs.', add: 'Add', next: 'Next', playlist: 'Add whole playlist',
+      queue: 'Queue', history: 'History', status: 'Status', logs: 'Logs', emptyQueue: 'The queue is empty.', emptyHistory: 'No songs yet.',
+      noResults: 'No results.', searching: 'Searching…', problemsOnly: 'Problems only', refresh: 'Refresh', noLogs: 'No log lines.',
+      confirmStop: 'Stop playback and leave the voice channel?', confirmRestart: 'Restart the bot? The queue is lost and it rejoins nothing until someone uses /play.',
+      restart: 'Restart bot', restarting: 'Restarting… back in about 15 s', live: 'LIVE',
+      discord: 'Discord', lavalink: 'Lavalink', voice: 'Voice', updates: 'Last update', memory: 'Memory', loopLag: 'Event-loop delay', uptime: 'Uptime',
+      frames: 'Dropped audio', watchdog: 'Watchdog', incidents: 'Watchdog actions', problems: 'Recent warnings', none: 'None',
+      connected: 'connected', disconnected: 'disconnected', on: 'on', off: 'off', ago: 'ago', autofix: 'auto-fix',
+    },
+    es: {
+      gateText: 'Escribe el token de control (CONTROL_TOKEN en el .env del bot). Solo se guarda en este navegador.',
+      tokenPlaceholder: 'Token de control', connect: 'Conectar', badToken: 'Token incorrecto.', unreachable: 'No se puede contactar con el bot.',
+      openStatus: 'Ver estado', forget: 'Olvidar el token en este navegador',
+      nothing: 'No suena nada', nothingHint: 'Empieza algo con /play en Discord y contrólalo desde aquí.',
+      shuffle: 'Mezclar cola', back: 'Anterior', pause: 'Pausa / reanudar', skip: 'Siguiente', loop: 'Repetir (no → canción → cola)', stop: 'Parar y salir',
+      volume: 'Volumen', search: 'Buscar', searchPlaceholder: 'Busca una canción o pega un enlace',
+      searchHint: 'El bot tiene que estar en un canal de voz para añadir canciones.', add: 'Añadir', next: 'Siguiente', playlist: 'Añadir playlist completa',
+      queue: 'Cola', history: 'Historial', status: 'Estado', logs: 'Logs', emptyQueue: 'La cola está vacía.', emptyHistory: 'Aún no hay canciones.',
+      noResults: 'Sin resultados.', searching: 'Buscando…', problemsOnly: 'Solo problemas', refresh: 'Actualizar', noLogs: 'No hay mensajes.',
+      confirmStop: '¿Parar la música y salir del canal de voz?', confirmRestart: '¿Reiniciar el bot? Se pierde la cola y no vuelve a entrar al canal hasta que alguien use /play.',
+      restart: 'Reiniciar bot', restarting: 'Reiniciando… vuelve en unos 15 s', live: 'EN VIVO',
+      discord: 'Discord', lavalink: 'Lavalink', voice: 'Voz', updates: 'Última actualización', memory: 'Memoria', loopLag: 'Retraso del proceso', uptime: 'Encendido',
+      frames: 'Audio perdido', watchdog: 'Vigilante', incidents: 'Acciones del vigilante', problems: 'Avisos recientes', none: 'Ninguno',
+      connected: 'conectado', disconnected: 'desconectado', on: 'activo', off: 'apagado', ago: 'hace', autofix: 'auto-arreglo',
+    },
+  };
+  const lang = (navigator.language || 'en').toLowerCase().startsWith('es') ? 'es' : 'en';
+  const t = (key) => STRINGS[lang][key] ?? STRINGS.en[key] ?? key;
+  document.documentElement.lang = lang;
+
+  const $ = (id) => document.getElementById(id);
+  const TOKEN_KEY = 'beatdock.token';
+  let token = '';
+
+  // ---------- helpers ----------
+  function el(tag, props = {}, children = []) {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(props)) {
+      if (key === 'class') node.className = value;
+      else if (key === 'text') node.textContent = value;
+      else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+      else node.setAttribute(key, value);
+    }
+    for (const child of [].concat(children)) if (child) node.append(child);
+    return node;
+  }
+
+  function fmt(seconds) {
+    if (seconds == null || !Number.isFinite(seconds)) return '';
+    const s = Math.max(0, Math.floor(seconds));
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = String(s % 60).padStart(2, '0');
+    return h ? `${h}:${String(m).padStart(2, '0')}:${r}` : `${m}:${r}`;
+  }
+
+  function safeImage(url) {
+    try { return url && new URL(url).protocol === 'https:' ? url : null; } catch { return null; }
+  }
+
+  function thumb(url) {
+    const src = safeImage(url);
+    return el('div', { class: 'thumb' }, src ? el('img', { src, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : '♪');
+  }
+
+  let toastTimer;
+  function toast(message, bad = false) {
+    const node = $('toast');
+    node.textContent = message;
+    node.classList.toggle('bad', bad);
+    node.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => node.classList.remove('show'), 3200);
+  }
+
+  class AuthError extends Error {}
+
+  async function api(path, { timeout = 10000 } = {}) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeout);
+    try {
+      const response = await fetch(path, {
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      if (response.status === 401) throw new AuthError(t('badToken'));
+      const body = await response.json().catch(() => ({}));
+      return { status: response.status, ok: response.ok, body };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  // Runs a command, shows its message, refreshes the view.
+  async function command(path, { timeout } = {}) {
+    try {
+      const { ok, body } = await api(path, { timeout });
+      toast(body.message || body.error || (ok ? 'OK' : 'Error'), !ok);
+      refreshNow(); refreshQueue();
+      return ok;
+    } catch (error) {
+      handleError(error);
+      return false;
+    }
+  }
+
+  function handleError(error) {
+    if (error instanceof AuthError) { showGate(error.message); return; }
+    toast(error.name === 'AbortError' ? t('unreachable') : (error.message || t('unreachable')), true);
+  }
+
+  // ---------- now playing ----------
+  let now = { playing: false };
+  let nowAt = Date.now();
+
+  function renderNow() {
+    const playing = now.playing;
+    const title = $('title');
+    title.replaceChildren();
+    if (playing && now.uri && /^https:\/\//.test(now.uri)) {
+      title.append(el('a', { href: now.uri, target: '_blank', rel: 'noopener noreferrer', text: now.title }));
+    } else {
+      title.textContent = playing ? now.title : t('nothing');
+    }
+    $('author').textContent = playing ? now.author : t('nothingHint');
+
+    const art = $('art');
+    const src = playing ? safeImage(now.artwork) : null;
+    const current = art.querySelector('img');
+    if (src) {
+      if (!current || current.getAttribute('src') !== src) art.replaceChildren(el('img', { src, alt: '', referrerpolicy: 'no-referrer' }));
+    } else if (art.textContent !== '♪' || current) {
+      art.replaceChildren('♪');
+    }
+
+    $('pauseIcon').innerHTML = !playing || now.paused
+      ? '<path d="M8 5v14l11-7z"/>'
+      : '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';
+
+    for (const id of ['backBtn', 'pauseBtn', 'skipBtn', 'shuffleBtn', 'loopBtn', 'stopBtn', 'volume']) $(id).disabled = !playing;
+
+    const loop = now.loop || 'off';
+    $('loopBtn').classList.toggle('on', loop !== 'off');
+    $('loopBadge').classList.toggle('hidden', loop === 'off');
+    $('loopBadge').textContent = loop === 'song' ? '1' : loop === 'queue' ? '∞' : '';
+
+    if (playing && document.activeElement !== $('volume') && !volumeDirty) {
+      $('volume').value = now.volume ?? 80;
+      $('volumeOut').textContent = now.volume ?? '–';
+    }
+    if (!playing) $('volumeOut').textContent = '–';
+    $('queueCount').textContent = playing && now.queueLength ? `(${now.queueLength})` : '';
+    tickProgress();
+  }
+
+  function tickProgress() {
+    const playing = now.playing;
+    const live = playing && now.duration == null;
+    let position = now.position || 0;
+    if (playing && !now.paused) position += (Date.now() - nowAt) / 1000;
+    if (now.duration) position = Math.min(position, now.duration);
+    const pct = playing && now.duration ? (position / now.duration) * 100 : live ? 100 : 0;
+    $('bar').style.width = `${pct}%`;
+    $('barWrap').setAttribute('aria-valuenow', String(Math.round(pct)));
+    $('pos').textContent = playing ? fmt(position) : '0:00';
+    $('dur').textContent = live ? t('live') : playing ? fmt(now.duration) : '0:00';
+  }
+
+  async function refreshNow() {
+    try {
+      const { body } = await api('/nowplaying', { timeout: 5000 });
+      now = body; nowAt = Date.now();
+      renderNow();
+    } catch (error) {
+      if (error instanceof AuthError) showGate(error.message);
+    }
+  }
+
+  // ---------- volume ----------
+  let volumeDirty = false;
+  let volumeTimer;
+  $('volume').addEventListener('input', (event) => {
+    volumeDirty = true;
+    $('volumeOut').textContent = event.target.value;
+    clearTimeout(volumeTimer);
+    volumeTimer = setTimeout(async () => {
+      await command(`/volume/${event.target.value}`);
+      volumeDirty = false;
+    }, 250);
+  });
+
+  // ---------- controls ----------
+  $('pauseBtn').addEventListener('click', () => command('/pause'));
+  $('skipBtn').addEventListener('click', () => command('/skip'));
+  $('backBtn').addEventListener('click', () => command('/back'));
+  $('shuffleBtn').addEventListener('click', () => command('/shuffle'));
+  $('loopBtn').addEventListener('click', () => command('/loop'));
+  $('stopBtn').addEventListener('click', () => { if (confirm(t('confirmStop'))) command('/stop'); });
+
+  // ---------- search ----------
+  $('searchForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const q = $('searchInput').value.trim();
+    if (!q) return;
+    const list = $('results');
+    list.replaceChildren(el('li', { class: 'empty', text: t('searching') }));
+    $('searchBtn').disabled = true;
+    try {
+      const { ok, body } = await api(`/search?q=${encodeURIComponent(q)}`, { timeout: 12000 });
+      list.replaceChildren();
+      if (!ok) { list.append(el('li', { class: 'empty', text: body.error || t('noResults') })); return; }
+      if (!body.tracks?.length) { list.append(el('li', { class: 'empty', text: t('noResults') })); return; }
+      if (body.loadType === 'playlist') {
+        list.append(el('li', { class: 'row' }, [
+          thumb(body.tracks[0]?.artwork),
+          el('div', {}, [el('div', { class: 't', text: body.playlist || 'Playlist' }), el('div', { class: 'a', text: `${body.tracks.length} ♪` })]),
+          el('div', { class: 'actions' }, [el('button', { class: 'btn small primary', type: 'button', text: t('playlist'), onclick: () => command(`/play?q=${encodeURIComponent(q)}`, { timeout: 12000 }) })]),
+        ]));
+        return;
+      }
+      for (const track of body.tracks) {
+        const target = track.uri || `${track.title} ${track.author}`;
+        list.append(el('li', { class: 'row' }, [
+          thumb(track.artwork),
+          el('div', { style: 'min-width:0' }, [el('div', { class: 't', text: track.title }), el('div', { class: 'a', text: track.author })]),
+          el('div', { class: 'actions' }, [
+            el('span', { text: track.duration == null ? t('live') : fmt(track.duration) }),
+            el('button', { class: 'btn small', type: 'button', text: t('next'), onclick: () => command(`/play?next=1&q=${encodeURIComponent(target)}`, { timeout: 12000 }) }),
+            el('button', { class: 'btn small primary', type: 'button', text: t('add'), onclick: () => command(`/play?q=${encodeURIComponent(target)}`, { timeout: 12000 }) }),
+          ]),
+        ]));
+      }
+    } catch (error) {
+      list.replaceChildren();
+      handleError(error);
+    } finally {
+      $('searchBtn').disabled = false;
+    }
+  });
+
+  // ---------- tabs ----------
+  let activeTab = 'queue';
+  for (const tab of document.querySelectorAll('.tab')) {
+    tab.addEventListener('click', () => selectTab(tab.dataset.tab));
+  }
+  function selectTab(name) {
+    activeTab = name;
+    for (const tab of document.querySelectorAll('.tab')) tab.setAttribute('aria-selected', String(tab.dataset.tab === name));
+    for (const panel of document.querySelectorAll('[data-panel]')) panel.classList.toggle('hidden', panel.dataset.panel !== name);
+    if (name === 'queue') refreshQueue();
+    if (name === 'history') refreshHistory();
+    if (name === 'status') refreshStatus();
+    if (name === 'logs') refreshLogs();
+  }
+  $('statusPill').addEventListener('click', () => selectTab('status'));
+
+  function trackRow(item, extra) {
+    return el('li', { class: 'row' }, [
+      thumb(item.artwork),
+      el('div', { style: 'min-width:0' }, [el('div', { class: 't', text: item.title }), el('div', { class: 'a', text: item.author || '' })]),
+      el('div', { class: 'actions' }, extra),
+    ]);
+  }
+
+  async function refreshQueue() {
+    if (activeTab !== 'queue') return;
+    try {
+      const { body } = await api('/queue', { timeout: 5000 });
+      const list = $('queueList');
+      list.replaceChildren();
+      if (!body.tracks?.length) { list.append(el('li', { class: 'empty', text: t('emptyQueue') })); return; }
+      body.tracks.forEach((item, index) => list.append(trackRow(item, [el('span', { text: `${index + 1} · ${item.duration == null ? t('live') : fmt(item.duration)}` })])));
+      if (body.total > body.tracks.length) list.append(el('li', { class: 'empty', text: `+${body.total - body.tracks.length}` }));
+    } catch (error) { handleError(error); }
+  }
+
+  async function refreshHistory() {
+    try {
+      const { ok, body } = await api('/history?format=json', { timeout: 5000 });
+      const list = $('historyList');
+      list.replaceChildren();
+      if (!ok) { list.append(el('li', { class: 'empty', text: body.error || '' })); return; }
+      if (!body.entries?.length) { list.append(el('li', { class: 'empty', text: t('emptyHistory') })); return; }
+      for (const entry of body.entries) {
+        const target = entry.uri || `${entry.title} ${entry.author || ''}`;
+        const when = entry.playedAt ? new Date(entry.playedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+        list.append(trackRow({ title: entry.title, author: entry.author, artwork: entry.artworkUrl || entry.artwork }, [
+          el('span', { text: when }),
+          el('button', { class: 'btn small', type: 'button', text: t('add'), onclick: () => command(`/play?q=${encodeURIComponent(target)}`, { timeout: 12000 }) }),
+        ]));
+      }
+    } catch (error) { handleError(error); }
+  }
+
+  // ---------- status ----------
+  function stat(label, value, tone) {
+    return el('div', { class: 'stat' }, [el('div', { class: 'k', text: label }), el('div', { class: `v ${tone || ''}`, text: value })]);
+  }
+
+  function renderPill(status) {
+    const ok = status.summary === 'OK';
+    $('statusDot').className = `dot ${ok ? 'ok' : 'bad'}`;
+    $('statusText').textContent = status.summary;
+  }
+
+  async function refreshStatus() {
+    try {
+      const { body: s } = await api('/status', { timeout: 5000 });
+      renderPill(s);
+      if (activeTab !== 'status') return;
+      const panel = $('statusPanel');
+      const ok = s.summary === 'OK';
+      const node = Array.isArray(s.lavalink) ? s.lavalink.find((n) => n.connected) || s.lavalink[0] : null;
+      const frames = node?.frameStats;
+      const lost = frames && frames.sent ? Math.round(((frames.nulled + frames.deficit) / (frames.sent + frames.nulled + frames.deficit)) * 1000) / 10 : null;
+      const player = s.player;
+      const items = [
+        stat(t('discord'), s.discord?.ready ? `${t('connected')} · ${s.discord.pingMs ?? '?'} ms` : t('disconnected'), s.discord?.ready ? 'ok' : 'bad'),
+        stat(t('lavalink'), node?.connected ? t('connected') : t('disconnected'), node?.connected ? 'ok' : 'bad'),
+        stat(t('frames'), lost == null ? '–' : `${lost}%`, lost > 5 ? 'bad' : lost > 1 ? 'warn' : 'ok'),
+        stat(t('voice'), player ? (player.voiceConnected ? `${t('connected')} · ${player.ping?.voiceMs ?? '?'} ms` : t('disconnected')) : '–', player ? (player.voiceConnected ? 'ok' : 'bad') : ''),
+        stat(t('updates'), player?.lastUpdateAgoMs != null ? `${t('ago')} ${Math.round(player.lastUpdateAgoMs / 1000)} s` : '–', player?.lastUpdateAgoMs > 10000 && player?.playing && !player?.paused ? 'bad' : ''),
+        stat(t('memory'), s.process?.memoryMb ? `${s.process.memoryMb.rss} MB` : '–'),
+        stat(t('loopLag'), s.process?.eventLoopDelayMs ? `${s.process.eventLoopDelayMs.p99} ms (p99)` : '–', s.process?.eventLoopDelayMs?.p99 > 500 ? 'bad' : ''),
+        stat(t('uptime'), s.process ? fmt(s.process.uptimeSec) : '–'),
+        stat(t('watchdog'), s.watchdog ? `${t('autofix')} ${s.watchdog.autoFix ? t('on') : t('off')} · ${Math.round(s.watchdog.stuckMs / 1000)} s` : '–'),
+      ];
+      const incidents = s.watchdog?.incidents || [];
+      const problems = Array.isArray(s.recentProblems) ? s.recentProblems : [];
+      panel.replaceChildren(
+        el('div', { class: 'status-head' }, [el('span', { class: `dot ${ok ? 'ok' : 'bad'}` }), el('span', { text: s.summary })]),
+        el('div', { class: 'grid' }, items),
+        el('h3', { text: t('incidents') }),
+        ...(incidents.length
+          ? incidents.map((i) => el('div', { class: `incident ${i.ok ? '' : 'bad'}` }, [
+              el('span', { class: 'when', text: `${new Date(i.time).toLocaleTimeString()} · ` }),
+              el('span', { text: `${i.reason} → ${i.action}` }),
+            ]))
+          : [el('div', { class: 'empty', text: t('none') })]),
+        el('h3', { text: t('problems') }),
+        ...(problems.length
+          ? problems.map((p) => el('div', { class: `incident ${p.level === 'error' ? 'bad' : ''}` }, [
+              el('span', { class: 'when', text: `${new Date(p.time).toLocaleTimeString()} · ` }),
+              el('span', { text: p.message.split('\n')[0] }),
+            ]))
+          : [el('div', { class: 'empty', text: t('none') })]),
+        el('div', { class: 'toolbar', style: 'margin-top:16px' }, [
+          el('button', { class: 'btn small', type: 'button', text: t('refresh'), onclick: refreshStatus }),
+          el('button', { class: 'btn small danger', type: 'button', text: t('restart'), onclick: restartBot }),
+        ]),
+      );
+    } catch (error) {
+      if (error instanceof AuthError) { showGate(error.message); return; }
+      $('statusDot').className = 'dot bad';
+      $('statusText').textContent = t('unreachable');
+    }
+  }
+
+  async function restartBot() {
+    if (!confirm(t('confirmRestart'))) return;
+    const ok = await command('/restart');
+    if (ok) toast(t('restarting'));
+  }
+
+  // ---------- logs ----------
+  $('problemsOnly').addEventListener('change', refreshLogs);
+  $('refreshLogs').addEventListener('click', refreshLogs);
+  async function refreshLogs() {
+    try {
+      const level = $('problemsOnly').checked ? '?level=warn' : '';
+      const { body } = await api(`/logs${level}`, { timeout: 5000 });
+      const box = $('logs');
+      box.replaceChildren();
+      const lines = body.lines || [];
+      if (!lines.length) { box.append(el('div', { class: 'empty', text: t('noLogs') })); return; }
+      for (const line of lines) {
+        box.append(el('div', { class: `lvl-${line.level}`, text: `${new Date(line.time).toLocaleTimeString()} ${line.level.toUpperCase().padEnd(5)} ${line.message}` }));
+      }
+    } catch (error) { handleError(error); }
+  }
+
+  // ---------- token gate ----------
+  function showGate(message = '') {
+    stopPolling();
+    $('app').classList.add('hidden');
+    $('gate').classList.remove('hidden');
+    $('gateError').textContent = message;
+    $('tokenInput').focus();
+  }
+
+  async function start() {
+    try {
+      const { body } = await api('/nowplaying', { timeout: 6000 });
+      now = body; nowAt = Date.now();
+    } catch (error) {
+      showGate(error instanceof AuthError ? error.message : t('unreachable'));
+      return;
+    }
+    $('gate').classList.add('hidden');
+    $('app').classList.remove('hidden');
+    renderNow();
+    selectTab(activeTab);
+    refreshStatus();
+    startPolling();
+  }
+
+  $('gateForm').addEventListener('submit', (event) => {
+    event.preventDefault();
+    token = $('tokenInput').value.trim();
+    if (!token) return;
+    localStorage.setItem(TOKEN_KEY, token);
+    start();
+  });
+
+  $('logout').addEventListener('click', () => {
+    localStorage.removeItem(TOKEN_KEY);
+    token = '';
+    $('tokenInput').value = '';
+    showGate();
+  });
+
+  // ---------- polling ----------
+  const timers = [];
+  function startPolling() {
+    stopPolling();
+    timers.push(setInterval(() => { if (!document.hidden) refreshNow(); }, 2000));
+    timers.push(setInterval(() => { if (!document.hidden) refreshQueue(); }, 6000));
+    timers.push(setInterval(() => { if (!document.hidden) refreshStatus(); }, 15000));
+    timers.push(setInterval(tickProgress, 500));
+  }
+  function stopPolling() { while (timers.length) clearInterval(timers.pop()); }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && token) { refreshNow(); refreshQueue(); } });
+
+  // ---------- i18n + boot ----------
+  for (const node of document.querySelectorAll('[data-i18n]')) node.textContent = t(node.dataset.i18n);
+  for (const node of document.querySelectorAll('[data-i18n-placeholder]')) node.placeholder = t(node.dataset.i18nPlaceholder);
+  for (const node of document.querySelectorAll('[data-i18n-title]')) { node.title = t(node.dataset.i18nTitle); node.setAttribute('aria-label', t(node.dataset.i18nTitle)); }
+  for (const node of document.querySelectorAll('[data-i18n-aria]')) node.setAttribute('aria-label', t(node.dataset.i18nAria));
+
+  // A ?token= in the address is saved once and removed from the URL bar.
+  const fromUrl = new URLSearchParams(location.search).get('token');
+  if (fromUrl) {
+    localStorage.setItem(TOKEN_KEY, fromUrl);
+    history.replaceState(null, '', location.pathname);
+  }
+  token = localStorage.getItem(TOKEN_KEY) || '';
+  if (token) start(); else showGate();
+})();
+</script>
+</body>
+</html>

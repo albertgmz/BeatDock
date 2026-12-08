@@ -1,3 +1,4 @@
+const util = require('util');
 const pc = require('picocolors');
 
 const LEVELS = { debug: 0, info: 1, warn: 2, error: 3 };
@@ -30,8 +31,33 @@ function formatTag(level) {
     return tags[level] || pc.white(`[${level.toUpperCase()}]`);
 }
 
+// Recent lines kept in memory for the remote /logs page. Warnings and errors
+// are kept even when LOG_LEVEL hides them from the console.
+const RECENT_LIMIT = 300;
+const recentLines = [];
+
+function remember(level, message, args) {
+    let text;
+    try {
+        // Same shape as the console line: arguments joined by spaces.
+        text = [message, ...args].map((part) => (typeof part === 'string' ? part : util.inspect(part, { depth: 3 }))).join(' ');
+    } catch {
+        text = String(message);
+    }
+    recentLines.push({ time: new Date().toISOString(), level, message: text.slice(0, 4000) });
+    if (recentLines.length > RECENT_LIMIT) recentLines.splice(0, recentLines.length - RECENT_LIMIT);
+}
+
+function recent(minLevel) {
+    const min = LEVELS[minLevel];
+    if (min === undefined) return recentLines.slice();
+    return recentLines.filter((line) => (LEVELS[line.level] ?? TAG_THRESHOLD[line.level] ?? 0) >= min);
+}
+
 function log(level, message, ...args) {
-    if (!shouldLog(level)) return;
+    const visible = shouldLog(level);
+    if (visible || level === 'warn' || level === 'error') remember(level, message, args);
+    if (!visible) return;
     const prefix = `${pc.dim(timestamp())} ${formatTag(level)}`;
     const method = level === 'error' ? console.error
                  : level === 'warn' ? console.warn
@@ -46,4 +72,5 @@ module.exports = {
     error: (msg, ...args) => log('error', msg, ...args),
     cmd:   (msg, ...args) => log('cmd', msg, ...args),
     track: (msg, ...args) => log('track', msg, ...args),
+    recent,
 };

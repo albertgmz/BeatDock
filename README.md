@@ -255,6 +255,7 @@ To use public servers, simply comment out the Lavalink variables in your `.env`:
 | `/lyrics` | Show lyrics for the current song |
 | `/filter` | Apply audio effects and EQ presets |
 | `/nowplaying` | Current track info |
+| `/history` | Recently played songs for this server |
 | `/invite` | Get bot invite link |
 | `/about` | Bot info |
 
@@ -277,6 +278,57 @@ All configuration is done through the `.env` file. Only `TOKEN` is required.
 | `PUBLIC_NODE_HOST_ALLOWLIST` | - | Optional comma-separated host or `*.domain` allowlist for public Lavalink fallback |
 | `QUEUE_EMPTY_DESTROY_MS` | `30000` | Disconnect after queue empties (ms) |
 | `EMPTY_CHANNEL_DESTROY_MS` | `60000` | Disconnect from empty channel (ms) |
+| `CONTROL_PORT` | `3000` | Port for LAN remote control. Unused until `CONTROL_TOKEN` is set |
+| `CONTROL_TOKEN` | - | Password required on every remote-control URL |
+| `CONTROL_GUILD_ID` | - | Discord server id to control. Required when the bot is in more than one server |
+| `HISTORY_LIMIT` | `50` | Songs remembered per server for `/history`, saved in `./data` |
+| `WATCHDOG_AUTOFIX` | `true` | Try to fix playback that is stuck (see below). `false` only logs it |
+| `WATCHDOG_STUCK_MS` | `20000` | How long a playing song may make no progress before it counts as stuck |
+
+### Remote control
+
+Set `CONTROL_TOKEN` in `.env`, then recreate the bot container so port `3000` is published:
+
+```bash
+docker compose up -d --build bot
+```
+
+Each address runs the same action as the matching slash command. Replace the host with this PC's LAN address and keep the token in the URL (or send it as `Authorization: Bearer <token>`):
+
+```text
+http://192.168.1.20:3000/nowplaying?token=your_control_token
+http://192.168.1.20:3000/pause?token=your_control_token
+http://192.168.1.20:3000/skip?token=your_control_token
+http://192.168.1.20:3000/back?token=your_control_token
+http://192.168.1.20:3000/stop?token=your_control_token
+http://192.168.1.20:3000/shuffle?token=your_control_token
+http://192.168.1.20:3000/loop?token=your_control_token
+http://192.168.1.20:3000/volume/80?token=your_control_token
+http://192.168.1.20:3000/history?token=your_control_token
+http://192.168.1.20:3000/restart?token=your_control_token
+http://192.168.1.20:3000/status?token=your_control_token
+http://192.168.1.20:3000/logs?token=your_control_token
+```
+
+`/pause` toggles pause and resume. `/loop` cycles song, queue and off.
+
+### Web panel
+
+Open `http://<host>:3000/panel` (or just `http://<host>:3000/` in a browser). The first time it asks for `CONTROL_TOKEN` and saves it in that browser only; `http://<host>:3000/panel?token=...` saves it and removes it from the address bar. It shows the current song with artwork and progress, all playback controls and a volume slider, a search box to add songs (or play them next), the queue, history, a status tab with the watchdog's actions and a restart button, and the recent logs. It works on phones, follows the browser language (English or Spanish), and refreshes every 2 seconds.
+
+The panel adds these endpoints, also token-protected: `/queue`, `/search?q=...`, `/play?q=...` (`&next=1` to play it next) and `/history?format=json`. Adding songs needs the bot to already be in a voice channel; start with `/play` in Discord. Anyone with the token can now also queue songs.
+
+### When playback gets stuck
+
+- `/status` shows a snapshot of everything that can stall playback, with a one-line verdict on top (`OK`, or what is wrong). It covers the Discord connection and ping, the Lavalink node (connected, load, dropped audio frames), the player (voice connection, whether the position is moving, queue), the bot process (memory, event-loop delay), recent watchdog actions and the last warnings.
+- `/logs` shows the last 300 log lines, newest first. `/logs?level=warn` shows only warnings and errors. Both work while a command is stuck, and return JSON to scripts.
+- A watchdog checks every 5 seconds for a song that should be playing but has made no progress for `WATCHDOG_STUCK_MS`. That happens when the voice connection drops, Lavalink stops sending updates, or the position freezes. It first rejoins voice or restarts the song at the same spot. If the song is still stuck, it skips to the next song (or restarts this one from the start). If that fails too, it stops and logs an error suggesting `/restart`. Every step is logged and listed in `/status`. Stalls Lavalink reports itself (`trackStuck`, `trackError`) keep their existing handling. Paused songs, live streams and a disconnected Lavalink node (which reconnects on its own) are left alone.
+
+`/restart` restarts the bot process (not Lavalink) for when it stops responding. It drops the current queue, and the bot leaves the voice channel. Docker's `restart: unless-stopped` brings it back in about 15 seconds; outside Docker the bot just exits.
+
+Scripts and plugins get JSON. Commands answer `{"ok": true, "message": "..."}` or `{"ok": false, "error": "..."}` with a 4xx status, and a missing or wrong token gets `401 {"ok": false, "error": "unauthorized"}`. `/nowplaying` returns `{"playing": true, "paused", "title", "author", "position", "duration", "volume", "loop"}` (times in seconds, `loop` is `off`, `song` or `queue`), or `{"playing": false}`. A browser visit gets a small readable page instead, and `/history` is always a page. Every response allows CORS from any origin (`OPTIONS` answers `204`), so a plugin running in an embedded browser page can call it; the token still guards every action. A command that Lavalink doesn't finish within 1.5 seconds answers `504` instead of hanging.
+
+A Fifine D6 website button can open one of those addresses. The bot has to already be playing in a voice channel. `/play` stays a Discord command, because a remote button cannot join a voice channel for you.
 
 ## Managing the Bot
 
