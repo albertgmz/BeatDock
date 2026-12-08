@@ -17,6 +17,11 @@ services:
     networks:
       - beatdock-network
     env_file: .env
+    volumes:
+      - ./data:/app/data
+    ports:
+      # Host port and container port stay the same. Nothing answers until CONTROL_TOKEN is set.
+      - "${CONTROL_PORT:-3000}:${CONTROL_PORT:-3000}"
     restart: unless-stopped
     mem_limit: 512m
     pids_limit: 256

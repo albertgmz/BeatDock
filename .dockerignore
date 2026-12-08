@@ -49,6 +49,9 @@ tests/
 coverage/
 .nyc_output/
 
+# Runtime playback history
+data/
+
 # Build files
 dist/
 build/

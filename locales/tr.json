@@ -102,5 +102,8 @@
     "FILTER_RESET": "🔄 Tüm filtreler sıfırlandı.",
     "FILTER_ACTIVE": "Aktif",
     "FILTER_NONE_ACTIVE": "Aktif filtre yok.",
-    "FILTER_SELECT": "Uygulamak veya kaldırmak için bir filtre seçin."
+    "FILTER_SELECT": "Uygulamak veya kaldırmak için bir filtre seçin.",
+    "HISTORY_TITLE": "Geçmiş",
+    "HISTORY_EMPTY": "Geçmişte henüz şarkı yok.",
+    "HISTORY_FOOTER": "{0} kayıt"
 }

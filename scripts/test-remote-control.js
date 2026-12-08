@@ -1,0 +1,231 @@
+// HTTP remote control. No Discord connection. Run: node scripts/test-remote-control.js
+
+const assert = require('node:assert/strict');
+const { startRemoteControl } = require('../src/utils/remoteControl');
+
+const TOKEN = 'test-token';
+
+function fakeClient() {
+    const player = {
+        guildId: '42',
+        paused: false,
+        repeatMode: 'off',
+        voiceChannelId: 'vc',
+        position: 73400,
+        volume: 80,
+        queue: {
+            tracks: [{ info: { title: 'Next' } }],
+            previous: [],
+            current: { info: { title: 'Song', author: 'Artist', duration: 215900 } },
+        },
+        async pause() { this.paused = true; },
+        async resume() { this.paused = false; },
+        async skip() {
+            if (this.hang) return new Promise(() => {});
+            this.skipped = (this.skipped || 0) + 1;
+        },
+        async destroy() { this.destroyed = true; },
+        setVolume(level) { this.volume = level; },
+        setRepeatMode(mode) { this.repeatMode = mode; },
+    };
+
+    return {
+        defaultLanguage: 'en',
+        languageManager: { get: (_locale, key, ...args) => [key, ...args].join(' ') },
+        autoplayEnabled: new Map(),
+        lavalink: {
+            players: new Map([['42', player]]),
+            getPlayer(id) { return this.players.get(id) || null; },
+        },
+        guilds: { cache: new Map([['42', {}], ['99', {}]]) },
+        playerController: { async updatePlayer() {} },
+        player,
+    };
+}
+
+async function request(port, path, headers = {}, method = 'GET') {
+    const response = await fetch(`http://127.0.0.1:${port}${path}`, { headers, method });
+    const body = await response.text();
+    let json = null;
+    try { json = JSON.parse(body); } catch { /* html or empty */ }
+    return { status: response.status, body, json, headers: response.headers };
+}
+
+function assertCors(res) {
+    assert.equal(res.headers.get('access-control-allow-origin'), '*');
+    assert.equal(res.headers.get('access-control-allow-methods'), 'GET, OPTIONS');
+}
+
+async function main() {
+    const client = fakeClient();
+    let restarts = 0;
+    const server = await startRemoteControl(client, {
+        token: TOKEN,
+        port: 0,
+        env: { CONTROL_GUILD_ID: '42' },
+        restart: () => { restarts++; },
+        actionTimeoutMs: 300,
+    });
+    const { port } = server.address();
+    let failed = 0;
+    let passed = 0;
+
+    async function check(name, fn) {
+        try {
+            await fn();
+            passed++;
+            console.log(`  ok  - ${name}`);
+        } catch (error) {
+            failed++;
+            console.error(`FAIL - ${name}\n      ${error.message}`);
+        }
+    }
+
+    await check('rejects a missing token with JSON and CORS', async () => {
+        const res = await request(port, '/skip');
+        assert.equal(res.status, 401);
+        assert.deepEqual(res.json, { ok: false, error: 'unauthorized' });
+        assert.match(res.headers.get('content-type'), /application\/json/);
+        assertCors(res);
+        assert.equal(client.player.skipped, undefined);
+    });
+
+    await check('answers a CORS preflight with 204', async () => {
+        const res = await request(port, '/skip', { Origin: 'null', 'Access-Control-Request-Method': 'GET' }, 'OPTIONS');
+        assert.equal(res.status, 204);
+        assertCors(res);
+        assert.equal(res.body, '');
+    });
+
+    await check('reports now playing as JSON', async () => {
+        const res = await request(port, `/nowplaying?token=${TOKEN}`, { Origin: 'null' });
+        assert.equal(res.status, 200);
+        assertCors(res);
+        assert.deepEqual(res.json, {
+            playing: true, paused: false, title: 'Song', author: 'Artist',
+            position: 73, duration: 215, volume: 80, loop: 'off',
+        });
+    });
+
+    await check('rejects an unknown action with JSON', async () => {
+        const res = await request(port, `/dance?token=${TOKEN}`);
+        assert.equal(res.status, 404);
+        assert.equal(res.json.ok, false);
+        assertCors(res);
+    });
+
+    await check('rejects a wrong token', async () => {
+        const res = await request(port, '/skip?token=nope');
+        assert.equal(res.status, 401);
+    });
+
+    await check('skips with the token in the query', async () => {
+        const res = await request(port, `/skip?token=${TOKEN}`);
+        assert.equal(res.status, 200);
+        assert.deepEqual(res.json, { ok: true, message: 'SONG_SKIPPED' });
+        assertCors(res);
+        assert.equal(client.player.skipped, 1);
+    });
+
+    await check('accepts a bearer token', async () => {
+        const res = await request(port, '/pause', { Authorization: `Bearer ${TOKEN}` });
+        assert.equal(res.status, 200);
+        assert.equal(client.player.paused, true);
+    });
+
+    await check('resumes from pause', async () => {
+        const res = await request(port, `/pause?token=${TOKEN}`);
+        assert.equal(res.status, 200);
+        assert.equal(client.player.paused, false);
+    });
+
+    await check('sets volume from the path', async () => {
+        const res = await request(port, `/volume/40?token=${TOKEN}`);
+        assert.equal(res.status, 200);
+        assert.equal(client.player.volume, 40);
+    });
+
+    await check('rejects a volume outside 1-100', async () => {
+        const res = await request(port, `/volume/0?token=${TOKEN}`);
+        assert.equal(res.status, 400);
+        assert.equal(res.json.ok, false);
+        assert.match(res.json.error, /1 to 100/);
+    });
+
+    await check('reports loop mode as song', async () => {
+        await request(port, `/loop?token=${TOKEN}`);
+        const res = await request(port, `/nowplaying?token=${TOKEN}`);
+        assert.equal(res.json.loop, 'song');
+        await request(port, `/loop?token=${TOKEN}`);
+        await request(port, `/loop?token=${TOKEN}`);
+    });
+
+    await check('answers instead of hanging when the player stalls', async () => {
+        client.player.hang = true;
+        const started = Date.now();
+        const res = await request(port, `/skip?token=${TOKEN}`);
+        assert.equal(res.status, 504);
+        assert.equal(res.json.ok, false);
+        assert.ok(Date.now() - started < 1000, 'took too long');
+        client.player.hang = false;
+        const after = await request(port, `/pause?token=${TOKEN}`);
+        assert.equal(after.status, 200, 'the guild lock was not released');
+        await request(port, `/pause?token=${TOKEN}`);
+    });
+
+    await check('serves history as an HTML page', async () => {
+        const res = await request(port, `/history?token=${TOKEN}`);
+        assert.match(res.headers.get('content-type'), /text\/html/);
+        assert.match(res.body, /<!doctype html>/);
+        assertCors(res);
+    });
+
+    await check('returns html for a browser', async () => {
+        const res = await request(port, `/nowplaying?token=${TOKEN}`, { Accept: 'text/html' });
+        assert.equal(res.status, 200);
+        assert.match(res.body, /Playing: Song — Artist/);
+        assert.match(res.body, /<!doctype html>/);
+    });
+
+    await check('stops playback', async () => {
+        const res = await request(port, `/stop?token=${TOKEN}`);
+        assert.equal(res.status, 200);
+        assert.equal(client.player.destroyed, true);
+    });
+
+    await check('reports nothing playing as JSON', async () => {
+        client.player.queue.current = null;
+        const res = await request(port, `/nowplaying?token=${TOKEN}`);
+        assert.equal(res.status, 200);
+        assert.deepEqual(res.json, { playing: false });
+    });
+
+    await check('restart needs the token', async () => {
+        const res = await request(port, '/restart');
+        assert.equal(res.status, 401);
+        await new Promise((resolve) => setTimeout(resolve, 700));
+        assert.equal(restarts, 0);
+    });
+
+    await check('restarts once, even with nothing playing', async () => {
+        client.lavalink.players.clear();
+        const res = await request(port, `/restart?token=${TOKEN}`);
+        assert.equal(res.status, 202);
+        assert.match(res.body, /Restarting/);
+        assert.equal(restarts, 0, 'restart waits until the reply is sent');
+        const again = await request(port, `/restart?token=${TOKEN}`);
+        assert.equal(again.status, 202);
+        assert.match(again.body, /Already restarting/);
+        await new Promise((resolve) => setTimeout(resolve, 700));
+        assert.equal(restarts, 1);
+    });
+
+    await new Promise((resolve) => server.close(resolve));
+    if (failed) process.exit(1);
+    console.log(`\n${passed} remote control checks passed`);
+}
+
+main().catch((error) => {
+    console.error(error);
+    process.exit(1);
+});

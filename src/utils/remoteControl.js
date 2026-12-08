@@ -1,0 +1,381 @@
+const http = require('http');
+const crypto = require('crypto');
+const { URL } = require('url');
+const { clearGuildLifecycleTimers, schedulePlayerUpdate } = require('./playerLifecycle');
+const { playbackHistory } = require('./playbackHistory');
+const logger = require('./logger');
+
+const DEFAULT_PORT = 3000;
+const ACTIONS = new Set(['nowplaying', 'pause', 'skip', 'back', 'stop', 'shuffle', 'loop', 'volume', 'history', 'restart']);
+const RESTART_DELAY_MS = 500;
+const locks = new Map();
+
+function tokensMatch(provided, expected) {
+    const a = crypto.createHash('sha256').update(String(provided ?? ''), 'utf8').digest();
+    const b = crypto.createHash('sha256').update(String(expected ?? ''), 'utf8').digest();
+    return crypto.timingSafeEqual(a, b);
+}
+
+function translate(client, key, ...args) {
+    return client.languageManager.get(client.defaultLanguage, key, ...args).replaceAll('**', '');
+}
+
+function resolveGuildId(client, env = process.env) {
+    const configured = String(env.CONTROL_GUILD_ID || '').trim();
+    if (configured) return configured;
+
+    const players = [...(client.lavalink?.players?.values() || [])];
+    if (players.length === 1) return players[0].guildId;
+
+    const guilds = [...(client.guilds?.cache?.keys() || [])];
+    if (guilds.length === 1) return guilds[0];
+
+    return null;
+}
+
+function withLock(guildId, fn) {
+    const previous = locks.get(guildId) || Promise.resolve();
+    const next = previous.then(fn, fn);
+    locks.set(guildId, next.then(() => {}, () => {}));
+    return next;
+}
+
+const ACTION_TIMEOUT_MS = 1500;
+
+// The control page may be opened from a Stream Deck-style plugin (origin "null")
+// or another LAN page, so every response carries CORS headers. Every action
+// still needs the control token.
+const CORS_HEADERS = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, OPTIONS',
+    'Access-Control-Allow-Headers': 'Authorization',
+};
+
+function withTimeout(promise, ms = ACTION_TIMEOUT_MS) {
+    let timer;
+    return Promise.race([
+        promise,
+        new Promise((resolve) => {
+            timer = setTimeout(() => resolve({ status: 504, message: 'Timed out' }), ms);
+        }),
+    ]).finally(() => clearTimeout(timer));
+}
+
+function toSeconds(ms) {
+    return Number.isFinite(ms) ? Math.max(0, Math.floor(ms / 1000)) : null;
+}
+
+const LOOP_NAMES = { off: 'off', track: 'song', queue: 'queue' };
+
+function nowPlaying(player) {
+    const current = player?.queue?.current;
+    if (!current) return { playing: false };
+    return {
+        playing: true,
+        paused: Boolean(player.paused),
+        title: current.info?.title || 'Unknown',
+        author: current.info?.author || '',
+        position: toSeconds(player.position),
+        duration: current.info?.isStream ? null : toSeconds(current.info?.duration),
+        volume: Number.isFinite(player.volume) ? player.volume : null,
+        loop: LOOP_NAMES[player.repeatMode] || 'off',
+    };
+}
+
+function nowPlayingText(client, state) {
+    if (!state.playing) return translate(client, 'NOTHING_PLAYING');
+    return `${state.paused ? 'Paused' : 'Playing'}: ${state.title}${state.author ? ` — ${state.author}` : ''}`;
+}
+
+async function runAction(client, player, action, searchParams) {
+    const guildId = player.guildId;
+
+    switch (action) {
+        case 'pause': {
+            if (player.paused) {
+                await player.resume();
+                return { status: 200, message: translate(client, 'RESUMED') };
+            }
+            await player.pause();
+            return { status: 200, message: translate(client, 'PAUSED') };
+        }
+        case 'skip': {
+            const autoplayOn = client.autoplayEnabled.get(guildId) || false;
+            if (player.queue.tracks.length === 0 && player.repeatMode === 'off' && !autoplayOn) {
+                return { status: 409, message: translate(client, 'QUEUE_EMPTY') };
+            }
+            if (player.queue.tracks.length === 0 && autoplayOn) {
+                await player.skip(0, false);
+            } else {
+                await player.skip();
+            }
+            return { status: 200, message: translate(client, 'SONG_SKIPPED') };
+        }
+        case 'back': {
+            const { playPrevious } = require('./PlayerActions');
+            const track = await playPrevious(player);
+            return track
+                ? { status: 200, message: translate(client, 'PLAYING_PREVIOUS', track.info?.title || 'Unknown') }
+                : { status: 409, message: translate(client, 'NO_PREVIOUS_SONG') };
+        }
+        case 'stop': {
+            client.autoplayEnabled.delete(guildId);
+            clearGuildLifecycleTimers(guildId);
+            await player.destroy();
+            return { status: 200, message: translate(client, 'STOPPED_PLAYBACK'), skipUpdate: true };
+        }
+        case 'shuffle': {
+            if (client.autoplayEnabled.get(guildId)) {
+                return { status: 409, message: translate(client, 'AUTOPLAY_BLOCKS_ACTION') };
+            }
+            if (player.queue.tracks.length === 0) {
+                return { status: 409, message: translate(client, 'QUEUE_EMPTY') };
+            }
+            player.queue.shuffle();
+            return { status: 200, message: translate(client, 'QUEUE_SHUFFLED') };
+        }
+        case 'loop': {
+            if (client.autoplayEnabled.get(guildId)) {
+                return { status: 409, message: translate(client, 'AUTOPLAY_BLOCKS_ACTION') };
+            }
+            let newMode;
+            let modeMessage;
+            switch (player.repeatMode || 'off') {
+                case 'off':
+                    newMode = 'track';
+                    modeMessage = translate(client, 'LOOP_TRACK_ENABLED');
+                    break;
+                case 'track':
+                    newMode = 'queue';
+                    modeMessage = translate(client, 'LOOP_QUEUE_ENABLED');
+                    break;
+                case 'queue':
+                    newMode = 'off';
+                    modeMessage = translate(client, 'LOOP_DISABLED');
+                    break;
+                default:
+                    newMode = 'track';
+                    modeMessage = translate(client, 'LOOP_TRACK_ENABLED');
+            }
+            player.setRepeatMode(newMode);
+            return { status: 200, message: modeMessage };
+        }
+        case 'volume': {
+            const level = parseInt(searchParams.get('level') || '', 10);
+            if (!Number.isInteger(level) || level < 1 || level > 100) {
+                return { status: 400, message: 'Volume must be from 1 to 100.' };
+            }
+            player.setVolume(level);
+            return { status: 200, message: translate(client, 'VOLUME_SET', level) };
+        }
+        default:
+            return { status: 404, message: 'Unknown action.' };
+    }
+}
+
+function escapeHtml(text) {
+    return String(text).replace(/[&<>"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
+}
+
+// A top-level browser visit (a Fifine D6 website button, a bookmark) gets a
+// readable page; fetch() from a plugin sends Accept: */* and gets JSON.
+function wantsHtml(req) {
+    return (req.headers.accept || '').includes('text/html');
+}
+
+function writeResponse(res, req, status, contentType, body, extraHeaders = {}) {
+    res.writeHead(status, {
+        ...CORS_HEADERS,
+        'Content-Type': contentType,
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+        ...extraHeaders,
+    });
+    res.end(req.method === 'HEAD' ? undefined : body);
+}
+
+function sendJson(res, req, status, payload, extraHeaders) {
+    writeResponse(res, req, status, 'application/json; charset=utf-8', JSON.stringify(payload), extraHeaders);
+}
+
+function sendHtml(res, req, status, innerHtml) {
+    const body = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BeatDock</title><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#111;color:#eee;font:20px system-ui">${innerHtml}`;
+    writeResponse(res, req, status, 'text/html; charset=utf-8', body);
+}
+
+// Command result: {"ok": true, "message"} on success, {"ok": false, "error"} otherwise.
+function sendResult(res, req, status, message) {
+    const text = String(message).replaceAll('**', '');
+    if (wantsHtml(req)) {
+        sendHtml(res, req, status, `<p>${escapeHtml(text)}</p>`);
+        return;
+    }
+    sendJson(res, req, status, status < 400 ? { ok: true, message: text } : { ok: false, error: text });
+}
+
+function sendHistory(res, req, client, guildId) {
+    const entries = guildId ? playbackHistory.list(guildId).slice(0, 15) : [];
+    const inner = !guildId
+        ? '<p>Set CONTROL_GUILD_ID to the Discord server id.</p>'
+        : entries.length
+            ? `<ol style="max-width:40rem;line-height:1.5">${entries.map((entry) => `<li>${escapeHtml(entry.title)}${entry.author ? ` — ${escapeHtml(entry.author)}` : ''}</li>`).join('')}</ol>`
+            : `<p>${escapeHtml(translate(client, 'HISTORY_EMPTY'))}</p>`;
+    sendHtml(res, req, guildId ? 200 : 409, inner);
+}
+
+function createRemoteControlServer(client, options = {}) {
+    const env = options.env || process.env;
+    const token = String(options.token ?? env.CONTROL_TOKEN ?? '').trim();
+    if (!token) return null;
+
+    const port = Number(options.port ?? env.CONTROL_PORT ?? DEFAULT_PORT);
+    if (!Number.isInteger(port) || port < 0 || port > 65535) {
+        throw new Error(`Invalid CONTROL_PORT: ${env.CONTROL_PORT}`);
+    }
+
+    // Default: run the normal graceful shutdown. Docker's restart policy
+    // (unless-stopped) then starts a fresh bot process.
+    const restart = options.restart || (() => process.kill(process.pid, 'SIGTERM'));
+    const actionTimeoutMs = options.actionTimeoutMs ?? ACTION_TIMEOUT_MS;
+    let restarting = false;
+
+    const server = http.createServer(async (req, res) => {
+        try {
+            if (req.method === 'OPTIONS') {
+                res.writeHead(204, {
+                    ...CORS_HEADERS,
+                    // Chrome's Private Network Access preflight for pages calling a LAN address.
+                    'Access-Control-Allow-Private-Network': 'true',
+                    'Access-Control-Max-Age': '600',
+                });
+                res.end();
+                return;
+            }
+            if (req.method !== 'GET' && req.method !== 'HEAD') {
+                sendJson(res, req, 405, { ok: false, error: 'method not allowed' }, { Allow: 'GET, HEAD, OPTIONS' });
+                return;
+            }
+
+            let url;
+            try {
+                url = new URL(req.url, 'http://127.0.0.1');
+            } catch {
+                sendJson(res, req, 400, { ok: false, error: 'bad request' });
+                return;
+            }
+
+            const header = req.headers.authorization || '';
+            const bearer = header.startsWith('Bearer ') ? header.slice('Bearer '.length) : '';
+            const provided = url.searchParams.get('token') || bearer;
+            if (!tokensMatch(provided, token)) {
+                sendJson(res, req, 401, { ok: false, error: 'unauthorized' });
+                return;
+            }
+
+            const parts = url.pathname.split('/').filter(Boolean);
+            const action = (parts[0] || 'nowplaying').toLowerCase();
+            if (action === 'volume' && parts[1] && !url.searchParams.get('level')) {
+                url.searchParams.set('level', parts[1]);
+            }
+            if (!ACTIONS.has(action)) {
+                sendJson(res, req, 404, { ok: false, error: 'unknown action' });
+                return;
+            }
+
+            // Handled before any player lookup or guild lock, so it still works
+            // when the bot is wedged on a player.
+            if (action === 'restart') {
+                if (req.method === 'HEAD') {
+                    sendResult(res, req, 200, 'Ready');
+                    return;
+                }
+                if (restarting) {
+                    sendResult(res, req, 202, 'Already restarting');
+                    return;
+                }
+                restarting = true;
+                logger.cmd('Remote /restart requested');
+                sendResult(res, req, 202, 'Restarting BeatDock. It will be back in about 15 seconds.');
+                setTimeout(restart, RESTART_DELAY_MS);
+                return;
+            }
+
+            const guildId = resolveGuildId(client, env);
+            if (action === 'history') {
+                sendHistory(res, req, client, guildId);
+                return;
+            }
+
+            const player = guildId ? client.lavalink.getPlayer(guildId) : null;
+            if (action === 'nowplaying') {
+                const state = nowPlaying(player);
+                if (wantsHtml(req)) {
+                    sendHtml(res, req, 200, `<p>${escapeHtml(nowPlayingText(client, state))}</p>`);
+                } else {
+                    sendJson(res, req, 200, state);
+                }
+                return;
+            }
+
+            if (!guildId) {
+                const activePlayers = [...(client.lavalink?.players?.values() || [])];
+                const message = activePlayers.length > 1
+                    ? 'Set CONTROL_GUILD_ID to the Discord server id.'
+                    : translate(client, 'NOTHING_PLAYING');
+                sendResult(res, req, 409, message);
+                return;
+            }
+            if (!player) {
+                sendResult(res, req, 409, translate(client, 'NOTHING_PLAYING'));
+                return;
+            }
+
+            // The inner timeout frees the guild lock if Lavalink stalls; the
+            // outer one bounds time spent waiting behind an earlier request.
+            const result = await withTimeout(
+                withLock(guildId, () => withTimeout(runAction(client, player, action, url.searchParams), actionTimeoutMs)),
+                actionTimeoutMs,
+            );
+
+            if (!result.skipUpdate && result.status < 400) {
+                schedulePlayerUpdate(client, guildId, 100);
+            }
+            logger.cmd(`Remote /${action} for guild ${guildId}${result.status === 504 ? ' (timed out)' : ''}`);
+            sendResult(res, req, result.status, result.message);
+        } catch (error) {
+            logger.error('Remote control request failed:', error);
+            if (!res.headersSent) sendJson(res, req, 500, { ok: false, error: 'something went wrong' });
+        }
+    });
+
+    // Never let a slow or idle client hold a socket open.
+    server.headersTimeout = 5000;
+    server.requestTimeout = 5000;
+    server.keepAliveTimeout = 5000;
+
+    return { server, port };
+}
+
+function startRemoteControl(client, options = {}) {
+    const created = createRemoteControlServer(client, options);
+    if (!created) return Promise.resolve(null);
+
+    const { server, port } = created;
+    return new Promise((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(port, '0.0.0.0', () => {
+            server.removeAllListeners('error');
+            const address = server.address();
+            logger.info(`Remote control listening on port ${address.port}`);
+            resolve(server);
+        });
+    });
+}
+
+module.exports = {
+    startRemoteControl,
+    createRemoteControlServer,
+    tokensMatch,
+    resolveGuildId,
+    nowPlaying,
+};

@@ -102,5 +102,8 @@
   "FILTER_RESET": "🔄 Tutti i filtri sono stati ripristinati.",
   "FILTER_ACTIVE": "Attivi",
   "FILTER_NONE_ACTIVE": "Nessun filtro attivo.",
-  "FILTER_SELECT": "Seleziona un filtro da applicare o rimuovere."
+  "FILTER_SELECT": "Seleziona un filtro da applicare o rimuovere.",
+  "HISTORY_TITLE": "Cronologia",
+  "HISTORY_EMPTY": "Non ci sono ancora brani nella cronologia.",
+  "HISTORY_FOOTER": "{0} salvati"
 }

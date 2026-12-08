@@ -255,6 +255,7 @@ To use public servers, simply comment out the Lavalink variables in your `.env`:
 | `/lyrics` | Show lyrics for the current song |
 | `/filter` | Apply audio effects and EQ presets |
 | `/nowplaying` | Current track info |
+| `/history` | Recently played songs for this server |
 | `/invite` | Get bot invite link |
 | `/about` | Bot info |
 
@@ -277,6 +278,41 @@ All configuration is done through the `.env` file. Only `TOKEN` is required.
 | `PUBLIC_NODE_HOST_ALLOWLIST` | - | Optional comma-separated host or `*.domain` allowlist for public Lavalink fallback |
 | `QUEUE_EMPTY_DESTROY_MS` | `30000` | Disconnect after queue empties (ms) |
 | `EMPTY_CHANNEL_DESTROY_MS` | `60000` | Disconnect from empty channel (ms) |
+| `CONTROL_PORT` | `3000` | Port for LAN remote control. Unused until `CONTROL_TOKEN` is set |
+| `CONTROL_TOKEN` | - | Password required on every remote-control URL |
+| `CONTROL_GUILD_ID` | - | Discord server id to control. Required when the bot is in more than one server |
+| `HISTORY_LIMIT` | `50` | Songs remembered per server for `/history`, saved in `./data` |
+
+### Remote control
+
+Set `CONTROL_TOKEN` in `.env`, then recreate the bot container so port `3000` is published:
+
+```bash
+docker compose up -d --build bot
+```
+
+Each address runs the same action as the matching slash command. Replace the host with this PC's LAN address and keep the token in the URL (or send it as `Authorization: Bearer <token>`):
+
+```text
+http://192.168.1.20:3000/nowplaying?token=your_control_token
+http://192.168.1.20:3000/pause?token=your_control_token
+http://192.168.1.20:3000/skip?token=your_control_token
+http://192.168.1.20:3000/back?token=your_control_token
+http://192.168.1.20:3000/stop?token=your_control_token
+http://192.168.1.20:3000/shuffle?token=your_control_token
+http://192.168.1.20:3000/loop?token=your_control_token
+http://192.168.1.20:3000/volume/80?token=your_control_token
+http://192.168.1.20:3000/history?token=your_control_token
+http://192.168.1.20:3000/restart?token=your_control_token
+```
+
+`/pause` toggles pause and resume. `/loop` cycles song, queue and off.
+
+`/restart` restarts the bot process (not Lavalink) for when it stops responding. It drops the current queue, and the bot leaves the voice channel. Docker's `restart: unless-stopped` brings it back in about 15 seconds; outside Docker the bot just exits.
+
+Scripts and plugins get JSON. Commands answer `{"ok": true, "message": "..."}` or `{"ok": false, "error": "..."}` with a 4xx status, and a missing or wrong token gets `401 {"ok": false, "error": "unauthorized"}`. `/nowplaying` returns `{"playing": true, "paused", "title", "author", "position", "duration", "volume", "loop"}` (times in seconds, `loop` is `off`, `song` or `queue`), or `{"playing": false}`. A browser visit gets a small readable page instead, and `/history` is always a page. Every response allows CORS from any origin (`OPTIONS` answers `204`), so a plugin running in an embedded browser page can call it; the token still guards every action. A command that Lavalink doesn't finish within 1.5 seconds answers `504` instead of hanging.
+
+A Fifine D6 website button can open one of those addresses. The bot has to already be playing in a voice channel. `/play` stays a Discord command, because a remote button cannot join a voice channel for you.
 
 ## Managing the Bot
 

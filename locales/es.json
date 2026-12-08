@@ -102,5 +102,8 @@
     "FILTER_RESET": "🔄 Todos los filtros han sido restablecidos.",
     "FILTER_ACTIVE": "Activos",
     "FILTER_NONE_ACTIVE": "No hay filtros activos.",
+    "HISTORY_TITLE": "Historial",
+    "HISTORY_EMPTY": "Aún no hay canciones en el historial.",
+    "HISTORY_FOOTER": "{0} guardadas",
     "FILTER_SELECT": "Selecciona un filtro para aplicar o quitar."
 }
