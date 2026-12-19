@@ -1,11 +1,12 @@
 // Every playback rule shared by slash commands, buttons and the web API. Presentation-free:
 // each action returns a message key instead of replying.
-import type { Player, RepeatMode, Track, UnresolvedTrack } from "lavalink-client";
+import type { Player, RepeatMode, SearchResult, Track, TrackRequester, UnresolvedTrack } from "lavalink-client";
 import type { MessageKey } from "../i18n.ts";
 import type { PlayerLifecycle } from "./lifecycle.ts";
 import type { PlayerState } from "./state.ts";
 
-type Args = (string | number)[];
+// null stands for a missing track or playlist title: the presentation layer shows UNKNOWN_TITLE.
+export type Args = (string | number | null)[];
 type QueueTrack = Track | UnresolvedTrack;
 
 interface Ok {
@@ -49,7 +50,6 @@ export interface NowPlayingSnapshot {
 
 const REFRESH_DELAY_MS = 100;
 const QUEUE_PAGE_SIZE = 9;
-const UNKNOWN_TITLE = "Unknown";
 
 const LOOP_ORDER: Record<RepeatMode, RepeatMode> = { off: "track", track: "queue", queue: "off" };
 const LOOP_KEYS: Record<RepeatMode, MessageKey> = {
@@ -65,6 +65,48 @@ const NOTHING_PLAYING = { ok: false, key: "NOTHING_PLAYING" } as const;
 function done(player: Player, ctx: ActionContext, key: MessageKey, args?: Args): Ok {
   ctx.lifecycle.schedulePlayerUpdate(player.guildId, REFRESH_DELAY_MS);
   return args ? { ok: true, key, args } : { ok: true, key };
+}
+
+// A search result (a playlist queues every track, anything else its first) or one picked track.
+export type EnqueueInput = Track | Pick<SearchResult, "loadType" | "tracks" | "playlist">;
+
+export interface EnqueueOptions {
+  next?: boolean;
+  requester: TrackRequester;
+}
+
+interface Batch {
+  tracks: Track[];
+  title: string | null;
+  playlist: boolean;
+}
+
+const ENQUEUE_KEYS = {
+  track: { queued: "SONG_ADDED", next: "SONG_ADDED_NEXT" },
+  playlist: { queued: "PLAYLIST_ADDED", next: "PLAYLIST_ADDED_NEXT" },
+} as const satisfies Record<string, Record<string, MessageKey>>;
+
+function toBatch(input: EnqueueInput): Batch | undefined {
+  if (!("loadType" in input)) return { tracks: [input], title: input.info.title || null, playlist: false };
+  if (input.loadType === "playlist") {
+    return input.tracks.length > 0 ? { tracks: input.tracks, title: input.playlist?.title || null, playlist: true } : undefined;
+  }
+  const [first] = input.tracks;
+  return first && { tracks: [first], title: first.info.title || null, playlist: false };
+}
+
+export async function enqueue(
+  player: Player,
+  input: EnqueueInput,
+  { next = false, requester }: EnqueueOptions,
+): Promise<ActionResult<{ tracks: Track[] }>> {
+  const batch = toBatch(input);
+  if (!batch) return fail("NO_RESULTS");
+  for (const track of batch.tracks) track.requester = requester;
+  await player.queue.add(batch.tracks, next ? 0 : undefined);
+  if (!player.playing) await player.play();
+  const key = ENQUEUE_KEYS[batch.playlist ? "playlist" : "track"][next ? "next" : "queued"];
+  return { ok: true, key, args: [batch.title], tracks: batch.tracks };
 }
 
 export function nextLoopMode(mode: RepeatMode): RepeatMode {
@@ -134,7 +176,7 @@ export async function back(player: Player | undefined, ctx: ActionContext): Prom
   // Flagged so the library does not push it onto the history again when it ends.
   previous.pluginInfo.clientData = { previousTrack: true, ...previous.pluginInfo.clientData };
   await player.play({ clientTrack: previous });
-  return { ...done(player, ctx, "PLAYING_PREVIOUS", [previous.info.title || UNKNOWN_TITLE]), track: previous };
+  return { ...done(player, ctx, "PLAYING_PREVIOUS", [previous.info.title || null]), track: previous };
 }
 
 export async function stop(player: Player | undefined, ctx: ActionContext): Promise<ActionResult> {
@@ -210,7 +252,7 @@ export async function jumpTo(
   if (!target) return fail("QUEUE_JUMP_INVALID");
   await player.queue.splice(0, index);
   await player.skip();
-  return { ...done(player, ctx, "QUEUE_JUMPED", [target.info.title || UNKNOWN_TITLE]), track: target };
+  return { ...done(player, ctx, "QUEUE_JUMPED", [target.info.title || null]), track: target };
 }
 
 export function queuePage(player: Player | undefined, page: number): ActionResult<{ page: Page<QueueTrack> }> {

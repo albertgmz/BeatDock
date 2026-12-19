@@ -84,6 +84,17 @@ describe("findAutoplayTracks", () => {
     expect(player.queries[0]).toBe("https://www.youtube.com/watch?v=s1&list=RDs1");
   });
 
+  test("seeds from the most recent history, which lavalink-client keeps newest-first", async () => {
+    const previous = ["p1", "p2", "p3", "p4", "p5"].map((id) => track(id, `Song ${id}`));
+    const player = makePlayer(previous, {});
+    await findAutoplayTracks(player, track("s1", "Seed"), 25);
+    expect(player.queries).toEqual([
+      "https://www.youtube.com/watch?v=s1&list=RDs1",
+      "https://www.youtube.com/watch?v=p1&list=RDp1",
+      "https://www.youtube.com/watch?v=p2&list=RDp2",
+    ]);
+  });
+
   test("caps the batch at the target count", async () => {
     const big = Array.from({ length: 40 }, (_, i) => ({ id: `t${i}`, title: `Song ${i}` }));
     const player = makePlayer([], { seedBig: big });

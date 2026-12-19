@@ -43,10 +43,15 @@ function isYouTubeSource(track: QueueTrack): boolean {
   return source === "youtube" || source === "youtubemusic";
 }
 
+// lavalink-client keeps queue.previous newest-first.
+function recentHistory(player: AutoplayPlayer): Track[] {
+  return player.queue.previous.slice(0, HISTORY_WINDOW);
+}
+
 function recentIdentifiers(player: AutoplayPlayer): Set<string | undefined> {
   const ids = new Set<string | undefined>();
   if (player.queue.current) ids.add(player.queue.current.info.identifier);
-  for (const t of player.queue.previous.slice(-HISTORY_WINDOW)) ids.add(t.info.identifier);
+  for (const t of recentHistory(player)) ids.add(t.info.identifier);
   for (const t of player.queue.tracks) ids.add(t.info.identifier);
   return ids;
 }
@@ -79,7 +84,7 @@ function isSongLike(track: QueueTrack): boolean {
 function buildSeeds(lastPlayed: Track, history: readonly Track[]): Track[] {
   const seeds: Track[] = [];
   const seen = new Set<string>();
-  for (const t of [lastPlayed, ...history.slice().reverse()]) {
+  for (const t of [lastPlayed, ...history]) {
     const id = t.info.identifier;
     if (!id || !isYouTubeSource(t) || seen.has(id)) continue;
     seen.add(id);
@@ -118,7 +123,7 @@ function collect(batch: Batch, tracks: QueueTrack[], target: number): void {
 
 // Up to `target` unique related tracks, or [] when there is nothing usable.
 export async function findAutoplayTracks(player: AutoplayPlayer, lastPlayed: Track, target: number): Promise<QueueTrack[]> {
-  const history = player.queue.previous.slice(-HISTORY_WINDOW);
+  const history = recentHistory(player);
   const seen = recentIdentifiers(player);
   seen.add(lastPlayed.info.identifier);
   // Same-song variants with a different identifier must still match the current, queued and just-finished tracks.

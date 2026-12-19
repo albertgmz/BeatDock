@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { LavalinkManager, type LavalinkNode, type Player } from "lavalink-client";
+import { LavalinkManager, type LavalinkNode, type Player, type SearchResult } from "lavalink-client";
 import { type FakeLavalink, fakeTrack, startFakeLavalink } from "../testing/fakeLavalink.ts";
 import {
   type ActionContext,
   back,
+  enqueue,
   clampVolume,
   clear,
   cycleLoop,
@@ -116,7 +117,8 @@ async function waitUntil(condition: () => boolean): Promise<void> {
 }
 
 // Real lavalink-client player on the fake node; the first title is playing, the rest are queued.
-async function startPlayer(titles: string[], { started = true } = {}): Promise<Harness> {
+// An idle player only has the titles available to search.
+async function startPlayer(titles: string[], { started = true, idle = false } = {}): Promise<Harness> {
   const server = await startFakeLavalink({ tracks: titles.map((title) => fakeTrack(title)) });
   fake = server;
   const lavalink = new LavalinkManager({
@@ -130,7 +132,7 @@ async function startPlayer(titles: string[], { started = true } = {}): Promise<H
   await connected;
 
   const player = lavalink.createPlayer({ guildId: GUILD, voiceChannelId: "v1", textChannelId: "t1" });
-  if (titles.length > 0) {
+  if (titles.length > 0 && !idle) {
     const result = await player.search({ query: "Song" }, { id: "u1" });
     await player.queue.add(result.tracks);
     await player.play();
@@ -191,6 +193,98 @@ describe("every action without a player", () => {
       nowPlaying(undefined, ctx),
     ];
     for (const result of results) expect(result).toEqual({ ok: false, key: "NOTHING_PLAYING" });
+  });
+});
+
+describe("enqueue", () => {
+  const requester = { id: "u2" };
+
+  async function search(h: Harness, query: string): Promise<SearchResult> {
+    const result = await h.player.search({ query }, { id: "u1" });
+    const utils = h.player.LavalinkManager.utils;
+    return { ...result, tracks: result.tracks.filter((t) => utils.isTrack(t)) };
+  }
+
+  const asPlaylist = (result: SearchResult, title: string): SearchResult => ({
+    ...result,
+    loadType: "playlist",
+    playlist: { name: title, title, selectedTrack: null, duration: 0 },
+  });
+
+  test("a search result queues only its first track and starts an idle player", async () => {
+    const h = await startPlayer(["Song A", "Song B"], { idle: true });
+    const result = await enqueue(h.player, await search(h, "Song"), { requester });
+
+    expect(result).toMatchObject({ ok: true, key: "SONG_ADDED", args: ["Song A"] });
+    if (!result.ok) throw new Error(result.key);
+    expect(result.tracks.map((t) => t.info.title)).toEqual(["Song A"]);
+    expect(h.player.queue.current?.info.title).toBe("Song A");
+    expect(h.player.queue.tracks).toEqual([]);
+    expect(h.playingTitle()).toBe("Song A");
+  });
+
+  test("a playlist queues every track in order", async () => {
+    const h = await startPlayer(["Song A", "Song B", "Song C"], { idle: true });
+    const result = await enqueue(h.player, asPlaylist(await search(h, "Song"), "Mix"), { requester });
+
+    expect(result).toMatchObject({ ok: true, key: "PLAYLIST_ADDED", args: ["Mix"] });
+    expect(h.player.queue.current?.info.title).toBe("Song A");
+    expect(h.player.queue.tracks.map((t) => t.info.title)).toEqual(["Song B", "Song C"]);
+  });
+
+  test("a single track, as a search selection hands it over, is queued behind the playing one", async () => {
+    const h = await startPlayer(["Song A", "Song B"]);
+    const [track] = (await search(h, "Song A")).tracks;
+    if (!track) throw new Error("no track");
+    const before = h.patches().length;
+
+    expect(await enqueue(h.player, track, { requester })).toMatchObject({ ok: true, key: "SONG_ADDED", args: ["Song A"] });
+    expect(h.player.queue.tracks.map((t) => t.info.title)).toEqual(["Song B", "Song A"]);
+    expect(h.patches()).toHaveLength(before);
+    expect(h.playingTitle()).toBe("Song A");
+  });
+
+  test("play next puts a track in front of the queue", async () => {
+    const h = await startPlayer(["Song A", "Song B", "Song C"]);
+    const result = await enqueue(h.player, await search(h, "Song C"), { next: true, requester });
+
+    expect(result).toMatchObject({ ok: true, key: "SONG_ADDED_NEXT", args: ["Song C"] });
+    expect(h.player.queue.tracks.map((t) => t.info.title)).toEqual(["Song C", "Song B", "Song C"]);
+  });
+
+  test("play next puts a playlist in front of the queue, in order", async () => {
+    const h = await startPlayer(["Song A", "Song B", "Other X", "Other Y"]);
+    const result = await enqueue(h.player, asPlaylist(await search(h, "Other"), "Others"), { next: true, requester });
+
+    expect(result).toMatchObject({ ok: true, key: "PLAYLIST_ADDED_NEXT", args: ["Others"] });
+    expect(h.player.queue.tracks.map((t) => t.info.title)).toEqual(["Other X", "Other Y", "Song B"]);
+  });
+
+  test("queued tracks carry the requester", async () => {
+    const h = await startPlayer(["Song A"], { idle: true });
+    await enqueue(h.player, await search(h, "Song"), { requester });
+    expect(h.player.queue.current?.requester).toEqual(requester);
+  });
+
+  test("an empty result answers NO_RESULTS and queues nothing", async () => {
+    const h = await startPlayer(["Song A"], { idle: true });
+    const empty = await search(h, "Nothing matches");
+
+    expect(await enqueue(h.player, empty, { requester })).toEqual({ ok: false, key: "NO_RESULTS" });
+    expect(await enqueue(h.player, asPlaylist(empty, "Empty"), { requester })).toEqual({ ok: false, key: "NO_RESULTS" });
+    expect(h.player.queue.current).toBeNull();
+    expect(h.patches()).toEqual([]);
+  });
+
+  test("a missing track or playlist title comes back as null for the caller to translate", async () => {
+    const h = await startPlayer(["Song A"], { idle: true });
+    const result = await search(h, "Song");
+    const [track] = result.tracks;
+    if (!track) throw new Error("no track");
+    track.info.title = "";
+
+    expect(await enqueue(h.player, track, { requester })).toMatchObject({ key: "SONG_ADDED", args: [null] });
+    expect(await enqueue(h.player, asPlaylist(result, ""), { requester })).toMatchObject({ key: "PLAYLIST_ADDED", args: [null] });
   });
 });
 
@@ -277,6 +371,19 @@ describe("back", () => {
     expect(h.player.queue.current?.pluginInfo.clientData?.previousTrack).toBe(true);
     expect(h.player.queue.tracks.map((t) => t.info.title)).toEqual(["Song B", "Song C"]);
     expect(h.player.queue.previous).toEqual([]);
+  });
+
+  test("an untitled previous track comes back as a null title for the caller to translate", async () => {
+    const h = await startPlayer(["Song A", "Song B"]);
+    await skip(h.player, h.ctx);
+    await finishSkip(h);
+    const [previous] = h.player.queue.previous;
+    if (!previous) throw new Error("no history");
+    previous.info.title = "";
+
+    const result = await back(h.player, h.ctx);
+
+    expect(result).toMatchObject({ ok: true, key: "PLAYING_PREVIOUS", args: [null], track: previous });
   });
 });
 
@@ -422,6 +529,14 @@ describe("jumpTo", () => {
     await finishSkip(h);
     expect(h.playingTitle()).toBe("Song C");
     expect(h.player.queue.tracks.map((t) => t.info.title)).toEqual(["Song D"]);
+  });
+
+  test("an untitled target comes back as a null title for the caller to translate", async () => {
+    const h = await startPlayer(["Song A", "Song B"]);
+    const [target] = h.player.queue.tracks;
+    if (!target) throw new Error("empty queue");
+    target.info.title = "";
+    expect(await jumpTo(h.player, h.ctx, 0)).toMatchObject({ ok: true, key: "QUEUE_JUMPED", args: [null], track: target });
   });
 
   test("rejects an index outside the queue", async () => {
