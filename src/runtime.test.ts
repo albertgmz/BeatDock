@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { isLavalinkPacket, finishWithin } from "./runtime.ts";
+import { errorSummary, isLavalinkPacket, finishWithin } from "./runtime.ts";
 
 describe("finishWithin", () => {
   test("reports work that finishes before the deadline", async () => {
@@ -23,5 +23,18 @@ describe("isLavalinkPacket", () => {
     expect(isLavalinkPacket({ t: "MESSAGE_CREATE", d: {} })).toBe(false);
     expect(isLavalinkPacket({ t: "VOICE_STATE_UPDATE" })).toBe(false);
     expect(isLavalinkPacket(null)).toBe(false);
+  });
+});
+
+describe("errorSummary", () => {
+  test("is the message and the code on one line, without the stack", () => {
+    const invalidToken = Object.assign(new Error("An invalid token was provided."), { code: "TokenInvalid" });
+    expect(errorSummary(invalidToken)).toBe("An invalid token was provided. (TokenInvalid)");
+    expect(errorSummary(Object.assign(new Error("Unknown Application"), { code: 10002 }))).toBe("Unknown Application (10002)");
+  });
+
+  test("an error without a code is just its message; anything else is stringified", () => {
+    expect(errorSummary(new Error("boom"))).toBe("boom");
+    expect(errorSummary("plain")).toBe("plain");
   });
 });

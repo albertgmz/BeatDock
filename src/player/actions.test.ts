@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { LavalinkManager, type LavalinkNode, type Player, type SearchResult } from "lavalink-client";
+import { EQList, LavalinkManager, type LavalinkNode, type Player, type SearchResult } from "lavalink-client";
 import { type FakeLavalink, fakeTrack, startFakeLavalink } from "../testing/fakeLavalink.ts";
 import {
   type ActionContext,
+  applyEqPreset,
   back,
   enqueue,
   clampVolume,
@@ -14,6 +15,7 @@ import {
   paginate,
   pause,
   queuePage,
+  resetFilters,
   resume,
   setAutoplay,
   setLoop,
@@ -22,6 +24,7 @@ import {
   skip,
   stop,
   toggleAutoplay,
+  toggleFilter,
   togglePause,
 } from "./actions.ts";
 import { PlayerLifecycle } from "./lifecycle.ts";
@@ -586,5 +589,68 @@ describe("nowPlaying", () => {
     expect(result.key).toBe("PLAYER_NOW_PLAYING");
     expect(result.snapshot.track.info.title).toBe("Song A");
     expect(result.snapshot).toMatchObject({ volume: 30, paused: false, repeatMode: "track", autoplay: true, queueLength: 1 });
+  });
+});
+
+describe("filters", () => {
+  const sentFilters = (h: Harness) => h.patches().at(-1)?.filters as Record<string, unknown> | undefined;
+  const flatEq = Array.from({ length: 15 }, (_, band) => ({ band, gain: 0 }));
+
+  test("without a player they answer NOTHING_PLAYING", async () => {
+    const ctx: ActionContext = { state: new PlayerState(false), lifecycle: new PlayerLifecycle(() => Promise.resolve()) };
+    expect(await applyEqPreset(undefined, ctx, "rock")).toEqual({ ok: false, key: "NOTHING_PLAYING" });
+    expect(await toggleFilter(undefined, ctx, "nightcore")).toEqual({ ok: false, key: "NOTHING_PLAYING" });
+    expect(await resetFilters(undefined, ctx)).toEqual({ ok: false, key: "NOTHING_PLAYING" });
+  });
+
+  test("toggleFilter turns an effect on, then off, and sends it to Lavalink each time", async () => {
+    const h = await startPlayer(["Song A"]);
+    expect(await toggleFilter(h.player, h.ctx, "nightcore")).toEqual({ ok: true, key: "FILTER_APPLIED", args: ["nightcore"] });
+    expect(sentFilters(h)?.timescale).toEqual({ speed: 1.289999523162842, pitch: 1.289999523162842, rate: 0.9365999523162842 });
+    expect(await toggleFilter(h.player, h.ctx, "nightcore")).toEqual({ ok: true, key: "FILTER_REMOVED", args: ["nightcore"] });
+    expect(sentFilters(h)).not.toHaveProperty("timescale");
+  });
+
+  test("8d rotates at 0.2 Hz and lowpass, karaoke, tremolo and vibrato send their own filter", async () => {
+    const h = await startPlayer(["Song A"]);
+    await toggleFilter(h.player, h.ctx, "8d");
+    expect(sentFilters(h)?.rotation).toEqual({ rotationHz: 0.2 });
+    for (const [filter, sent] of [["lowpass", "lowPass"], ["karaoke", "karaoke"], ["tremolo", "tremolo"], ["vibrato", "vibrato"]] as const) {
+      await toggleFilter(h.player, h.ctx, filter);
+      expect(sentFilters(h)).toHaveProperty(sent);
+    }
+  });
+
+  test("an EQ preset replaces the previous one, and picking it again flattens the EQ", async () => {
+    const h = await startPlayer(["Song A"]);
+    expect(await applyEqPreset(h.player, h.ctx, "rock")).toEqual({ ok: true, key: "FILTER_APPLIED", args: ["rock"] });
+    expect(sentFilters(h)).toEqual({ equalizer: EQList.Rock });
+    expect(await applyEqPreset(h.player, h.ctx, "bassboost")).toEqual({ ok: true, key: "FILTER_APPLIED", args: ["bassboost"] });
+    expect(sentFilters(h)).toEqual({ equalizer: EQList.BassboostMedium });
+    expect(await applyEqPreset(h.player, h.ctx, "bassboost")).toEqual({ ok: true, key: "FILTER_REMOVED", args: ["bassboost"] });
+    expect(sentFilters(h)).toEqual({ equalizer: flatEq });
+  });
+
+  test("resetFilters drops every effect and the EQ preset", async () => {
+    const h = await startPlayer(["Song A"]);
+    await toggleFilter(h.player, h.ctx, "karaoke");
+    await applyEqPreset(h.player, h.ctx, "pop");
+    expect(await resetFilters(h.player, h.ctx)).toEqual({ ok: true, key: "FILTER_RESET" });
+    const sent = sentFilters(h) ?? {};
+    expect(sent).not.toHaveProperty("karaoke");
+    expect(sent.equalizer ?? flatEq).toEqual(flatEq);
+    // The preset is forgotten too, so picking it again applies it instead of clearing it.
+    expect(await applyEqPreset(h.player, h.ctx, "pop")).toMatchObject({ key: "FILTER_APPLIED" });
+  });
+
+  test("each change schedules a player refresh", async () => {
+    const h = await startPlayer(["Song A"]);
+    await toggleFilter(h.player, h.ctx, "vibrato");
+    await Bun.sleep(150);
+    await applyEqPreset(h.player, h.ctx, "gaming");
+    await Bun.sleep(150);
+    await resetFilters(h.player, h.ctx);
+    await Bun.sleep(150);
+    expect(h.updates).toEqual([GUILD, GUILD, GUILD]);
   });
 });

@@ -1,6 +1,17 @@
 // Every playback rule shared by slash commands, buttons and the web API. Presentation-free:
 // each action returns a message key instead of replying.
-import type { Player, RepeatMode, SearchResult, Track, TrackRequester, UnresolvedTrack } from "lavalink-client";
+import {
+  type EQBand,
+  EQList,
+  type FilterManager,
+  type Player,
+  type PlayerFilters,
+  type RepeatMode,
+  type SearchResult,
+  type Track,
+  type TrackRequester,
+  type UnresolvedTrack,
+} from "lavalink-client";
 import type { MessageKey } from "../i18n.ts";
 import type { PlayerLifecycle } from "./lifecycle.ts";
 import type { PlayerState } from "./state.ts";
@@ -274,4 +285,82 @@ export function nowPlaying(player: Player | undefined, ctx: ActionContext): Acti
     queueLength: player.queue.tracks.length,
   };
   return { ok: true, key: "PLAYER_NOW_PLAYING", snapshot };
+}
+
+// The /filter choices as in 2.x. "bassboost" is an EQ preset too: one preset at a time, picking another replaces it.
+const EQ_PRESETS = {
+  bassboost: EQList.BassboostMedium,
+  bassboost_low: EQList.BassboostLow,
+  bassboost_high: EQList.BassboostHigh,
+  rock: EQList.Rock,
+  pop: EQList.Pop,
+  electronic: EQList.Electronic,
+  gaming: EQList.Gaming,
+  classic: EQList.Classic,
+  fullsound: EQList.FullSound,
+  bettermusic: EQList.BetterMusic,
+} as const satisfies Record<string, EQBand[]>;
+
+type EffectFlag = "nightcore" | "vaporwave" | "rotation" | "karaoke" | "tremolo" | "vibrato" | "lowPass";
+
+interface Effect {
+  flag: EffectFlag;
+  toggle(fm: FilterManager): Promise<unknown>;
+}
+
+const EFFECTS = {
+  nightcore: { flag: "nightcore", toggle: (fm) => fm.toggleNightcore() },
+  vaporwave: { flag: "vaporwave", toggle: (fm) => fm.toggleVaporwave() },
+  "8d": { flag: "rotation", toggle: (fm) => fm.toggleRotation(0.2) },
+  karaoke: { flag: "karaoke", toggle: (fm) => fm.toggleKaraoke() },
+  tremolo: { flag: "tremolo", toggle: (fm) => fm.toggleTremolo() },
+  vibrato: { flag: "vibrato", toggle: (fm) => fm.toggleVibrato() },
+  lowpass: { flag: "lowPass", toggle: (fm) => fm.toggleLowPass() },
+} as const satisfies Record<string, Effect>;
+
+export type EqPreset = keyof typeof EQ_PRESETS;
+export type EffectFilter = keyof typeof EFFECTS;
+
+export const isEqPreset = (key: string): key is EqPreset => Object.hasOwn(EQ_PRESETS, key);
+export const isEffectFilter = (key: string): key is EffectFilter => Object.hasOwn(EFFECTS, key);
+
+// Player custom data, so the choice lives and dies with the player.
+const EQ_PRESET_KEY = "activeEqPreset";
+
+export interface FilterView {
+  filterManager: { filters: Pick<PlayerFilters, EffectFlag> };
+  getData<T>(key: string): T;
+}
+
+export function isFilterActive(player: FilterView, key: EqPreset | EffectFilter): boolean {
+  if (isEqPreset(key)) return player.getData<unknown>(EQ_PRESET_KEY) === key;
+  return player.filterManager.filters[EFFECTS[key].flag];
+}
+
+// Picking the active preset again flattens the EQ.
+export async function applyEqPreset(player: Player | undefined, ctx: ActionContext, preset: EqPreset): Promise<ActionResult> {
+  if (!player) return NOTHING_PLAYING;
+  if (isFilterActive(player, preset)) {
+    await player.filterManager.clearEQ();
+    player.deleteData(EQ_PRESET_KEY);
+    return done(player, ctx, "FILTER_REMOVED", [preset]);
+  }
+  await player.filterManager.setEQ(EQ_PRESETS[preset]);
+  player.setData(EQ_PRESET_KEY, preset);
+  return done(player, ctx, "FILTER_APPLIED", [preset]);
+}
+
+export async function toggleFilter(player: Player | undefined, ctx: ActionContext, filter: EffectFilter): Promise<ActionResult> {
+  if (!player) return NOTHING_PLAYING;
+  await EFFECTS[filter].toggle(player.filterManager);
+  return done(player, ctx, isFilterActive(player, filter) ? "FILTER_APPLIED" : "FILTER_REMOVED", [filter]);
+}
+
+export async function resetFilters(player: Player | undefined, ctx: ActionContext): Promise<ActionResult> {
+  if (!player) return NOTHING_PLAYING;
+  // resetFilters keeps the EQ bands, which left the 2.x preset playing after a reset.
+  await player.filterManager.clearEQ();
+  await player.filterManager.resetFilters();
+  player.deleteData(EQ_PRESET_KEY);
+  return done(player, ctx, "FILTER_RESET");
 }

@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
+import { logger } from "../logger.ts";
 import { deployCommands, deployTarget } from "./deploy.ts";
 
 const APP = "1331033229125226516";
@@ -42,7 +43,26 @@ describe("deployCommands", () => {
           { name: "skip", description: "skip" },
         ],
       },
+      { route: `/applications/${APP}/commands`, body: [] },
     ]);
+  });
+
+  test("with DEV_GUILD_ID the global set is emptied so commands do not show twice, and both puts are logged", async () => {
+    const rest = fakeRest([{ name: "play" }]);
+    const logged = spyOn(logger, "info").mockImplementation(() => undefined);
+    await deployCommands(rest, APP, [command("play")], GUILD);
+    const lines = logged.mock.calls.map((args) => String(args[0]));
+    logged.mockRestore();
+    expect(rest.calls.map((call) => call.route)).toEqual([`/applications/${APP}/guilds/${GUILD}/commands`, `/applications/${APP}/commands`]);
+    expect(rest.calls[1]?.body).toEqual([]);
+    expect(lines.some((line) => line.includes(`to guild ${GUILD}`))).toBe(true);
+    expect(lines.some((line) => line.includes("global"))).toBe(true);
+  });
+
+  test("without DEV_GUILD_ID only the global set is replaced", async () => {
+    const rest = fakeRest();
+    await deployCommands(rest, APP, [command("play")], undefined);
+    expect(rest.calls).toEqual([{ route: `/applications/${APP}/commands`, body: [{ name: "play", description: "play" }] }]);
   });
 
   test("a failed deploy is logged, not thrown", async () => {

@@ -1,4 +1,5 @@
 // Registers the slash commands: to DEV_GUILD_ID when set (instant, for development), else globally.
+// A dev guild also empties the global set so the commands do not show twice there.
 import { Routes } from "discord.js";
 import type { Command } from "../commands/index.ts";
 import { logger } from "../logger.ts";
@@ -35,6 +36,10 @@ export async function deployCommands(
     logger.info(`Refreshing ${body.length} application (/) commands ${scope}.`);
     const registered = await rest.put(route, { body });
     logger.info(`Successfully registered ${Array.isArray(registered) ? registered.length : 0} application (/) commands ${scope}.`);
+    if (devGuildId) {
+      await rest.put(Routes.applicationCommands(applicationId), { body: [] });
+      logger.info("Cleared the global application (/) commands.");
+    }
   } catch (error) {
     logger.error("Failed to deploy commands:", error);
   }

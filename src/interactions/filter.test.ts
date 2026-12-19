@@ -3,6 +3,8 @@ import { type ButtonBuilder, type EmbedBuilder, MessageFlags, type StringSelectM
 import { LavalinkManager, type LavalinkNode, type Player } from "lavalink-client";
 import { translator } from "../discord/text.ts";
 import { logger } from "../logger.ts";
+import { PlayerLifecycle } from "../player/lifecycle.ts";
+import { PlayerState } from "../player/state.ts";
 import { type FakeLavalink, startFakeLavalink } from "../testing/fakeLavalink.ts";
 import { buildFilterResponse, type FilterInteraction, type FilterResponse, runFilterAction } from "./filter.ts";
 
@@ -79,8 +81,10 @@ describe("buildFilterResponse", () => {
 describe("runFilterAction", () => {
   let fake: FakeLavalink | undefined;
   let manager: LavalinkManager | undefined;
+  const ctx = { t, state: new PlayerState(false), lifecycle: new PlayerLifecycle(() => Promise.resolve()) };
 
   afterEach(async () => {
+    ctx.lifecycle.clearAll();
     await manager?.destroyPlayer(GUILD).catch(() => undefined);
     for (const node of manager?.nodeManager.nodes.values() ?? []) node.destroy(undefined, true);
     manager = undefined;
@@ -137,7 +141,7 @@ describe("runFilterAction", () => {
   test("toggling an effect applies it, then removes it", async () => {
     const player = await startPlayer();
     const first = interaction("filter:select", ["nightcore"]);
-    await runFilterAction(first, player, t);
+    await runFilterAction(first, player, ctx);
     expect(player.filterManager.filters.nightcore).toBe(true);
     expect(lastFilters()).toHaveProperty("timescale");
     expect(first.replies).toEqual([{ method: "followUp", content: "✅ Applied: **Nightcore**", flags: MessageFlags.Ephemeral }]);
@@ -145,7 +149,7 @@ describe("runFilterAction", () => {
     expect(parts(first.updates[0] as FilterResponse).navIds).toEqual(["filter:next:2"]);
 
     const second = interaction("filter:select", ["nightcore"]);
-    await runFilterAction(second, player, t);
+    await runFilterAction(second, player, ctx);
     expect(player.filterManager.filters.nightcore).toBe(false);
     expect(second.replies[0]?.content).toBe("❌ Removed: **Nightcore**");
   });
@@ -153,28 +157,28 @@ describe("runFilterAction", () => {
   test("EQ presets replace each other and clear when picked again; the response stays on page 2", async () => {
     const player = await startPlayer();
     const rock = interaction("filter:select", ["rock"]);
-    await runFilterAction(rock, player, t);
+    await runFilterAction(rock, player, ctx);
     expect(rock.replies[0]?.content).toBe("✅ Applied: **Rock**");
     expect(parts(rock.updates[0] as FilterResponse).navIds).toEqual(["filter:prev:1"]);
     expect(lastFilters()).toHaveProperty("equalizer");
 
     const pop = interaction("filter:select", ["pop"]);
-    await runFilterAction(pop, player, t);
+    await runFilterAction(pop, player, ctx);
     expect(pop.replies[0]?.content).toBe("✅ Applied: **Pop**");
     expect(parts(buildFilterResponse(player, 2, t)).options.filter((o) => o.label.endsWith(" ✓")).map((o) => o.value)).toEqual(["pop"]);
 
     const popAgain = interaction("filter:select", ["pop"]);
-    await runFilterAction(popAgain, player, t);
+    await runFilterAction(popAgain, player, ctx);
     expect(popAgain.replies[0]?.content).toBe("❌ Removed: **Pop**");
     expect(player.filterManager.equalizerBands.every((band) => band.gain === 0)).toBe(true);
   });
 
   test("reset clears effects and the EQ preset", async () => {
     const player = await startPlayer();
-    await runFilterAction(interaction("filter:select", ["karaoke"]), player, t);
-    await runFilterAction(interaction("filter:select", ["bassboost"]), player, t);
+    await runFilterAction(interaction("filter:select", ["karaoke"]), player, ctx);
+    await runFilterAction(interaction("filter:select", ["bassboost"]), player, ctx);
     const reset = interaction("filter:select", ["reset"]);
-    await runFilterAction(reset, player, t);
+    await runFilterAction(reset, player, ctx);
     expect(reset.replies[0]?.content).toBe("🔄 All filters have been reset.");
     expect(player.filterManager.filters.karaoke).toBe(false);
     expect(parts(reset.updates[0] as FilterResponse).embed.description).toBe("No filters active.\n\nSelect a filter to apply or remove.");
@@ -183,12 +187,12 @@ describe("runFilterAction", () => {
   test("navigation buttons update to the page in the customId", async () => {
     const player = await startPlayer();
     const next = interaction("filter:next:2");
-    await runFilterAction(next, player, t);
+    await runFilterAction(next, player, ctx);
     expect(next.replies).toEqual([]);
     expect(parts(next.updates[0] as FilterResponse).navIds).toEqual(["filter:prev:1"]);
 
     const prev = interaction("filter:prev:1");
-    await runFilterAction(prev, player, t);
+    await runFilterAction(prev, player, ctx);
     expect(parts(prev.updates[0] as FilterResponse).navIds).toEqual(["filter:next:2"]);
   });
 
@@ -196,7 +200,7 @@ describe("runFilterAction", () => {
     const player = await startPlayer();
     for (const customId of ["filter:next:abc", "filter:next:3", "filter:prev:0", "filter:other"]) {
       const ignored = interaction(customId);
-      await runFilterAction(ignored, player, t);
+      await runFilterAction(ignored, player, ctx);
       expect(ignored.updates).toEqual([]);
       expect(ignored.replies).toEqual([]);
     }
@@ -208,7 +212,7 @@ describe("runFilterAction", () => {
     fake = undefined;
     const failing = interaction("filter:select", ["vibrato"]);
     const logged = spyOn(logger, "error").mockImplementation(() => undefined);
-    await runFilterAction(failing, player, t);
+    await runFilterAction(failing, player, ctx);
     expect(logged).toHaveBeenCalledTimes(1);
     logged.mockRestore();
     expect(failing.updates).toEqual([]);

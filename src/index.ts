@@ -11,7 +11,7 @@ import { autoplayFunction, registerPlayerEvents } from "./player/events.ts";
 import { FailureTracker } from "./player/failures.ts";
 import { PlayerLifecycle } from "./player/lifecycle.ts";
 import { PlayerState } from "./player/state.ts";
-import { finishWithin, isLavalinkPacket, startHeartbeat } from "./runtime.ts";
+import { errorSummary, finishWithin, isLavalinkPacket, startHeartbeat } from "./runtime.ts";
 
 const SHUTDOWN_TIMEOUT_MS = 5000;
 
@@ -100,6 +100,7 @@ process.on("unhandledRejection", (error) => {
 });
 
 bootstrap().catch((error: unknown) => {
-  logger.error("Failed to start bot:", error);
+  logger.error(`Failed to start bot: ${errorSummary(error)}`);
+  logger.debug("Startup error:", error);
   process.exit(1);
 });

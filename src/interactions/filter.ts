@@ -1,13 +1,28 @@
 // The /filter panel: effects on page 1, EQ presets on page 2, toggled from a select menu.
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, StringSelectMenuBuilder } from "discord.js";
-import { type EQBand, EQList, type FilterManager, type Player, type PlayerFilters } from "lavalink-client";
+import type { Player } from "lavalink-client";
 import { type Repliable, replyEphemeral, requirePlayer, requireSameVoice } from "../discord/guards.ts";
 import type { Translate } from "../discord/text.ts";
 import { logger } from "../logger.ts";
+import {
+  type ActionContext,
+  type ActionResult,
+  applyEqPreset,
+  type EffectFilter,
+  type EqPreset,
+  type FilterView,
+  isEffectFilter,
+  isEqPreset,
+  isFilterActive,
+  resetFilters,
+  toggleFilter,
+} from "../player/actions.ts";
 import type { ComponentHandler } from "./index.ts";
 
+type FilterKey = EqPreset | EffectFilter | "reset";
+
 interface FilterOption {
-  key: string;
+  key: FilterKey;
   label: string;
   description: string;
   emoji: string;
@@ -40,54 +55,8 @@ const EQ_PRESETS: readonly FilterOption[] = [
 const PAGES = [EFFECTS, EQ_PRESETS] as const;
 const ALL_OPTIONS = [...EFFECTS, ...EQ_PRESETS];
 
-// The "bassboost" effect is an EQ preset too: picking any preset replaces the previous one.
-const EQ_BANDS: ReadonlyMap<string, EQBand[]> = new Map([
-  ["bassboost", EQList.BassboostMedium],
-  ["bassboost_low", EQList.BassboostLow],
-  ["bassboost_high", EQList.BassboostHigh],
-  ["rock", EQList.Rock],
-  ["pop", EQList.Pop],
-  ["electronic", EQList.Electronic],
-  ["gaming", EQList.Gaming],
-  ["classic", EQList.Classic],
-  ["fullsound", EQList.FullSound],
-  ["bettermusic", EQList.BetterMusic],
-]);
-
-type EffectFlag = "nightcore" | "vaporwave" | "rotation" | "karaoke" | "tremolo" | "vibrato" | "lowPass";
-
-interface EffectToggle {
-  flag: EffectFlag;
-  toggle(fm: FilterManager): Promise<unknown>;
-}
-
-const EFFECT_TOGGLES: ReadonlyMap<string, EffectToggle> = new Map<string, EffectToggle>([
-  ["nightcore", { flag: "nightcore", toggle: (fm) => fm.toggleNightcore() }],
-  ["vaporwave", { flag: "vaporwave", toggle: (fm) => fm.toggleVaporwave() }],
-  ["8d", { flag: "rotation", toggle: (fm) => fm.toggleRotation(0.2) }],
-  ["karaoke", { flag: "karaoke", toggle: (fm) => fm.toggleKaraoke() }],
-  ["tremolo", { flag: "tremolo", toggle: (fm) => fm.toggleTremolo() }],
-  ["vibrato", { flag: "vibrato", toggle: (fm) => fm.toggleVibrato() }],
-  ["lowpass", { flag: "lowPass", toggle: (fm) => fm.toggleLowPass() }],
-]);
-
-// Player custom data, so the choice lives and dies with the player.
-const EQ_PRESET_KEY = "activeEqPreset";
-
-export interface FilterView {
-  filterManager: { filters: Pick<PlayerFilters, EffectFlag> };
-  getData<T>(key: string): T;
-}
-
-function activeEqPreset(player: FilterView): string | undefined {
-  const value = player.getData<unknown>(EQ_PRESET_KEY);
-  return typeof value === "string" ? value : undefined;
-}
-
-function isFilterActive(player: FilterView, key: string): boolean {
-  if (EQ_BANDS.has(key)) return activeEqPreset(player) === key;
-  const effect = EFFECT_TOGGLES.get(key);
-  return effect ? player.filterManager.filters[effect.flag] : false;
+function isActive(player: FilterView, key: FilterKey): boolean {
+  return key !== "reset" && isFilterActive(player, key);
 }
 
 export interface FilterResponse {
@@ -100,7 +69,7 @@ function navButton(customId: string, emoji: string): ButtonBuilder {
 }
 
 function filterEmbed(player: FilterView, page: number, t: Translate): EmbedBuilder {
-  const active = ALL_OPTIONS.filter((option) => option.key !== "reset" && isFilterActive(player, option.key)).map((option) => option.label);
+  const active = ALL_OPTIONS.filter((option) => isActive(player, option.key)).map((option) => option.label);
   const activeText = active.length > 0 ? `**${t("FILTER_ACTIVE")}:** ${active.join(", ")}` : t("FILTER_NONE_ACTIVE");
   return new EmbedBuilder()
     .setColor(0x0099ff)
@@ -118,7 +87,7 @@ export function buildFilterResponse(player: FilterView, page: number, t: Transla
     .setPlaceholder(t("FILTER_SELECT"))
     .addOptions(
       items.map((item) => ({
-        label: `${item.label}${isFilterActive(player, item.key) ? " ✓" : ""}`,
+        label: `${item.label}${isActive(player, item.key) ? " ✓" : ""}`,
         description: item.description,
         value: item.key,
         emoji: item.emoji,
@@ -132,41 +101,18 @@ export function buildFilterResponse(player: FilterView, page: number, t: Transla
   return { embeds: [filterEmbed(player, page, t)], components };
 }
 
-async function applyEqPreset(player: Player, key: string, bands: EQBand[]): Promise<boolean> {
-  if (activeEqPreset(player) === key) {
-    await player.filterManager.clearEQ();
-    player.deleteData(EQ_PRESET_KEY);
-    return false;
-  }
-  await player.filterManager.setEQ(bands);
-  player.setData(EQ_PRESET_KEY, key);
-  return true;
-}
-
-// Toggles the filter and returns whether it is now on.
-async function applyFilter(player: Player, key: string): Promise<boolean> {
-  const bands = EQ_BANDS.get(key);
-  if (bands) return applyEqPreset(player, key, bands);
-  const effect = EFFECT_TOGGLES.get(key);
-  if (effect) {
-    await effect.toggle(player.filterManager);
-    return player.filterManager.filters[effect.flag];
-  }
-  if (key === "reset") {
-    await player.filterManager.resetFilters();
-    player.deleteData(EQ_PRESET_KEY);
-  }
-  return false;
+// Undefined for a value that is not one of the options.
+function applyFilter(player: Player, ctx: ActionContext, key: string): Promise<ActionResult> | undefined {
+  if (isEqPreset(key)) return applyEqPreset(player, ctx, key);
+  if (isEffectFilter(key)) return toggleFilter(player, ctx, key);
+  return key === "reset" ? resetFilters(player, ctx) : undefined;
 }
 
 function filterLabel(key: string): string {
   return ALL_OPTIONS.find((option) => option.key === key)?.label ?? key;
 }
 
-function resultMessage(key: string, enabled: boolean, t: Translate): string {
-  if (key === "reset") return t("FILTER_RESET");
-  return t(enabled ? "FILTER_APPLIED" : "FILTER_REMOVED", filterLabel(key));
-}
+export type FilterContext = ActionContext & { t: Translate };
 
 export interface FilterInteraction extends Repliable {
   customId: string;
@@ -180,12 +126,14 @@ function parsePage(param: string | undefined): number | undefined {
   return page >= 1 && page <= PAGES.length ? page : undefined;
 }
 
-async function selectFilter(interaction: FilterInteraction, player: Player, key: string, t: Translate): Promise<void> {
+async function selectFilter(interaction: FilterInteraction, player: Player, key: string, ctx: FilterContext): Promise<void> {
+  const { t } = ctx;
   try {
-    const enabled = await applyFilter(player, key);
+    const result = await applyFilter(player, ctx, key);
+    if (!result) return;
     const page = EQ_PRESETS.some((preset) => preset.key === key) ? 2 : 1;
     await interaction.update(buildFilterResponse(player, page, t));
-    await interaction.followUp({ content: resultMessage(key, enabled, t), flags: MessageFlags.Ephemeral });
+    await interaction.followUp({ content: t(result.key, filterLabel(key)), flags: MessageFlags.Ephemeral });
   } catch (error) {
     logger.error("Error applying filter:", error);
     await replyEphemeral(interaction, t("GENERIC_ERROR"));
@@ -193,15 +141,15 @@ async function selectFilter(interaction: FilterInteraction, player: Player, key:
 }
 
 // Runs once the player and voice checks have passed.
-export async function runFilterAction(interaction: FilterInteraction, player: Player, t: Translate): Promise<void> {
+export async function runFilterAction(interaction: FilterInteraction, player: Player, ctx: FilterContext): Promise<void> {
   const [, action, param] = interaction.customId.split(":");
   if (action === "prev" || action === "next") {
     const page = parsePage(param);
-    if (page !== undefined) await interaction.update(buildFilterResponse(player, page, t));
+    if (page !== undefined) await interaction.update(buildFilterResponse(player, page, ctx.t));
     return;
   }
   const key = interaction.values?.[0];
-  if (action === "select" && key !== undefined) await selectFilter(interaction, player, key, t);
+  if (action === "select" && key !== undefined) await selectFilter(interaction, player, key, ctx);
 }
 
 export const filterComponents: readonly ComponentHandler[] = [
@@ -210,7 +158,7 @@ export const filterComponents: readonly ComponentHandler[] = [
     async handle(interaction, ctx) {
       const player = await requirePlayer(interaction, ctx);
       if (!player || !(await requireSameVoice(interaction, player, ctx))) return;
-      await runFilterAction(interaction, player, ctx.t);
+      await runFilterAction(interaction, player, ctx);
     },
   },
 ];

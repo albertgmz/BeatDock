@@ -39,3 +39,10 @@ export function startHeartbeat(path: string): ReturnType<typeof setInterval> {
   beat();
   return setInterval(beat, HEARTBEAT_INTERVAL_MS);
 }
+
+// One log line for a fatal error: its message and code, without the stack or source excerpt.
+export function errorSummary(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  const code = "code" in error && (typeof error.code === "string" || typeof error.code === "number") ? ` (${error.code})` : "";
+  return `${error.message}${code}`;
+}
