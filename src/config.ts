@@ -12,7 +12,15 @@ export interface PotRefreshConfig {
   intervalMs: number;
 }
 
+// Only with API_TOKEN set. The server itself refuses a token that is too short.
+export interface ApiConfig {
+  token: string;
+  host: string;
+  port: number;
+}
+
 export interface Config {
+  api?: ApiConfig;
   token: string;
   allowedRoles: readonly string[];
   autoplayDefault: boolean;
@@ -124,6 +132,12 @@ function readPotRefresh(reader: Reader, lavalink: LavalinkConfig): PotRefreshCon
   };
 }
 
+function readApi(reader: Reader): ApiConfig | undefined {
+  const token = reader.raw("API_TOKEN");
+  if (token === undefined) return undefined;
+  return { token, host: reader.string("API_HOST", "127.0.0.1"), port: reader.integer("API_PORT", 38417, 1, 65535) };
+}
+
 function readGuildId(reader: Reader): string | undefined {
   const value = reader.raw("DEV_GUILD_ID");
   if (value === undefined || /^\d{1,20}$/.test(value)) return value;
@@ -141,6 +155,7 @@ export function loadConfig(env: Env): Config {
   const reader = new Reader(env);
   const lavalink = readLavalink(reader);
   const config: Config = {
+    api: readApi(reader),
     token: readToken(reader),
     allowedRoles: reader.list("ALLOWED_ROLES"),
     autoplayDefault: reader.choice("AUTOPLAY_DEFAULT", "false", isBoolean, '"true" or "false"') === "true",

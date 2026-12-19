@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { Client, GatewayIntentBits } from "discord.js";
+import { type ApiServer, startApi } from "./api/server.ts";
 import { type Config, ConfigError, loadConfig } from "./config.ts";
 import { openDatabase } from "./db.ts";
 import { rejoinAfterErrorDestroy } from "./discord/alwaysOn.ts";
@@ -10,7 +11,7 @@ import { translator } from "./discord/text.ts";
 import { registerEvents } from "./events/index.ts";
 import { openHistoryStore, playedEntry } from "./history/store.ts";
 import { createLavalink } from "./lavalink/manager.ts";
-import { type PotRefresher, startPotRefresher } from "./lavalink/potRefresher.ts";
+import { startPotRefresher } from "./lavalink/potRefresher.ts";
 import { logger } from "./logger.ts";
 import { autoplayFunction, registerPlayerEvents } from "./player/events.ts";
 import { FailureTracker } from "./player/failures.ts";
@@ -79,18 +80,21 @@ function wirePlayback(ctx: BotContext): void {
   });
 }
 
-interface Heartbeat {
+// Filled in once login succeeds; the shutdown handlers are in place before that.
+interface Running {
   timer?: ReturnType<typeof setInterval>;
+  api?: ApiServer | null;
 }
 
-function handleShutdown(ctx: BotContext, db: Database, heartbeat: Heartbeat, potRefresher: PotRefresher, stopWatchdog: () => void): void {
+function handleShutdown(ctx: BotContext, db: Database, running: Running, stopWatchdog: () => void): void {
   const shutdown = async (signal: string): Promise<void> => {
     logger.info(`Received ${signal}, shutting down gracefully...`);
-    clearInterval(heartbeat.timer);
-    potRefresher.stop();
+    clearInterval(running.timer);
+    ctx.potRefresher.stop();
     stopWatchdog();
     ctx.lifecycle.clearAll();
     const work = (async () => {
+      await running.api?.stop();
       await ctx.lavalink.stop();
       await ctx.client.destroy();
     })();
@@ -113,10 +117,11 @@ async function bootstrap(): Promise<void> {
     notify: (guildId, key) => ctx.playerMessages.sendToPlayerChannel(guildId, ctx.t(key)),
   });
   registerEvents(ctx.client, ctx);
-  const heartbeat: Heartbeat = {};
-  handleShutdown(ctx, db, heartbeat, ctx.potRefresher, stopWatchdog);
+  const running: Running = {};
+  handleShutdown(ctx, db, running, stopWatchdog);
   await ctx.client.login(config.token);
-  heartbeat.timer = startHeartbeat(config.healthcheckHeartbeatPath);
+  running.api = config.api ? startApi(ctx, config.api) : null;
+  running.timer = startHeartbeat(config.healthcheckHeartbeatPath);
 }
 
 process.on("unhandledRejection", (error) => {

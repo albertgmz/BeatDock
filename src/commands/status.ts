@@ -2,6 +2,7 @@
 import { EmbedBuilder, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import type { LavalinkNode } from "lavalink-client";
 import type { Config } from "../config.ts";
+import type { BotContext } from "../discord/context.ts";
 import { requireAdmin } from "../discord/guards.ts";
 import { type Translate, truncateText } from "../discord/text.ts";
 import { findPluginMismatches, type PluginMismatch } from "../lavalink/pluginCheck.ts";
@@ -177,6 +178,33 @@ export function buildStatusEmbed(snapshot: StatusSnapshot, t: Translate, secrets
     .setTimestamp();
 }
 
+type StatusSource = {
+  potRefresher: Pick<BotContext["potRefresher"], "status">;
+  config: Pick<Config, "lavalink" | "publicNodeHostAllowlist">;
+  state: Pick<BotContext["state"], "activeCount">;
+  lavalink: Pick<BotContext["lavalink"], "manager">;
+  client: { uptime: number | null; ws: { ping: number }; guilds: { cache: { size: number } } };
+};
+
+export async function collectStatus(ctx: StatusSource): Promise<StatusSnapshot> {
+  const loopLagMs = await measureLoopLag();
+  const { client } = ctx;
+  const node = [...ctx.lavalink.manager.nodeManager.nodes.values()][0];
+  const memory = process.memoryUsage();
+  return {
+    uptimeMs: client.uptime ?? 0,
+    bunVersion: Bun.version,
+    rssBytes: memory.rss,
+    heapUsedBytes: memory.heapUsed,
+    pingMs: client.ws.ping,
+    guilds: client.guilds.cache.size,
+    activePlayers: ctx.state.activeCount,
+    loopLagMs,
+    lavalink: collectLavalink(ctx.config, node),
+    poToken: ctx.potRefresher.status(),
+  };
+}
+
 export const statusCommand: Command = {
   data: new SlashCommandBuilder()
     .setName("status")
@@ -186,22 +214,8 @@ export const statusCommand: Command = {
   async execute(interaction, ctx) {
     if (!(await requireAdmin(interaction, ctx.t))) return;
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-    const loopLagMs = await measureLoopLag();
-    const { client } = interaction;
+    const snapshot = await collectStatus({ ...ctx, client: interaction.client });
     const node = [...ctx.lavalink.manager.nodeManager.nodes.values()][0];
-    const memory = process.memoryUsage();
-    const snapshot: StatusSnapshot = {
-      uptimeMs: client.uptime,
-      bunVersion: Bun.version,
-      rssBytes: memory.rss,
-      heapUsedBytes: memory.heapUsed,
-      pingMs: client.ws.ping,
-      guilds: client.guilds.cache.size,
-      activePlayers: ctx.state.activeCount,
-      loopLagMs,
-      lavalink: collectLavalink(ctx.config, node),
-      poToken: ctx.potRefresher.status(),
-    };
     await interaction.editReply({ embeds: [buildStatusEmbed(snapshot, ctx.t, statusSecrets(ctx.config, node))] });
   },
 };

@@ -159,6 +159,7 @@ export class FakeLavalink {
   #port: number;
   #server: Server<undefined> | undefined;
   // Each open socket and the session it claimed.
+  readonly #playlists = new Map<string, JsonObject>();
   readonly #sockets = new Map<ServerWebSocket, string>();
   readonly #tracks: FakeTrack[];
   readonly #plugins: { name: string; version: string }[];
@@ -228,6 +229,10 @@ export class FakeLavalink {
 
   dropSockets(code?: number, reason?: string): void {
     for (const ws of this.#sockets.keys()) ws.close(code, reason);
+  }
+
+  addPlaylist(identifier: string, name: string, tracks: FakeTrack[]): void {
+    this.#playlists.set(identifier, { loadType: "playlist", data: { info: { name, selectedTrack: -1 }, pluginInfo: {}, tracks } });
   }
 
   sendEvent(payload: JsonObject): void {
@@ -336,6 +341,8 @@ export class FakeLavalink {
   }
 
   #loadTracks(identifier: string): JsonObject {
+    const playlist = this.#playlists.get(identifier);
+    if (playlist) return playlist;
     const search = /^[a-z]+search:(.*)$/s.exec(identifier);
     if (search) {
       const found = this.#tracks.filter((track) => matchesQuery(track, search[1] ?? ""));

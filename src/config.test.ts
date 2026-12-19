@@ -234,3 +234,19 @@ describe("loadConfig DATABASE_PATH", () => {
     expect(loadConfig({ ...BASE, DATABASE_PATH: " /var/lib/beatdock/history.sqlite " }).databasePath).toBe("/var/lib/beatdock/history.sqlite");
   });
 });
+
+describe("loadConfig web API", () => {
+  test("is off without API_TOKEN", () => {
+    expect(loadConfig({ ...BASE, API_PORT: "1234" }).api).toBeUndefined();
+  });
+
+  test("API_TOKEN alone listens on loopback", () => {
+    expect(loadConfig({ ...BASE, API_TOKEN: "secret" }).api).toEqual({ token: "secret", host: "127.0.0.1", port: 38417 });
+  });
+
+  test("reads host and port, rejecting a bad port", () => {
+    const env = { ...BASE, API_TOKEN: "secret", API_HOST: "0.0.0.0" };
+    expect(loadConfig({ ...env, API_PORT: "8080" }).api).toMatchObject({ host: "0.0.0.0", port: 8080 });
+    expect(errorOf({ ...env, API_PORT: "70000" }).message).toContain("API_PORT");
+  });
+});

@@ -20,6 +20,7 @@ A Discord music bot powered by Lavalink. Simple to deploy, easy to use.
 - [Quick Start](#quick-start)
 - [Commands](#commands)
 - [Configuration](#configuration)
+- [Web API](#web-api)
 - [Managing the Bot](#managing-the-bot)
 - [Troubleshooting](#troubleshooting)
 - [Built With](#built-with)
@@ -277,6 +278,30 @@ All configuration is done through the `.env` file. Only `TOKEN` is required.
 | `PUBLIC_NODE_HOST_ALLOWLIST` | - | Optional comma-separated host or `*.domain` allowlist for public Lavalink fallback |
 | `QUEUE_EMPTY_DESTROY_MS` | `30000` | Disconnect after queue empties (ms) |
 | `EMPTY_CHANNEL_DESTROY_MS` | `60000` | Disconnect from empty channel (ms) |
+
+## Web API
+
+Set `API_TOKEN` (at least 32 characters, e.g. `openssl rand -hex 32`) to control the bot from scripts. The API is off without it.
+
+> **The token grants full control of the bot in every server and bypasses Discord role checks.** Keep it secret, and put TLS in front of the API before exposing it beyond the machine.
+
+It listens on `API_HOST:API_PORT` (default `127.0.0.1:38417`). Send the token only as `Authorization: Bearer <token>`; after 5 failed attempts in a minute an address is locked out for 5 minutes.
+
+```bash
+curl -H "Authorization: Bearer $API_TOKEN" http://127.0.0.1:38417/api/v1/guilds
+curl -H "Authorization: Bearer $API_TOKEN" -d '{"query":"daft punk"}' http://127.0.0.1:38417/api/v1/guilds/GUILD_ID/play
+```
+
+| Method | Path (under `/api/v1`) | Body |
+|---|---|---|
+| GET | `/guilds`, `/status`, `/openapi.json` | |
+| GET | `/guilds/{id}/player`, `/queue`, `/history` | |
+| POST | `/guilds/{id}/pause`, `/resume`, `/skip`, `/back`, `/stop`, `/shuffle` | |
+| POST | `/guilds/{id}/play` | `{"query": "...", "next": false}` |
+| POST | `/guilds/{id}/loop` | `{"mode": "off" \| "track" \| "queue"}` |
+| POST | `/guilds/{id}/volume` | `{"level": 0-100}` |
+
+`play` adds to a bot that is already in a voice channel (start it with `/play` in Discord), and queues at most 100 tracks of a playlist. Errors are `{"error": {"code": "...", "message": "..."}}`. The full schema is at `/api/v1/openapi.json`.
 
 ## Managing the Bot
 
