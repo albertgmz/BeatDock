@@ -1,0 +1,172 @@
+import { describe, expect, test } from "bun:test";
+import { ConfigError, loadConfig } from "./config.ts";
+
+const BASE = { TOKEN: "discord-token" };
+
+function errorOf(env: Record<string, string | undefined>): ConfigError {
+  try {
+    loadConfig(env);
+  } catch (error) {
+    if (error instanceof ConfigError) return error;
+    throw error;
+  }
+  throw new Error("expected loadConfig to throw");
+}
+
+describe("loadConfig defaults", () => {
+  test("only TOKEN set gives the 2.x defaults and public Lavalink", () => {
+    expect(loadConfig(BASE)).toEqual({
+      token: "discord-token",
+      allowedRoles: [],
+      autoplayDefault: false,
+      autoplayTargetCount: 25,
+      defaultLanguage: "en",
+      defaultSearchPlatform: "ytmsearch",
+      defaultVolume: 80,
+      emptyChannelDestroyMs: 60000,
+      queueEmptyDestroyMs: 30000,
+      healthcheckHeartbeatPath: "/tmp/beatdock-alive",
+      lavalink: { mode: "public" },
+      logLevel: "info",
+      publicNodeHostAllowlist: [],
+    });
+  });
+
+  test("blank values are treated as unset", () => {
+    const config = loadConfig({
+      ...BASE,
+      DEFAULT_LANGUAGE: "",
+      DEFAULT_VOLUME: " ",
+      AUTOPLAY_DEFAULT: "",
+      QUEUE_EMPTY_DESTROY_MS: "",
+      HEALTHCHECK_HEARTBEAT_PATH: "",
+      DEFAULT_SEARCH_PLATFORM: "",
+      LOG_LEVEL: "",
+    });
+    expect(config.defaultLanguage).toBe("en");
+    expect(config.defaultVolume).toBe(80);
+    expect(config.autoplayDefault).toBe(false);
+    expect(config.queueEmptyDestroyMs).toBe(30000);
+    expect(config.healthcheckHeartbeatPath).toBe("/tmp/beatdock-alive");
+    expect(config.defaultSearchPlatform).toBe("ytmsearch");
+    expect(config.logLevel).toBe("info");
+  });
+});
+
+describe("loadConfig parsing", () => {
+  test("parses every variable", () => {
+    const config = loadConfig({
+      TOKEN: "t",
+      ALLOWED_ROLES: " 123, ,456 ,",
+      AUTOPLAY_DEFAULT: "true",
+      AUTOPLAY_TARGET_COUNT: "10",
+      DEFAULT_LANGUAGE: "pt-BR",
+      DEFAULT_SEARCH_PLATFORM: "SCSEARCH",
+      DEFAULT_VOLUME: "0",
+      EMPTY_CHANNEL_DESTROY_MS: "0",
+      QUEUE_EMPTY_DESTROY_MS: "1500",
+      HEALTHCHECK_HEARTBEAT_PATH: "/run/alive",
+      LOG_LEVEL: "DEBUG",
+      PUBLIC_NODE_HOST_ALLOWLIST: " Lava.Example.com. ,*.Nodes.Example ,[::1],",
+    });
+    expect(config).toMatchObject({
+      allowedRoles: ["123", "456"],
+      autoplayDefault: true,
+      autoplayTargetCount: 10,
+      defaultLanguage: "pt-BR",
+      defaultSearchPlatform: "scsearch",
+      defaultVolume: 0,
+      emptyChannelDestroyMs: 0,
+      queueEmptyDestroyMs: 1500,
+      healthcheckHeartbeatPath: "/run/alive",
+      logLevel: "debug",
+      publicNodeHostAllowlist: ["lava.example.com", "*.nodes.example", "::1"],
+    });
+  });
+
+  test("AUTOPLAY_DEFAULT=false is false", () => {
+    expect(loadConfig({ ...BASE, AUTOPLAY_DEFAULT: "false" }).autoplayDefault).toBe(false);
+  });
+
+  test("DEFAULT_VOLUME accepts the upper bound", () => {
+    expect(loadConfig({ ...BASE, DEFAULT_VOLUME: "100" }).defaultVolume).toBe(100);
+  });
+});
+
+describe("loadConfig Lavalink mode", () => {
+  const LOCAL = { LAVALINK_HOST: "lavalink", LAVALINK_PORT: "2333", LAVALINK_PASSWORD: "youshallnotpass" };
+
+  test("all three set means local", () => {
+    expect(loadConfig({ ...BASE, ...LOCAL }).lavalink).toEqual({
+      mode: "local",
+      host: "lavalink",
+      port: 2333,
+      password: "youshallnotpass",
+    });
+  });
+
+  test.each(["LAVALINK_HOST", "LAVALINK_PORT", "LAVALINK_PASSWORD"])("%s missing or blank means public", (name) => {
+    expect(loadConfig({ ...BASE, ...LOCAL, [name]: undefined }).lavalink).toEqual({ mode: "public" });
+    expect(loadConfig({ ...BASE, ...LOCAL, [name]: "  " }).lavalink).toEqual({ mode: "public" });
+  });
+
+  test.each(["abc", "0", "65536", "23.5"])("local mode rejects LAVALINK_PORT=%s", (port) => {
+    expect(errorOf({ ...BASE, ...LOCAL, LAVALINK_PORT: port }).message).toContain("LAVALINK_PORT");
+  });
+});
+
+describe("loadConfig validation", () => {
+  test("TOKEN is required", () => {
+    expect(errorOf({}).message).toContain("TOKEN");
+    expect(errorOf({ TOKEN: "   " }).message).toContain("TOKEN");
+  });
+
+  test.each([
+    ["AUTOPLAY_DEFAULT", "yes"],
+    ["AUTOPLAY_TARGET_COUNT", "0"],
+    ["AUTOPLAY_TARGET_COUNT", "abc"],
+    ["AUTOPLAY_TARGET_COUNT", "2.5"],
+    ["DEFAULT_LANGUAGE", "fr"],
+    ["DEFAULT_SEARCH_PLATFORM", "nosuchsearch"],
+    ["DEFAULT_VOLUME", "abc"],
+    ["DEFAULT_VOLUME", "-1"],
+    ["DEFAULT_VOLUME", "101"],
+    ["EMPTY_CHANNEL_DESTROY_MS", "-1"],
+    ["EMPTY_CHANNEL_DESTROY_MS", "soon"],
+    ["QUEUE_EMPTY_DESTROY_MS", "-1"],
+    ["QUEUE_EMPTY_DESTROY_MS", "1e3"],
+    ["LOG_LEVEL", "verbose"],
+  ])("rejects %s=%s", (name, value) => {
+    const error = errorOf({ ...BASE, [name]: value });
+    expect(error.message).toContain(name);
+    expect(error.message).toContain(value);
+  });
+
+  test("lists every invalid variable at once", () => {
+    const message = errorOf({
+      DEFAULT_VOLUME: "loud",
+      DEFAULT_LANGUAGE: "fr",
+      LOG_LEVEL: "verbose",
+    }).message;
+    for (const name of ["TOKEN", "DEFAULT_VOLUME", "DEFAULT_LANGUAGE", "LOG_LEVEL"]) {
+      expect(message).toContain(name);
+    }
+  });
+
+  test("never echoes secret values", () => {
+    const message = errorOf({
+      TOKEN: "super-secret-token",
+      LAVALINK_HOST: "h",
+      LAVALINK_PORT: "bad-port",
+      LAVALINK_PASSWORD: "super-secret-pass",
+      DEFAULT_VOLUME: "x",
+    }).message;
+    expect(message).not.toContain("super-secret-token");
+    expect(message).not.toContain("super-secret-pass");
+  });
+
+  test("removed 2.x reconnect variables are ignored, not part of Config", () => {
+    const config = loadConfig({ ...BASE, LAVALINK_MAX_RECONNECT_ATTEMPTS: "nonsense" });
+    expect(Object.keys(config).some((key) => key.toLowerCase().includes("reconnect"))).toBe(false);
+  });
+});

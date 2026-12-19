@@ -1,0 +1,132 @@
+import { DefaultSources, type SearchPlatform } from "lavalink-client";
+import { isLocale, type Locale } from "./i18n.ts";
+import { isLogLevel, type LogLevel } from "./logger.ts";
+
+export type LavalinkConfig =
+  | { mode: "local"; host: string; port: number; password: string }
+  | { mode: "public" };
+
+export interface Config {
+  token: string;
+  allowedRoles: readonly string[];
+  autoplayDefault: boolean;
+  autoplayTargetCount: number;
+  defaultLanguage: Locale;
+  defaultSearchPlatform: SearchPlatform;
+  defaultVolume: number;
+  emptyChannelDestroyMs: number;
+  queueEmptyDestroyMs: number;
+  healthcheckHeartbeatPath: string;
+  lavalink: LavalinkConfig;
+  logLevel: LogLevel;
+  publicNodeHostAllowlist: readonly string[];
+}
+
+export class ConfigError extends Error {
+  override name = "ConfigError";
+}
+
+type Env = Record<string, string | undefined>;
+
+// Collects every problem so the operator sees them all in one run.
+class Reader {
+  readonly errors: string[] = [];
+
+  constructor(private readonly env: Env) {}
+
+  // Blank counts as unset, like the `||` defaults in 2.x.
+  raw(name: string): string | undefined {
+    const value = this.env[name]?.trim();
+    return value ? value : undefined;
+  }
+
+  fail(name: string, problem: string, value?: string): void {
+    this.errors.push(value === undefined ? `${name}: ${problem}` : `${name}: ${problem} (got "${value}")`);
+  }
+
+  string(name: string, fallback: string): string {
+    return this.raw(name) ?? fallback;
+  }
+
+  list(name: string, normalize: (entry: string) => string = (entry) => entry.trim()): string[] {
+    return (this.raw(name) ?? "").split(",").map(normalize).filter(Boolean);
+  }
+
+  integer(name: string, fallback: number, min: number, max = Number.MAX_SAFE_INTEGER): number {
+    const value = this.raw(name);
+    if (value === undefined) return fallback;
+    const parsed = /^-?\d+$/.test(value) ? Number(value) : Number.NaN;
+    if (parsed >= min && parsed <= max) return parsed;
+    const range = max === Number.MAX_SAFE_INTEGER ? `>= ${min}` : `between ${min} and ${max}`;
+    this.fail(name, `must be an integer ${range}`, value);
+    return fallback;
+  }
+
+  choice<T extends string>(
+    name: string,
+    fallback: T,
+    isValid: (value: string) => value is T,
+    hint: string,
+    normalize: (value: string) => string = (value) => value,
+  ): T {
+    const value = this.raw(name);
+    if (value === undefined) return fallback;
+    const normalized = normalize(value);
+    if (isValid(normalized)) return normalized;
+    this.fail(name, `must be ${hint}`, value);
+    return fallback;
+  }
+}
+
+const BOOLEANS = ["true", "false"] as const;
+const isBoolean = (value: string): value is (typeof BOOLEANS)[number] => (BOOLEANS as readonly string[]).includes(value);
+const toLower = (value: string): string => value.toLowerCase();
+const isSearchPlatform = (value: string): value is SearchPlatform => Object.hasOwn(DefaultSources, value);
+
+// Same normalization the 2.x network guard applied to allowlist entries.
+function normalizeHost(host: string): string {
+  return host.trim().replace(/^\[(.*)\]$/, "$1").replace(/\.$/, "").toLowerCase();
+}
+
+function readLavalink(reader: Reader): LavalinkConfig {
+  const host = reader.raw("LAVALINK_HOST");
+  const port = reader.raw("LAVALINK_PORT");
+  const password = reader.raw("LAVALINK_PASSWORD");
+  if (!host || !port || !password) return { mode: "public" };
+  return { mode: "local", host, port: reader.integer("LAVALINK_PORT", 0, 1, 65535), password };
+}
+
+function readToken(reader: Reader): string {
+  const token = reader.raw("TOKEN");
+  if (token === undefined) reader.fail("TOKEN", "is required");
+  return token ?? "";
+}
+
+export function loadConfig(env: Env): Config {
+  const reader = new Reader(env);
+  const config: Config = {
+    token: readToken(reader),
+    allowedRoles: reader.list("ALLOWED_ROLES"),
+    autoplayDefault: reader.choice("AUTOPLAY_DEFAULT", "false", isBoolean, '"true" or "false"') === "true",
+    autoplayTargetCount: reader.integer("AUTOPLAY_TARGET_COUNT", 25, 1),
+    defaultLanguage: reader.choice("DEFAULT_LANGUAGE", "en", isLocale, "one of en, es, tr, it, pt-BR"),
+    defaultSearchPlatform: reader.choice(
+      "DEFAULT_SEARCH_PLATFORM",
+      "ytmsearch",
+      isSearchPlatform,
+      "a lavalink-client search platform such as ytmsearch, ytsearch or scsearch",
+      toLower,
+    ),
+    defaultVolume: reader.integer("DEFAULT_VOLUME", 80, 0, 100),
+    emptyChannelDestroyMs: reader.integer("EMPTY_CHANNEL_DESTROY_MS", 60000, 0),
+    queueEmptyDestroyMs: reader.integer("QUEUE_EMPTY_DESTROY_MS", 30000, 0),
+    healthcheckHeartbeatPath: reader.string("HEALTHCHECK_HEARTBEAT_PATH", "/tmp/beatdock-alive"),
+    lavalink: readLavalink(reader),
+    logLevel: reader.choice("LOG_LEVEL", "info", isLogLevel, "one of debug, info, warn, error", toLower),
+    publicNodeHostAllowlist: reader.list("PUBLIC_NODE_HOST_ALLOWLIST", normalizeHost),
+  };
+  if (reader.errors.length > 0) {
+    throw new ConfigError(`Invalid configuration:\n- ${reader.errors.join("\n- ")}`);
+  }
+  return config;
+}
