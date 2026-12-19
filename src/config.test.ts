@@ -115,6 +115,41 @@ describe("loadConfig Lavalink mode", () => {
   });
 });
 
+describe("loadConfig poToken refresh", () => {
+  const LOCAL = { LAVALINK_HOST: "lavalink", LAVALINK_PORT: "2333", LAVALINK_PASSWORD: "youshallnotpass" };
+
+  test("local mode defaults to the compose bgutil provider every 30 minutes", () => {
+    expect(loadConfig({ ...BASE, ...LOCAL }).potRefresh).toEqual({
+      bgutilUrl: "http://bgutil-provider:4416",
+      intervalMs: 1_800_000,
+    });
+  });
+
+  test("public mode has no refresher", () => {
+    expect(loadConfig({ ...BASE, BGUTIL_URL: "http://pot:4416", POT_REFRESH_INTERVAL: "60" }).potRefresh).toBeUndefined();
+  });
+
+  test("parses BGUTIL_URL and POT_REFRESH_INTERVAL in seconds", () => {
+    expect(loadConfig({ ...BASE, ...LOCAL, BGUTIL_URL: " https://pot.example:8443/ ", POT_REFRESH_INTERVAL: "60" }).potRefresh).toEqual({
+      bgutilUrl: "https://pot.example:8443",
+      intervalMs: 60_000,
+    });
+  });
+
+  test.each([
+    ["POT_REFRESH_INTERVAL", "59"],
+    ["POT_REFRESH_INTERVAL", "abc"],
+    ["POT_REFRESH_INTERVAL", "90.5"],
+    ["BGUTIL_URL", "bgutil-provider:4416"],
+    ["BGUTIL_URL", "ftp://bgutil-provider:4416"],
+    ["BGUTIL_URL", "not a url"],
+  ])("local mode rejects %s=%s", (name, value) => {
+    const error = errorOf({ ...BASE, ...LOCAL, [name]: value });
+    expect(error.message).toContain(name);
+    expect(error.message).toContain(value);
+  });
+});
+
 describe("loadConfig validation", () => {
   test("TOKEN is required", () => {
     expect(errorOf({}).message).toContain("TOKEN");

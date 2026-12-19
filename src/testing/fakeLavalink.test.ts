@@ -172,6 +172,18 @@ describe("fake Lavalink REST", () => {
     expect((await rest(fake, "/v4/sessions/s1/players/42")).status).toBe(404);
   });
 
+  test("accepts a youtube-source poToken push with 204 and records it with its headers", async () => {
+    fake = await startFakeLavalink();
+    const body = { poToken: "pot", visitorData: "visitor" };
+    const response = await rest(fake, "/youtube", { method: "POST", body: JSON.stringify(body) });
+    expect(response.status).toBe(204);
+    const recorded = fake.requests.at(-1);
+    expect(recorded).toMatchObject({ method: "POST", path: "/youtube", body });
+    expect(recorded?.headers.get("content-type")).toBe("application/json");
+    const denied = await fetch(`http://127.0.0.1:${fake.port}/youtube`, { method: "POST", headers: { Authorization: "wrong" } });
+    expect(denied.status).toBe(401);
+  });
+
   test("updates the session", async () => {
     fake = await startFakeLavalink({ sessionId: "s1" });
     const response = await rest(fake, "/v4/sessions/s1", {

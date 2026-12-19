@@ -4,8 +4,9 @@ import { logger } from "../logger.ts";
 // A checksum of the pins in application.yml, not an abstraction: bump both together. A mismatch means
 // the container was restarted instead of recreated, a plugin jar failed to download, or a hand edit.
 export const EXPECTED_PLUGINS: Readonly<Record<string, string>> = {
-  "youtube-plugin": "f45bbb7aebfcbc1c553769e04af6cd43afa8b7c3",
-  "lavasrc-plugin": "4.8.1",
+  "youtube-plugin": "7e11ffa8e378047f92cf6f61306be769d3bddb80",
+  "lavasrc-plugin": "4.8.3",
+  soundy: "2.0.0",
 };
 
 export interface PluginMismatch {

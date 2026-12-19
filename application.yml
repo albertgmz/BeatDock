@@ -7,6 +7,8 @@ server:
       worker: 8
 
 plugins:
+  soundy:
+    enabled: true
   youtube:
     enabled: true
     allowSearch: true
@@ -17,9 +19,13 @@ plugins:
       # MUSIC never serves a stream (metadata only), so IOS is the first playback-capable one.
       - MUSIC          # ytmsearch / music catalog — metadata only
       - IOS            # primary stream provider; needs no poToken (requires the snapshot pin below)
-      - WEB            # arbitrary videos + RD mixes (needs poToken, pushed by pot-refresher)
+      - WEB            # arbitrary videos + RD mixes (needs poToken, pushed by the bot's poToken refresher)
       - WEBEMBEDDED    # embed / age-limited fallback (also uses poToken)
       - ANDROID_VR     # credential-free safety net if the poToken is momentarily unavailable
+    clientOptions:
+      IOS:
+        # IOS search returns an empty result that stops the client loop (upstream #250).
+        searching: false
   lavasrc:
     providers:
       - "ytsearch:\"%ISRC%\""
@@ -43,17 +49,23 @@ lavalink:
     # nothing. Bare commit hash, no "-SNAPSHOT" suffix - Lavalink builds the jar URL literally.
     # If tracks repeat or restart, drop back to 34ee4c5f6b4608c19880ff62f80540c0048f537e.
     # Revert to a release once one carries them, and keep EXPECTED_PLUGINS in
-    # src/utils/nodePluginCheck.js in sync: https://github.com/lavalink-devs/youtube-source/releases
-    - dependency: "dev.lavalink.youtube:youtube-plugin:f45bbb7aebfcbc1c553769e04af6cd43afa8b7c3"
+    # src/lavalink/pluginCheck.ts in sync: https://github.com/lavalink-devs/youtube-source/releases
+    - dependency: "dev.lavalink.youtube:youtube-plugin:7e11ffa8e378047f92cf6f61306be769d3bddb80"
       snapshot: true
-    - dependency: "com.github.topi314.lavasrc:lavasrc-plugin:4.8.1"
+    - dependency: "com.github.topi314.lavasrc:lavasrc-plugin:4.8.3"
       repository: "https://maven.lavalink.dev/releases"
+      snapshot: false
+    # SoundCloud serves AAC-HLS, which lavaplayer cannot decode (lavaplayer #204); Soundy replaces the
+    # built-in source. Remove it, and re-enable sources.soundcloud, once lavaplayer ships AAC support.
+    # The trailing comment is the name and version Lavalink reports for this build (EXPECTED_PLUGINS).
+    - dependency: "com.github.lpaiu-cs.soundy-plugin:plugin:5cf31d03bc0d5a5b87d5f6289997aef8656a8dd4" # loads as soundy 2.0.0
+      repository: "https://jitpack.io"
       snapshot: false
   server:
     password: "${LAVALINK_PASSWORD:youshallnotpass}"
     sources:
       youtube: false
-      soundcloud: true
+      soundcloud: false # replaced by the Soundy plugin, see lavalink.plugins
       bandcamp: true
       twitch: true
       vimeo: true
@@ -82,6 +94,9 @@ lavalink:
       lowpass: true
 
 logging:
+  request:
+    # Lavalink otherwise logs request bodies, including the poToken pushed to /youtube.
+    includePayload: false
   level:
     root: INFO
     lavalink: INFO

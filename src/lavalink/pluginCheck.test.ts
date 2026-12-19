@@ -31,7 +31,11 @@ describe("findPluginMismatches", () => {
   test("defaults to the pins in application.yml", async () => {
     const yml = await Bun.file(new URL("../../application.yml", import.meta.url)).text();
     const pins: Record<string, string> = {};
-    for (const [, name, version] of yml.matchAll(/dependency:\s*"[^:"]+:([^:"]+):([^"]+)"/g)) {
+    // A JitPack artifact reports another name and version than its coordinates; its line says which.
+    const pattern = /dependency:\s*"[^:"]+:([^:"]+):([^"]+)"(?:\s*# loads as (\S+) (\S+))?/g;
+    for (const [, artifact, pin, reportedName, reportedVersion] of yml.matchAll(pattern)) {
+      const name = reportedName ?? artifact;
+      const version = reportedVersion ?? pin;
       if (name && version) pins[name] = version;
     }
     expect(EXPECTED_PLUGINS).toEqual(pins);
@@ -74,7 +78,7 @@ describe("verifyNodePlugins against a Lavalink node", () => {
     const lines = warn.mock.calls.map((args) => args.join(" "));
     warn.mockRestore();
 
-    expect(mismatches.map((m) => m.name)).toEqual(["youtube-plugin", "lavasrc-plugin"]);
+    expect(mismatches.map((m) => m.name)).toEqual(["youtube-plugin", "lavasrc-plugin", "soundy"]);
     expect(lines.some((line) => line.includes("youtube-plugin is old"))).toBe(true);
     expect(lines.some((line) => line.includes("lavasrc-plugin is not loaded"))).toBe(true);
     expect(lines.some((line) => line.includes("docker compose up -d --force-recreate lavalink"))).toBe(true);

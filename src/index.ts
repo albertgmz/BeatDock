@@ -6,6 +6,7 @@ import { updatePresence } from "./discord/presence.ts";
 import { translator } from "./discord/text.ts";
 import { registerEvents } from "./events/index.ts";
 import { createLavalink } from "./lavalink/manager.ts";
+import { type PotRefresher, startPotRefresher } from "./lavalink/potRefresher.ts";
 import { logger } from "./logger.ts";
 import { autoplayFunction, registerPlayerEvents } from "./player/events.ts";
 import { FailureTracker } from "./player/failures.ts";
@@ -66,10 +67,11 @@ interface Heartbeat {
   timer?: ReturnType<typeof setInterval>;
 }
 
-function handleShutdown(ctx: BotContext, heartbeat: Heartbeat): void {
+function handleShutdown(ctx: BotContext, heartbeat: Heartbeat, potRefresher: PotRefresher): void {
   const shutdown = async (signal: string): Promise<void> => {
     logger.info(`Received ${signal}, shutting down gracefully...`);
     clearInterval(heartbeat.timer);
+    potRefresher.stop();
     ctx.lifecycle.clearAll();
     const work = (async () => {
       await ctx.lavalink.stop();
@@ -87,10 +89,12 @@ function handleShutdown(ctx: BotContext, heartbeat: Heartbeat): void {
 async function bootstrap(): Promise<void> {
   const config = readConfig();
   const ctx = await createContext(config);
+  // Local Lavalink only; a no-op for public nodes.
+  const potRefresher = startPotRefresher(ctx.lavalink.manager, config);
   wirePlayback(ctx);
   registerEvents(ctx.client, ctx);
   const heartbeat: Heartbeat = {};
-  handleShutdown(ctx, heartbeat);
+  handleShutdown(ctx, heartbeat, potRefresher);
   await ctx.client.login(config.token);
   heartbeat.timer = startHeartbeat(config.healthcheckHeartbeatPath);
 }

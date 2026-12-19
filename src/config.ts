@@ -6,6 +6,12 @@ export type LavalinkConfig =
   | { mode: "local"; host: string; port: number; password: string }
   | { mode: "public" };
 
+// Only in local mode: the bot mints YouTube poTokens from bgutil and pushes them to its own Lavalink.
+export interface PotRefreshConfig {
+  bgutilUrl: string;
+  intervalMs: number;
+}
+
 export interface Config {
   token: string;
   allowedRoles: readonly string[];
@@ -21,6 +27,7 @@ export interface Config {
   healthcheckHeartbeatPath: string;
   lavalink: LavalinkConfig;
   logLevel: LogLevel;
+  potRefresh?: PotRefreshConfig;
   publicNodeHostAllowlist: readonly string[];
 }
 
@@ -98,6 +105,23 @@ function readLavalink(reader: Reader): LavalinkConfig {
   return { mode: "local", host, port: reader.integer("LAVALINK_PORT", 0, 1, 65535), password };
 }
 
+function readHttpUrl(reader: Reader, name: string, fallback: string): string {
+  const value = reader.raw(name);
+  if (value === undefined) return fallback;
+  const protocol = URL.parse(value)?.protocol;
+  if (protocol === "http:" || protocol === "https:") return value.replace(/\/+$/, "");
+  reader.fail(name, "must be an http(s) URL", value);
+  return fallback;
+}
+
+function readPotRefresh(reader: Reader, lavalink: LavalinkConfig): PotRefreshConfig | undefined {
+  if (lavalink.mode !== "local") return undefined;
+  return {
+    bgutilUrl: readHttpUrl(reader, "BGUTIL_URL", "http://bgutil-provider:4416"),
+    intervalMs: reader.integer("POT_REFRESH_INTERVAL", 1800, 60) * 1000,
+  };
+}
+
 function readGuildId(reader: Reader): string | undefined {
   const value = reader.raw("DEV_GUILD_ID");
   if (value === undefined || /^\d{1,20}$/.test(value)) return value;
@@ -113,6 +137,7 @@ function readToken(reader: Reader): string {
 
 export function loadConfig(env: Env): Config {
   const reader = new Reader(env);
+  const lavalink = readLavalink(reader);
   const config: Config = {
     token: readToken(reader),
     allowedRoles: reader.list("ALLOWED_ROLES"),
@@ -131,8 +156,9 @@ export function loadConfig(env: Env): Config {
     emptyChannelDestroyMs: reader.integer("EMPTY_CHANNEL_DESTROY_MS", 60000, 0),
     queueEmptyDestroyMs: reader.integer("QUEUE_EMPTY_DESTROY_MS", 30000, 0),
     healthcheckHeartbeatPath: reader.string("HEALTHCHECK_HEARTBEAT_PATH", "/tmp/beatdock-alive"),
-    lavalink: readLavalink(reader),
+    lavalink,
     logLevel: reader.choice("LOG_LEVEL", "info", isLogLevel, "one of debug, info, warn, error", toLower),
+    potRefresh: readPotRefresh(reader, lavalink),
     publicNodeHostAllowlist: reader.list("PUBLIC_NODE_HOST_ALLOWLIST", normalizeHost),
   };
   if (reader.errors.length > 0) {

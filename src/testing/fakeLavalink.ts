@@ -35,6 +35,7 @@ export interface RecordedRequest {
   method: string;
   path: string;
   query: URLSearchParams;
+  headers: Headers;
   body: unknown;
 }
 
@@ -241,17 +242,24 @@ export class FakeLavalink {
       return server.upgrade(req) ? undefined : errorResponse(400, "Bad Request", "Upgrade failed", url.pathname);
     }
     const body = await readBody(req);
-    this.requests.push({ method: req.method, path: url.pathname, query: url.searchParams, body });
+    this.requests.push({ method: req.method, path: url.pathname, query: url.searchParams, headers: req.headers, body });
     return this.#route(req.method, url, body);
+  }
+
+  #fixedRoute(method: string, url: URL): Response | undefined {
+    const route = `${method} ${url.pathname}`;
+    if (route === "GET /version") return new Response(VERSION);
+    if (route === "GET /v4/info") return Response.json(this.#info());
+    if (route === "GET /v4/loadtracks") return Response.json(this.#loadTracks(url.searchParams.get("identifier") ?? ""));
+    // youtube-source's poToken hot-swap route.
+    if (route === "POST /youtube") return new Response(null, { status: 204 });
+    return undefined;
   }
 
   #route(method: string, url: URL, body: unknown): Response {
     const path = url.pathname;
-    if (method === "GET" && path === "/version") return new Response(VERSION);
-    if (method === "GET" && path === "/v4/info") return Response.json(this.#info());
-    if (method === "GET" && path === "/v4/loadtracks") {
-      return Response.json(this.#loadTracks(url.searchParams.get("identifier") ?? ""));
-    }
+    const fixed = this.#fixedRoute(method, url);
+    if (fixed) return fixed;
     const match = /^\/v4\/sessions\/([^/]+)(\/players(?:\/([^/]+))?)?$/.exec(path);
     if (!match) return errorResponse(404, "Not Found", "Not Found", path);
     const players = this.sessions.get(String(match[1]));
