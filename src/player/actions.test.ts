@@ -164,11 +164,9 @@ async function startTrack(server: FakeLavalink, lavalink: LavalinkManager): Prom
   await started;
 }
 
-// What Lavalink does after a skip PATCH: report the stopped track, then the client plays the next one.
+// After a skip PATCH the fake, like Lavalink, reports the stopped track; then the client plays the next one.
 async function finishSkip(h: Harness): Promise<void> {
-  const before = h.patches().length;
-  h.fake.sendEvent({ op: "event", type: "TrackEndEvent", guildId: GUILD, track: h.fake.players.get(GUILD)?.track, reason: "stopped" });
-  await waitUntil(() => h.patches().length > before);
+  await waitUntil(() => h.fake.players.get(GUILD)?.track != null);
 }
 
 describe("every action without a player", () => {

@@ -79,6 +79,12 @@ function nextTrackStart(target: Lavalink, guildId: string): Promise<void> {
   });
 }
 
+function isTrackStart(payload: unknown, guildId: string): boolean {
+  if (typeof payload !== "object" || payload === null) return false;
+  const { type, guildId: target } = payload as Record<string, unknown>;
+  return type === "TrackStartEvent" && target === guildId;
+}
+
 function patchesFor(server: FakeLavalink, sessionId: string, guildId: string): RecordedRequest[] {
   return server.requests.filter((r) => r.method === "PATCH" && r.path === `/v4/sessions/${sessionId}/players/${guildId}`);
 }
@@ -145,7 +151,38 @@ describe("player recovery after a Lavalink restart", () => {
     await Bun.sleep(20);
 
     expect(player.paused).toBe(true);
+    expect(player.playing).toBe(false);
     expect(server.players.get("g1")?.paused).toBe(true);
+  });
+
+  test("does not pause a different track that starts before the recovered one", async () => {
+    fake = await startFakeLavalink({ sessionId: "before", tracks: TRACKS });
+    const server = fake;
+    const target = await connectedLavalink(server);
+    const { player } = await playingPlayer(target, "g1", "First");
+    const [other] = (await player.search({ query: "Second", source: "ytsearch" }, { id: "u1" })).tracks;
+    if (!target.manager.utils.isTrack(other)) throw new Error("no fake track for Second");
+    await player.pause();
+    // The user plays another track just as the recovered track's start event comes in.
+    const userPlays = (_node: LavalinkNode, payload: unknown): void => {
+      if (server.sessionId !== "after" || !isTrackStart(payload, "g1")) return;
+      target.manager.nodeManager.off("raw", userPlays);
+      void player.play({ clientTrack: other, paused: false });
+    };
+    target.manager.nodeManager.on("raw", userPlays);
+    const states: { title: string | undefined; paused: boolean; playing: boolean }[] = [];
+    target.manager.on("trackStart", (started, track) => {
+      if (started.guildId === "g1") states.push({ title: track?.info.title, paused: started.paused, playing: started.playing });
+    });
+
+    await server.restart("after");
+    await waitUntil(() => states.length === 2);
+
+    expect(states).toEqual([
+      { title: "Second Song", paused: false, playing: true },
+      { title: "Second Song", paused: false, playing: true },
+    ]);
+    expect(server.players.get("g1")).toMatchObject({ track: { info: { title: "Second Song" } }, paused: false });
   });
 
   test("leaves players without a current track alone", async () => {

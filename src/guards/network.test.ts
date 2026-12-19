@@ -55,6 +55,10 @@ describe("isSafeExternalHost with IP literals", () => {
     "::10.0.0.1",
     "::ffff:169.254.169.254",
     "0:0:0:0:0:ffff:7f00:1",
+    "::ffff:0:7f00:1",
+    "::ffff:0:127.0.0.1",
+    "100::1",
+    "2001:2::1",
     "64:ff9b::7f00:1",
     "64:ff9b::a9fe:a9fe",
     "64:ff9b::192.168.0.1",
@@ -74,7 +78,7 @@ describe("isSafeExternalHost with IP literals", () => {
     expect(lookup).not.toHaveBeenCalled();
   });
 
-  test.each(["8.8.8.8", "172.32.0.1", "2001:4860:4860::8888", "::8.8.8.8", "::ffff:8.8.8.8", "64:ff9b::808:808", "2002:808:808::1", "2001:4860::1"])("allows public %s", async (host) => {
+  test.each(["8.8.8.8", "172.32.0.1", "2001:4860:4860::8888", "::8.8.8.8", "::ffff:8.8.8.8", "::ffff:0:808:808", "64:ff9b::808:808", "2002:808:808::1", "2001:4860::1"])("allows public %s", async (host) => {
     const lookup = resolveTo(PUBLIC_IP);
     expect(await isSafeExternalHost(host)).toBe(true);
     expect(lookup).not.toHaveBeenCalled();

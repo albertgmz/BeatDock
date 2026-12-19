@@ -52,6 +52,8 @@ type IPv6Range = readonly [prefix: readonly number[], bits: number];
 
 const BLOCKED_IPV6_RANGES: readonly IPv6Range[] = [
   [[0x64, 0xff9b, 0x1], 48], // local-use NAT64: the embedded IPv4 position is operator-defined, so block it all
+  [[0x100], 64], // discard-only
+  [[0x2001, 0x2], 48], // benchmarking
   [[0x2001, 0x0], 32], // Teredo
   [[0x2001, 0xdb8], 32], // documentation
   [[0xfc00], 7], // unique local
@@ -64,6 +66,7 @@ const BLOCKED_IPV6_RANGES: readonly IPv6Range[] = [
 const IPV4_EMBEDDING_RANGES: readonly (readonly [...IPv6Range, number])[] = [
   [[], 96, 6], // IPv4-compatible; also covers :: and ::1 through 0.0.0.0/8
   [[0, 0, 0, 0, 0, 0xffff], 96, 6], // IPv4-mapped
+  [[0, 0, 0, 0, 0xffff, 0], 96, 6], // IPv4-translated
   [[0x64, 0xff9b], 96, 6], // NAT64
   [[0x2002], 16, 1], // 6to4
 ];

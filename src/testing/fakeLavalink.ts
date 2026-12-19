@@ -280,9 +280,15 @@ export class FakeLavalink {
     if (track === undefined) return errorResponse(400, "Bad Request", "Invalid encoded track", path);
     const player = applyUpdate(previous, update, track);
     this.players.set(player.guildId, player);
-    // Lavalink starts the track after answering, so the event follows the response; it fires even when paused.
-    if (track !== null && track !== previous.track) setTimeout(() => this.sendEvent({ op: "event", type: "TrackStartEvent", guildId: player.guildId, track }), 0);
+    if (track !== previous.track) setTimeout(() => this.#sendTrackChange(player.guildId, previous.track, track), 0);
     return Response.json(player);
+  }
+
+  // Like Lavalink, a new track ends the old one as "replaced" and a null track ends it as "stopped".
+  // The start follows the response, as Lavalink starts the track after answering; it fires even when paused.
+  #sendTrackChange(guildId: string, previous: FakeTrack | null, track: FakeTrack | null): void {
+    if (previous !== null) this.sendEvent({ op: "event", type: "TrackEndEvent", guildId, track: previous, reason: track === null ? "stopped" : "replaced" });
+    if (track !== null) this.sendEvent({ op: "event", type: "TrackStartEvent", guildId, track });
   }
 
   #info(): JsonObject {

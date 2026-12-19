@@ -180,6 +180,34 @@ describe("trackEnd", () => {
     expect(Date.now() - second).toBeGreaterThanOrEqual(350);
     expect(h.cleaned).toEqual([]);
   });
+
+  async function expectNoDelayedRefresh(h: Harness, reason: string, act: () => Promise<unknown>): Promise<void> {
+    await waitUntil(() => h.refreshed.length === 1);
+    const reasons: string[] = [];
+    h.manager.on("trackEnd", (_player, _track, payload) => reasons.push(payload.reason));
+    const started = new Promise((resolve) => h.manager.once("trackStart", resolve));
+    await act();
+    await started;
+    await waitUntil(() => h.refreshed.length === 2);
+    await Bun.sleep(700);
+    expect(reasons).toEqual([reason]);
+    expect(h.refreshed).toHaveLength(2);
+    expect(h.cleaned).toEqual([]);
+  }
+
+  test("a track replaced by another does not refresh the player message again 500 ms later", async () => {
+    const h = await startPlayer(["Song A", "Song B"]);
+    const next = h.player.queue.tracks[0];
+    if (!h.manager.utils.isTrack(next)) throw new Error("no queued track");
+    await expectNoDelayedRefresh(h, "replaced", async () => {
+      await h.player.play({ clientTrack: next });
+    });
+  });
+
+  test("a stopped track does not refresh the player message again 500 ms later", async () => {
+    const h = await startPlayer(["Song A", "Song B"]);
+    await expectNoDelayedRefresh(h, "stopped", () => h.player.skip());
+  });
 });
 
 describe("queueEnd", () => {
@@ -245,6 +273,48 @@ describe("queueEnd", () => {
     expect(h.notices).toEqual([]);
     expect(h.cleaned).toEqual([]);
   });
+
+  test("with autoplay on, a track that starts during the wait cancels it, so a later teardown says nothing", async () => {
+    const h = await startPlayer(["Song B"]);
+    h.state.setAutoplay(GUILD, true);
+    jest.useFakeTimers();
+    const ended = nextEvent(h, "queueEnd");
+    endTrack(h, "finished");
+    await ended;
+
+    const [track] = (await h.player.search({ query: "Mix" }, { id: "u1" })).tracks;
+    if (!h.manager.utils.isTrack(track)) throw new Error("no track");
+    const started = new Promise((resolve) => h.manager.once("trackStart", resolve));
+    await h.player.play({ clientTrack: track });
+    // The fake sends the track start from a timer too.
+    jest.advanceTimersByTime(1);
+    await started;
+    // Destroyed elsewhere, as when the bot is kicked from the voice channel.
+    await h.player.destroy();
+    jest.advanceTimersByTime(4999);
+
+    expect(h.notices).toEqual([]);
+    expect(h.cleaned).toEqual([]);
+  });
+
+  test("with autoplay on, a player still marked as playing at the end of the wait keeps the guild", async () => {
+    const h = await startPlayer(["Song B"]);
+    h.state.setAutoplay(GUILD, true);
+    jest.useFakeTimers();
+    const ended = nextEvent(h, "queueEnd");
+    endTrack(h, "finished");
+    await ended;
+
+    // A resume marks the player as playing without a track start.
+    await h.player.pause();
+    await h.player.resume();
+    expect(h.player.queue.current).toBeNull();
+    expect(h.player.playing).toBe(true);
+    jest.advanceTimersByTime(5000);
+
+    expect(h.notices).toEqual([]);
+    expect(h.cleaned).toEqual([]);
+  });
 });
 
 describe("playback failures", () => {
@@ -277,10 +347,10 @@ describe("playback failures", () => {
 
   test("after the notice, the queue end that follows says nothing more", async () => {
     const h = await startPlayer(["Song A", "Song B"]);
+    // The breaker's stop makes Lavalink end the track as "stopped", which ends the queue.
+    const ended = nextEvent(h, "queueEnd");
     await failures(h, 3);
     await waitUntil(() => h.notices.length > 0);
-    const ended = nextEvent(h, "queueEnd");
-    endTrack(h, "stopped");
     await ended;
 
     expect(h.notices).toEqual([{ guildId: GUILD, key: "PLAYBACK_UNAVAILABLE" }]);
