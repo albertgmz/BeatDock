@@ -48,13 +48,33 @@ describe("isSafeExternalHost with IP literals", () => {
     "fd12:3456::1",
     "fe80::1",
     "ff02::1",
+    "0:0:0:0:0:0:0:0",
+    "0:0:0:0:0:0:0:1",
+    "0::1",
+    "::127.0.0.1",
+    "::10.0.0.1",
+    "::ffff:169.254.169.254",
+    "0:0:0:0:0:ffff:7f00:1",
+    "64:ff9b::7f00:1",
+    "64:ff9b::a9fe:a9fe",
+    "64:ff9b::192.168.0.1",
+    "64:ff9b:1::808:808",
+    "2002:7f00:1::",
+    "2002:c0a8:101::1",
+    "2001::1",
+    "2001:0:4136:e378:8000:63bf:3fff:fdd2",
+    "2001:db8::1",
+    "fe80::1%eth0",
+    "febf::1",
+    "fec0::1",
+    "ff0e::1",
   ])("blocks %s without a DNS lookup", async (host) => {
     const lookup = resolveTo(PUBLIC_IP);
     expect(await isSafeExternalHost(host)).toBe(false);
     expect(lookup).not.toHaveBeenCalled();
   });
 
-  test.each(["8.8.8.8", "172.32.0.1", "2001:4860:4860::8888"])("allows public %s", async (host) => {
+  test.each(["8.8.8.8", "172.32.0.1", "2001:4860:4860::8888", "::8.8.8.8", "::ffff:8.8.8.8", "64:ff9b::808:808", "2002:808:808::1", "2001:4860::1"])("allows public %s", async (host) => {
     const lookup = resolveTo(PUBLIC_IP);
     expect(await isSafeExternalHost(host)).toBe(true);
     expect(lookup).not.toHaveBeenCalled();
@@ -95,6 +115,11 @@ describe("isSafeExternalHost with hostnames", () => {
   test("blocks a name that resolves to any private address", async () => {
     resolveTo(PUBLIC_IP, "10.0.0.5");
     expect(await isSafeExternalHost("rebind.example.com")).toBe(false);
+  });
+
+  test.each(["1::2::3", "::ffff:1.2.3", "fe80::1.2.3.4.5", "not-an-ip"])("blocks a name that resolves to the unparseable address %p", async (address) => {
+    resolveTo(address);
+    expect(await isSafeExternalHost("odd.example.com")).toBe(false);
   });
 
   test("blocks a name that resolves to nothing", async () => {

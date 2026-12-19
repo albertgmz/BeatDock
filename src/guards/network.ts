@@ -47,18 +47,76 @@ function isBlockedIPv4(address: string): boolean {
   });
 }
 
-function isBlockedIPv6(address: string): boolean {
-  const normalized = address.toLowerCase();
-  if (normalized === "::" || normalized === "::1") return true;
-  if (normalized.startsWith("::ffff:")) return isBlockedIp(normalized.slice("::ffff:".length));
+// Prefixes are written as leading hextets; the rest of the address is zero.
+type IPv6Range = readonly [prefix: readonly number[], bits: number];
 
-  const first = parseInt(normalized.split(":")[0] ?? "", 16);
-  if (!Number.isFinite(first)) return false;
-  return (
-    (first & 0xfe00) === 0xfc00 || // unique local fc00::/7
-    (first & 0xffc0) === 0xfe80 || // link-local fe80::/10
-    (first & 0xff00) === 0xff00 // multicast ff00::/8
-  );
+const BLOCKED_IPV6_RANGES: readonly IPv6Range[] = [
+  [[0x64, 0xff9b, 0x1], 48], // local-use NAT64: the embedded IPv4 position is operator-defined, so block it all
+  [[0x2001, 0x0], 32], // Teredo
+  [[0x2001, 0xdb8], 32], // documentation
+  [[0xfc00], 7], // unique local
+  [[0xfe80], 10], // link-local
+  [[0xfec0], 10], // site-local
+  [[0xff00], 8], // multicast
+];
+
+// The third field is the hextet where the embedded IPv4 address starts.
+const IPV4_EMBEDDING_RANGES: readonly (readonly [...IPv6Range, number])[] = [
+  [[], 96, 6], // IPv4-compatible; also covers :: and ::1 through 0.0.0.0/8
+  [[0, 0, 0, 0, 0, 0xffff], 96, 6], // IPv4-mapped
+  [[0x64, 0xff9b], 96, 6], // NAT64
+  [[0x2002], 16, 1], // 6to4
+];
+
+function parseHextets(text: string): number[] | null {
+  if (text === "") return [];
+  const groups = text.split(":");
+  return groups.every((group) => /^[0-9a-f]{1,4}$/.test(group)) ? groups.map((group) => parseInt(group, 16)) : null;
+}
+
+// Rewrites a dotted IPv4 tail as two hextets; null when the tail is not valid IPv4.
+function expandIPv4Tail(text: string): string | null {
+  const cut = text.lastIndexOf(":");
+  const tail = text.slice(cut + 1);
+  if (!tail.includes(".")) return text;
+  if (isIP(tail) !== 4) return null;
+  const value = ipv4ToInt(tail);
+  return `${text.slice(0, cut + 1)}${(value >>> 16).toString(16)}:${(value & 0xffff).toString(16)}`;
+}
+
+// "::" must stand for at least one zero hextet; without it the address must already have eight.
+function joinHalves(head: number[], tail: number[], compressed: boolean): number[] | null {
+  const missing = 8 - head.length - tail.length;
+  if (compressed ? missing < 1 : missing !== 0) return null;
+  return [...head, ...Array<number>(missing).fill(0), ...tail];
+}
+
+function parseIPv6(address: string): number[] | null {
+  const text = expandIPv4Tail(address.toLowerCase().replace(/%.*$/, ""));
+  const halves = text?.split("::") ?? [];
+  if (halves.length === 0 || halves.length > 2) return null;
+  const head = parseHextets(halves[0] ?? "");
+  const tail = parseHextets(halves[1] ?? "");
+  return head && tail ? joinHalves(head, tail, halves.length === 2) : null;
+}
+
+function isInIPv6Range(hextets: readonly number[], [prefix, bits]: IPv6Range): boolean {
+  return hextets.every((hextet, index) => {
+    const maskBits = Math.min(Math.max(bits - index * 16, 0), 16);
+    const mask = (0xffff << (16 - maskBits)) & 0xffff;
+    return (hextet & mask) === ((prefix[index] ?? 0) & mask);
+  });
+}
+
+function isBlockedIPv6(address: string): boolean {
+  const hextets = parseIPv6(address);
+  if (!hextets) return true;
+  if (BLOCKED_IPV6_RANGES.some((range) => isInIPv6Range(hextets, range))) return true;
+  const embedding = IPV4_EMBEDDING_RANGES.find(([prefix, bits]) => isInIPv6Range(hextets, [prefix, bits]));
+  if (!embedding) return false;
+  const high = hextets[embedding[2]] ?? 0;
+  const low = hextets[embedding[2] + 1] ?? 0;
+  return isBlockedIPv4([high >>> 8, high & 0xff, low >>> 8, low & 0xff].join("."));
 }
 
 // Anything that is not a parseable IP counts as blocked, so odd forms fail closed.
