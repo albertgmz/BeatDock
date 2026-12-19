@@ -1,0 +1,256 @@
+import { afterEach, describe, expect, jest, mock, spyOn, test } from "bun:test";
+import type { TCPSocketListener } from "bun";
+import type { LavalinkNode } from "lavalink-client";
+import { FakeLavalink, startFakeLavalink } from "../testing/fakeLavalink.ts";
+import { createLavalink, type Lavalink } from "./manager.ts";
+import type { PublicNode } from "./publicNodes.ts";
+
+const USER = { id: "123456789012345678", username: "BeatDockTest" };
+const RETRY_MS = 50;
+
+let lavalink: Lavalink | undefined;
+let fakes: FakeLavalink[] = [];
+let frozen: TCPSocketListener | undefined;
+
+afterEach(async () => {
+  lavalink?.stop();
+  lavalink = undefined;
+  frozen?.stop(true);
+  frozen = undefined;
+  await Promise.all(fakes.map((fake) => fake.stop()));
+  fakes = [];
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+});
+
+async function waitUntil(condition: () => boolean, timeoutMs = 3000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!condition()) {
+    if (Date.now() > deadline) throw new Error(`condition not met within ${timeoutMs} ms`);
+    await Bun.sleep(10);
+  }
+}
+
+function within<T>(promise: Promise<T>, timeoutMs = 3000): Promise<T> {
+  const timeout = new Promise<never>((_resolve, reject) => {
+    setTimeout(() => reject(new Error(`not settled within ${timeoutMs} ms`)), timeoutMs);
+  });
+  return Promise.race([promise, timeout]);
+}
+
+async function fake(options: ConstructorParameters<typeof FakeLavalink>[0] = {}): Promise<FakeLavalink> {
+  const server = await startFakeLavalink(options);
+  fakes.push(server);
+  return server;
+}
+
+// A port nobody listens on, that a fake can take later.
+async function closedPort(): Promise<number> {
+  const server = await startFakeLavalink();
+  await server.stop();
+  return server.port;
+}
+
+function freeze(port: number): unknown[] {
+  const accepted: unknown[] = [];
+  frozen = Bun.listen({
+    hostname: "127.0.0.1",
+    port,
+    socket: { open: (socket) => void accepted.push(socket), data: () => undefined },
+  });
+  return accepted;
+}
+
+async function local(port: number, password = "youshallnotpass"): Promise<Lavalink> {
+  lavalink = await createLavalink(
+    { lavalink: { mode: "local", host: "127.0.0.1", port, password }, publicNodeHostAllowlist: [] },
+    { sendToShard: () => undefined, retryDelayMs: RETRY_MS },
+  );
+  return lavalink;
+}
+
+function nextConnect(target: Lavalink): Promise<LavalinkNode> {
+  return new Promise((resolve) => target.manager.nodeManager.once("connect", resolve));
+}
+
+function mainNode(target: Lavalink): LavalinkNode | undefined {
+  return target.manager.nodeManager.nodes.get("main-node");
+}
+
+function crashSpies(): { uncaught: ReturnType<typeof mock>; rejected: ReturnType<typeof mock>; restore: () => void } {
+  const uncaught = mock(() => undefined);
+  const rejected = mock(() => undefined);
+  process.on("uncaughtException", uncaught);
+  process.on("unhandledRejection", rejected);
+  const restore = (): void => {
+    process.off("uncaughtException", uncaught);
+    process.off("unhandledRejection", rejected);
+  };
+  return { uncaught, rejected, restore };
+}
+
+describe("local Lavalink", () => {
+  test("reconnects by itself after a Lavalink restart and picks up the new session", async () => {
+    const server = await fake({ sessionId: "before" });
+    const target = await local(server.port);
+    const connected = nextConnect(target);
+    await target.start(USER);
+    const node = await within(connected);
+
+    const reconnected = nextConnect(target);
+    await server.restart("after");
+
+    expect(await within(reconnected)).toBe(node);
+    await waitUntil(() => mainNode(target)?.sessionId === "after");
+    expect(mainNode(target)).toBe(node);
+    expect(server.connections).toBe(2);
+  });
+
+  test("survives many failed attempts without destroying the node, then connects", async () => {
+    const port = await closedPort();
+    const target = await local(port);
+    const destroyed = mock(() => undefined);
+    let attempts = 0;
+    target.manager.nodeManager.on("destroy", destroyed);
+    target.manager.nodeManager.on("reconnecting", () => attempts++);
+    const node = mainNode(target);
+    if (!node) throw new Error("no main node");
+    await target.start(USER);
+
+    await waitUntil(() => attempts >= 10);
+    expect(destroyed).not.toHaveBeenCalled();
+    expect(mainNode(target)).toBe(node);
+
+    const connected = nextConnect(target);
+    await fake({ port });
+    expect(await within(connected)).toBe(node);
+  });
+
+  test("rides out a frozen Lavalink without crashing and connects once it answers again", async () => {
+    const spies = crashSpies();
+    try {
+      const server = await fake({ sessionId: "before" });
+      const port = server.port;
+      const target = await local(port);
+      const connected = nextConnect(target);
+      await target.start(USER);
+      const node = await within(connected);
+
+      await server.stop();
+      const accepted = freeze(port);
+      await waitUntil(() => accepted.length > 0);
+      await Bun.sleep(RETRY_MS * 4);
+      expect(node.connectionStatus).toBe("CONNECTING");
+      expect(mainNode(target)).toBe(node);
+
+      // Dropping the half-open handshake is what lets the client retry; it never times out on its own.
+      frozen?.stop(true);
+      frozen = undefined;
+      const reconnected = nextConnect(target);
+      await fake({ port, sessionId: "after" });
+      expect(await within(reconnected)).toBe(node);
+      await Bun.sleep(RETRY_MS);
+      expect(spies.uncaught).not.toHaveBeenCalled();
+      expect(spies.rejected).not.toHaveBeenCalled();
+    } finally {
+      spies.restore();
+    }
+  });
+
+  test("stop() during a pending handshake waits for it to settle instead of crashing", async () => {
+    const spies = crashSpies();
+    try {
+      const port = await closedPort();
+      const accepted = freeze(port);
+      const target = await local(port);
+      await target.start(USER);
+      await waitUntil(() => accepted.length > 0);
+      expect(mainNode(target)?.connectionStatus).toBe("CONNECTING");
+
+      target.stop();
+      frozen?.stop(true);
+      frozen = undefined;
+      await waitUntil(() => target.manager.nodeManager.nodes.size === 0);
+      await Bun.sleep(RETRY_MS * 3);
+      expect(target.manager.nodeManager.nodes.size).toBe(0);
+      expect(spies.uncaught).not.toHaveBeenCalled();
+      expect(spies.rejected).not.toHaveBeenCalled();
+    } finally {
+      spies.restore();
+    }
+  });
+
+  test("logs one warning per outage and a reconnected line", async () => {
+    const server = await fake();
+    const target = await local(server.port);
+    const connected = nextConnect(target);
+    await target.start(USER);
+    await within(connected);
+    const warn = spyOn(console, "warn").mockImplementation(() => undefined);
+    const info = spyOn(console, "log").mockImplementation(() => undefined);
+
+    await server.stop();
+    await Bun.sleep(RETRY_MS * 4);
+    const reconnected = nextConnect(target);
+    server.listen();
+    await within(reconnected);
+
+    const warnings = warn.mock.calls.map((args) => args.join(" "));
+    expect(warnings.filter((line) => line.includes("Lavalink node disconnected (reason:"))).toHaveLength(1);
+    expect(info.mock.calls.some((args) => args.join(" ").includes("Lavalink reconnected"))).toBe(true);
+  });
+
+  test("prints the CRITICAL hint when Lavalink has not connected 5 minutes after start", async () => {
+    const port = await closedPort();
+    const error = spyOn(console, "error").mockImplementation(() => undefined);
+    jest.useFakeTimers();
+    const target = await local(port);
+    await target.start(USER);
+
+    jest.advanceTimersByTime(5 * 60_000 - 1);
+    expect(error).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(1);
+    const lines = error.mock.calls.map((args) => args.join(" "));
+    expect(lines.some((line) => line.includes("CRITICAL: Lavalink has not connected after 5 minutes!"))).toBe(true);
+    expect(lines.some((line) => line.includes("docker logs <lavalink-container>"))).toBe(true);
+  });
+});
+
+describe("public Lavalink", () => {
+  function publicNode(server: FakeLavalink): PublicNode {
+    return { host: "127.0.0.1", port: server.port, password: server.password, secure: false };
+  }
+
+  test("rotates to the next node when the current one dies for good, retrying when none is available", async () => {
+    const first = await fake();
+    const second = await fake();
+    const queue: (PublicNode | undefined)[] = [publicNode(first), undefined, publicNode(second)];
+    const provider = { next: (): Promise<PublicNode | undefined> => Promise.resolve(queue.shift()), destroy: () => undefined };
+    lavalink = await createLavalink(
+      { lavalink: { mode: "public" }, publicNodeHostAllowlist: [] },
+      { sendToShard: () => undefined, retryDelayMs: RETRY_MS, publicNodes: provider },
+    );
+    const target = lavalink;
+    const connected = nextConnect(target);
+    await target.start(USER);
+    await within(connected);
+    expect(mainNode(target)?.options.port).toBe(first.port);
+
+    const rotated = nextConnect(target);
+    await first.stop();
+
+    const node = await within(rotated);
+    expect(node.options.port).toBe(second.port);
+    expect(mainNode(target)).toBe(node);
+    expect(second.connections).toBe(1);
+  });
+
+  test("refuses to start when no public node is available", async () => {
+    const provider = { next: (): Promise<PublicNode | undefined> => Promise.resolve(undefined), destroy: () => undefined };
+    const created = createLavalink(
+      { lavalink: { mode: "public" }, publicNodeHostAllowlist: [] },
+      { sendToShard: () => undefined, publicNodes: provider },
+    );
+    await expect(created).rejects.toThrow("Failed to fetch public Lavalink nodes");
+  });
+});
