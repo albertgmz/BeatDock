@@ -312,6 +312,7 @@ describe("OpenAPI document", () => {
     const { call } = await setup();
     const { body } = await call("/api/v1/openapi.json");
     expect(body.openapi).toBe("3.1.0");
+    expect<unknown>(body).toMatchObject({ servers: [{ url: "/" }] });
     expect(body.components.securitySchemes.bearer).toEqual({ type: "http", scheme: "bearer" });
     const operations = Object.entries(body.paths).flatMap(([path, methods]) =>
       Object.keys(methods).map((method) => `${method.toUpperCase()} ${path.replace("/api/v1", "")}`),
