@@ -34,5 +34,10 @@ jobs:
       - name: Run tests
         run: bun test
 
+      - name: Compile
+        run: |
+          bun run build --target=bun-linux-x64-musl
+          bun run build --target=bun-linux-arm64-musl
+
       - name: bun audit (production)
         run: bun audit --prod --audit-level=high

@@ -22,16 +22,15 @@ services:
     pids_limit: 256
     cpus: "1.0"
     logging: *default-logging
-    healthcheck:
-      test:
-        - CMD
-        - node
-        - -e
-        - "const fs=require('fs');const p=process.env.HEALTHCHECK_HEARTBEAT_PATH||'/tmp/beatdock-alive';try{const s=fs.statSync(p);process.exit(Date.now()-s.mtimeMs<120000?0:1)}catch{process.exit(1)}"
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 30s
+    volumes:
+      # Playback history and /247 settings.
+      - beatdock-data:/app/data
+    # Web API (off unless API_TOKEN is set in .env). To reach it from this host, uncomment both
+    # blocks; keep the 127.0.0.1 prefix, the token controls the bot in every server.
+    # environment:
+    #   - API_HOST=0.0.0.0
+    # ports:
+    #   - "127.0.0.1:38417:38417"
 
   lavalink:
     container_name: beatdock-lavalink
@@ -71,6 +70,9 @@ services:
     pids_limit: 256
     cpus: "1.0"
     logging: *default-logging
+
+volumes:
+  beatdock-data:
 
 networks:
   beatdock-network:

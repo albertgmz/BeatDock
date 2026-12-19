@@ -285,7 +285,7 @@ Set `API_TOKEN` (at least 32 characters, e.g. `openssl rand -hex 32`) to control
 
 > **The token grants full control of the bot in every server and bypasses Discord role checks.** Keep it secret, and put TLS in front of the API before exposing it beyond the machine.
 
-It listens on `API_HOST:API_PORT` (default `127.0.0.1:38417`). Send the token only as `Authorization: Bearer <token>`; after 5 failed attempts in a minute an address is locked out for 5 minutes.
+It listens on `API_HOST:API_PORT` (default `127.0.0.1:38417`). With Docker Compose, uncomment the `environment` and `ports` lines of the `bot` service, which publish the port on the host's loopback only. Send the token only as `Authorization: Bearer <token>`; after 5 failed attempts in a minute an address is locked out for 5 minutes.
 
 ```bash
 curl -H "Authorization: Bearer $API_TOKEN" http://127.0.0.1:38417/api/v1/guilds
