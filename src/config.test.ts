@@ -170,3 +170,20 @@ describe("loadConfig validation", () => {
     expect(Object.keys(config).some((key) => key.toLowerCase().includes("reconnect"))).toBe(false);
   });
 });
+
+describe("loadConfig DEV_GUILD_ID", () => {
+  test("unset or blank means global command registration", () => {
+    expect(loadConfig(BASE).devGuildId).toBeUndefined();
+    expect(loadConfig({ ...BASE, DEV_GUILD_ID: " " }).devGuildId).toBeUndefined();
+  });
+
+  test("a guild id is kept", () => {
+    expect(loadConfig({ ...BASE, DEV_GUILD_ID: " 123456789012345678 " }).devGuildId).toBe("123456789012345678");
+  });
+
+  test("anything but a snowflake is rejected", () => {
+    expect(errorOf({ ...BASE, DEV_GUILD_ID: "my-guild" }).message).toContain(
+      'DEV_GUILD_ID: must be a Discord guild id (digits only) (got "my-guild")',
+    );
+  });
+});

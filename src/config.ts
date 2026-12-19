@@ -14,6 +14,8 @@ export interface Config {
   defaultLanguage: Locale;
   defaultSearchPlatform: SearchPlatform;
   defaultVolume: number;
+  // Set: commands register to this guild only (instant, for development). Unset: globally.
+  devGuildId?: string;
   emptyChannelDestroyMs: number;
   queueEmptyDestroyMs: number;
   healthcheckHeartbeatPath: string;
@@ -96,6 +98,13 @@ function readLavalink(reader: Reader): LavalinkConfig {
   return { mode: "local", host, port: reader.integer("LAVALINK_PORT", 0, 1, 65535), password };
 }
 
+function readGuildId(reader: Reader): string | undefined {
+  const value = reader.raw("DEV_GUILD_ID");
+  if (value === undefined || /^\d{1,20}$/.test(value)) return value;
+  reader.fail("DEV_GUILD_ID", "must be a Discord guild id (digits only)", value);
+  return undefined;
+}
+
 function readToken(reader: Reader): string {
   const token = reader.raw("TOKEN");
   if (token === undefined) reader.fail("TOKEN", "is required");
@@ -118,6 +127,7 @@ export function loadConfig(env: Env): Config {
       toLower,
     ),
     defaultVolume: reader.integer("DEFAULT_VOLUME", 80, 0, 100),
+    devGuildId: readGuildId(reader),
     emptyChannelDestroyMs: reader.integer("EMPTY_CHANNEL_DESTROY_MS", 60000, 0),
     queueEmptyDestroyMs: reader.integer("QUEUE_EMPTY_DESTROY_MS", 30000, 0),
     healthcheckHeartbeatPath: reader.string("HEALTHCHECK_HEARTBEAT_PATH", "/tmp/beatdock-alive"),
