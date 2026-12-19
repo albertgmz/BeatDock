@@ -11,7 +11,7 @@ import type { Config } from "../config.ts";
 import { logger } from "../logger.ts";
 import { verifyNodePlugins } from "./pluginCheck.ts";
 import { type PublicNode, PublicNodeProvider } from "./publicNodes.ts";
-import { recoverPlayersAfterRestart } from "./recovery.ts";
+import { type KeepIdle, recoverPlayersAfterRestart } from "./recovery.ts";
 
 const NODE_ID = "main-node";
 const DEFAULT_RETRY_DELAY_MS = 5000;
@@ -29,6 +29,8 @@ export interface LavalinkDeps {
   stopTimeoutMs?: number;
   // Defaults to the public node list; only read in public mode.
   publicNodes?: NodeSource;
+  // Guilds whose idle player is re-created after a Lavalink restart (24/7 mode); by default only players with a track are.
+  keepIdlePlayer?: KeepIdle;
 }
 
 export interface Lavalink {
@@ -202,7 +204,7 @@ export async function createLavalink(
   });
   logConnection(manager, config.lavalink.mode);
   terminateStaleSockets(manager);
-  recoverPlayersAfterRestart(manager);
+  recoverPlayersAfterRestart(manager, deps.keepIdlePlayer);
   const stopRotation = source ? rotatePublicNodes(manager, source, retryDelay) : undefined;
   let criticalTimer: ReturnType<typeof setTimeout> | undefined;
 

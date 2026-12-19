@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { errorSummary, isLavalinkPacket, finishWithin } from "./runtime.ts";
+import { driftMeter, errorSummary, isLavalinkPacket, finishWithin } from "./runtime.ts";
 
 describe("finishWithin", () => {
   test("reports work that finishes before the deadline", async () => {
@@ -36,5 +36,18 @@ describe("errorSummary", () => {
   test("an error without a code is just its message; anything else is stringified", () => {
     expect(errorSummary(new Error("boom"))).toBe("boom");
     expect(errorSummary("plain")).toBe("plain");
+  });
+});
+
+describe("driftMeter", () => {
+  test("is how much later than the interval each call came, never negative", () => {
+    let clock = 1000;
+    const drift = driftMeter(100, () => clock);
+    clock += 100;
+    expect(drift()).toBe(0);
+    clock += 350;
+    expect(drift()).toBe(250);
+    clock += 90;
+    expect(drift()).toBe(0);
   });
 });

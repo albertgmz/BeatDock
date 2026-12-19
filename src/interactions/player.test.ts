@@ -64,6 +64,18 @@ describe("player buttons", () => {
     expect(h.ctx.lavalink.manager.getPlayer(h.player.guildId)).toBeUndefined();
   });
 
+  test("stop in a 24/7 guild stops playback and empties the queue but stays in voice", async () => {
+    const h = await start(["Song A", "Song B"]);
+    h.ctx.settings.setAlwaysOn(h.player.guildId, true);
+
+    expect(contents(await press(h, "stop"))).toEqual([h.ctx.t("STOPPED_PLAYBACK")]);
+
+    expect(h.ctx.lavalink.manager.getPlayer(h.player.guildId)).toBe(h.player);
+    expect(h.player.queue.tracks).toEqual([]);
+    expect(h.fake.players.get(h.player.guildId)?.track).toBeNull();
+    expect(h.fake.requests.some((r) => r.method === "DELETE")).toBe(false);
+  });
+
   test("the queue button shows the first queue page ephemerally", async () => {
     const h = await start(["Song A", "Song B"]);
     const [call] = await press(h, "queue");

@@ -48,10 +48,15 @@ async function disposeNodes(target: Lavalink): Promise<void> {
   });
 }
 
-async function connectedLavalink(server: FakeLavalink, port = server.port, heartBeatInterval?: number): Promise<Lavalink> {
+async function connectedLavalink(
+  server: FakeLavalink,
+  port = server.port,
+  heartBeatInterval?: number,
+  keepIdlePlayer?: (guildId: string) => boolean,
+): Promise<Lavalink> {
   const target = await createLavalink(
     { lavalink: { mode: "local", host: "127.0.0.1", port, password: server.password }, publicNodeHostAllowlist: [] },
-    { sendToShard: () => undefined, retryDelayMs: 50 },
+    { sendToShard: () => undefined, retryDelayMs: 50, keepIdlePlayer },
   );
   lavalink = target;
   const node = target.manager.nodeManager.nodes.get("main-node");
@@ -128,6 +133,21 @@ describe("player recovery after a Lavalink restart", () => {
       voice: VOICE,
       filters: { timescale: { speed: 1.25 } },
     });
+  });
+
+  test("re-creates the idle player of a 24/7 guild with its voice and volume but no track", async () => {
+    fake = await startFakeLavalink({ sessionId: "before", tracks: TRACKS });
+    const server = fake;
+    const target = await connectedLavalink(server, server.port, undefined, (guildId) => guildId === "g1");
+    const player = target.manager.createPlayer({ guildId: "g1", voiceChannelId: "vc-g1", volume: 60 });
+    player.voice = { ...VOICE };
+
+    await server.restart("after");
+    await waitUntil(() => server.players.get("g1") !== undefined);
+
+    const [recreate] = patchesFor(server, "after", "g1");
+    expect(recreate?.body).toEqual({ paused: false, volume: 60, voice: VOICE });
+    expect(server.players.get("g1")).toMatchObject({ track: null, volume: 60, voice: VOICE, state: { connected: true } });
   });
 
   test("re-creates players on the new session after a plain socket drop", async () => {

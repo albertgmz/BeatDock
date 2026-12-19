@@ -1,13 +1,14 @@
 // Playback rules driven by lavalink-client events. Presentation-free: everything that touches
 // Discord is an injected callback.
-import type {
-  LavalinkManager,
-  Player,
-  Track,
-  TrackEndEvent,
-  TrackExceptionEvent,
-  TrackStuckEvent,
-  UnresolvedTrack,
+import {
+  DestroyReasons,
+  type LavalinkManager,
+  type Player,
+  type Track,
+  type TrackEndEvent,
+  type TrackExceptionEvent,
+  type TrackStuckEvent,
+  type UnresolvedTrack,
 } from "lavalink-client";
 import type { Config } from "../config.ts";
 import type { MessageKey } from "../i18n.ts";
@@ -33,6 +34,12 @@ export interface PlayerEventDeps {
   notify(guildId: string, key: MessageKey, args?: Args): Promise<void>;
   updatePresence(activeCount: number): void;
   cleanupGuild(guildId: string): void;
+  // Playback history; synchronous, and a throw is logged, never fatal.
+  recordPlayed(guildId: string, track: Track): void;
+  // 24/7 mode: the guild's player never leaves voice on its own.
+  isAlwaysOn(guildId: string): boolean;
+  // How long an idle player stays in voice after its queue ended.
+  idleDestroyMs: number;
 }
 
 interface Notice {
@@ -56,8 +63,38 @@ function cleanup(deps: PlayerEventDeps, guildId: string): void {
   deps.updatePresence(deps.state.activeCount);
 }
 
+// Recovery and the watchdog re-send the current track; the start that follows is the same play, not a new one.
+// Kept on the player, so a destroyed player takes its mark with it.
+const RESTART_KEY = "restartPending";
+
+export function markRestart(player: Player, encoded: string | undefined): void {
+  player.setData(RESTART_KEY, encoded);
+}
+
+// For a restart whose request failed, so no start will consume the mark.
+export function clearRestart(player: Player): void {
+  player.deleteData(RESTART_KEY);
+}
+
+function isRestart(player: Player, track: Track): boolean {
+  const restarted = player.getData<string>(RESTART_KEY);
+  clearRestart(player);
+  return restarted !== undefined && restarted === track.encoded;
+}
+
+function recordStart(deps: PlayerEventDeps, player: Player, track: Track | null): void {
+  if (!track || isRestart(player, track)) return;
+  try {
+    deps.recordPlayed(player.guildId, track);
+  } catch (error) {
+    logger.warn(`Could not save the track to the playback history: ${errorMessage(error)}`);
+  }
+}
+
 function onTrackStart(deps: PlayerEventDeps, player: Player, track: Track | null): void {
+  recordStart(deps, player, track);
   deps.lifecycle.clearQueueEnd(player.guildId);
+  deps.lifecycle.clearIdleDestroy(player.guildId);
   deps.state.trackStarted(player.guildId);
   deps.lifecycle.schedulePlayerUpdate(player.guildId, 0);
   deps.updatePresence(deps.state.activeCount);
@@ -82,23 +119,41 @@ function endNotice(deps: PlayerEventDeps, guildId: string, track: QueueTrack | n
   return { key: "TRACK_UNPLAYABLE", args: [track?.info.title || null] };
 }
 
+export const isBusy = (player: Pick<Player, "queue" | "playing"> | undefined): boolean => Boolean(player?.queue.current || player?.playing);
+
+// Replaces lavalink-client's onEmptyQueue.destroyAfterMs, which applies to every player alike.
+// 24/7 is checked when scheduling and again when the timer fires.
+export function scheduleIdleDestroy(
+  deps: Pick<PlayerEventDeps, "lifecycle" | "isAlwaysOn">,
+  manager: Pick<LavalinkManager, "getPlayer">,
+  guildId: string,
+  delayMs: number,
+): void {
+  if (deps.isAlwaysOn(guildId)) return;
+  deps.lifecycle.scheduleIdleDestroy(guildId, delayMs, () => {
+    const player = manager.getPlayer(guildId);
+    if (!player || isBusy(player) || deps.isAlwaysOn(guildId)) return;
+    player.destroy(DestroyReasons.QueueEmpty).catch((error: unknown) => logger.debug(`Failed to destroy idle player: ${errorMessage(error)}`));
+  });
+}
+
 function onQueueEnd(deps: PlayerEventDeps, manager: LavalinkManager, player: Player, track: QueueTrack | null, payload: QueueEndPayload): void {
   const guildId = player.guildId;
   deps.lifecycle.clearQueueEnd(guildId);
-  const finish = (): void => {
+  const finish = (elapsedMs: number): void => {
     const notice = endNotice(deps, guildId, track, payload);
     if (notice) notify(deps, guildId, notice);
     cleanup(deps, guildId);
+    scheduleIdleDestroy(deps, manager, guildId, Math.max(0, deps.idleDestroyMs - elapsedMs));
   };
   if (!deps.state.isAutoplay(guildId)) {
-    finish();
+    finish(0);
     return;
   }
   // Autoplay gets a grace period to queue something before the guild is torn down.
   deps.lifecycle.scheduleQueueEnd(guildId, AUTOPLAY_GRACE_MS, () => {
-    const current = manager.getPlayer(guildId);
-    if (current?.queue.current || current?.playing) return;
-    finish();
+    if (isBusy(manager.getPlayer(guildId))) return;
+    finish(AUTOPLAY_GRACE_MS);
   });
 }
 
@@ -138,7 +193,10 @@ export function registerPlayerEvents(manager: LavalinkManager, deps: PlayerEvent
     void onPlaybackFailure(deps, player, track, failureDetail(payload));
   });
   // /stop, an empty channel and a kick destroy the player without a queue end; this catches every teardown.
-  manager.on("playerDestroy", (player) => deps.failures.clearGuild(player.guildId));
+  manager.on("playerDestroy", (player) => {
+    deps.failures.clearGuild(player.guildId);
+    deps.lifecycle.clearIdleDestroy(player.guildId);
+  });
 }
 
 export interface AutoplayTarget extends AutoplayPlayer {

@@ -198,6 +198,17 @@ export async function stop(player: Player | undefined, ctx: ActionContext): Prom
   return { ok: true, key: "STOPPED_PLAYBACK" };
 }
 
+// 24/7 mode's stop: playback ends and the queue empties, but the bot stays in voice.
+export async function stopInVoice(player: Player | undefined, ctx: ActionContext): Promise<ActionResult> {
+  if (!player) return NOTHING_PLAYING;
+  ctx.state.resetAutoplay(player.guildId);
+  ctx.lifecycle.clearGuild(player.guildId);
+  // stopPlaying's flags are cleared only by the queue end it causes, which an idle player never gets.
+  if (player.queue.current) await player.stopPlaying(true, false);
+  else await player.queue.splice(0, player.queue.tracks.length);
+  return { ok: true, key: "STOPPED_PLAYBACK" };
+}
+
 // Shared guard for actions that rearrange the queue, which autoplay owns while it is on.
 function queueEditRefusal(player: Player, ctx: ActionContext): Failure | undefined {
   if (player.queue.tracks.length === 0) return fail("QUEUE_EMPTY");

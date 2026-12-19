@@ -23,6 +23,7 @@ import {
   shuffle,
   skip,
   stop,
+  stopInVoice,
   toggleAutoplay,
   toggleFilter,
   togglePause,
@@ -404,6 +405,92 @@ describe("stop", () => {
     expect(state.isAutoplay(GUILD)).toBe(false);
     await Bun.sleep(100);
     expect(queueEndFired).toBe(false);
+  });
+});
+
+describe("stopInVoice", () => {
+  test("stops the track and clears the queue but keeps the player", async () => {
+    const h = await startPlayer(["Song A", "Song B"]);
+    h.ctx.state.setAutoplay(GUILD, true);
+
+    expect(await stopInVoice(h.player, h.ctx)).toEqual({ ok: true, key: "STOPPED_PLAYBACK" });
+
+    expect(h.player.LavalinkManager.getPlayer(GUILD)).toBe(h.player);
+    expect(h.player.queue.tracks).toEqual([]);
+    expect(h.fake.players.get(GUILD)?.track).toBeNull();
+    expect(h.fake.requests.some((r) => r.method === "DELETE")).toBe(false);
+    expect(h.ctx.state.isAutoplay(GUILD)).toBe(false);
+  });
+
+  test("cancels a pending queue end and player-message refresh", async () => {
+    const h = await startPlayer(["Song A"]);
+    let queueEndFired = false;
+    h.ctx.lifecycle.scheduleQueueEnd(GUILD, 50, () => (queueEndFired = true));
+    h.ctx.lifecycle.schedulePlayerUpdate(GUILD, 50);
+
+    await stopInVoice(h.player, h.ctx);
+    await Bun.sleep(100);
+
+    expect(queueEndFired).toBe(false);
+    expect(h.updates).toEqual([]);
+  });
+
+  // An idle player has no track to stop; a stop request would leave flags only a queue end clears.
+  describe("on an idle player", () => {
+    async function stoppedIdle(): Promise<Harness> {
+      const h = await startPlayer(["Song A"], { idle: true });
+      await h.player.connect();
+      await stopInVoice(h.player, h.ctx);
+      return h;
+    }
+
+    async function playSongA(h: Harness): Promise<void> {
+      const [track] = (await h.player.search({ query: "Song A" }, { id: "u1" })).tracks;
+      if (!track) throw new Error("no track");
+      await h.player.queue.add(track);
+      await h.player.play();
+      await startTrack(h.fake, h.player.LavalinkManager);
+    }
+
+    function finishTrack(h: Harness): void {
+      const player = h.fake.players.get(GUILD);
+      const track = player?.track;
+      if (player) player.track = null;
+      h.fake.sendEvent({ op: "event", type: "TrackEndEvent", guildId: GUILD, track, reason: "finished" });
+    }
+
+    test("a later queue end still runs autoplay", async () => {
+      const h = await stoppedIdle();
+      const autoplayed: string[] = [];
+      const { playerOptions } = h.player.LavalinkManager.options;
+      if (!playerOptions) throw new Error("no player options");
+      playerOptions.onEmptyQueue = {
+        autoPlayFunction: (_player, last) => {
+          autoplayed.push(last.info.title);
+          return Promise.resolve();
+        },
+      };
+      await playSongA(h);
+      const ended = new Promise((resolve) => h.player.LavalinkManager.once("queueEnd", resolve));
+      finishTrack(h);
+      await ended;
+
+      expect(autoplayed).toEqual(["Song A"]);
+    });
+
+    test("a track looped afterwards still repeats", async () => {
+      const h = await stoppedIdle();
+      await playSongA(h);
+      await h.player.setRepeatMode("track");
+      const manager = h.player.LavalinkManager;
+      const next = new Promise((resolve) => {
+        manager.once("trackStart", (_player, track) => resolve(`start ${track?.info.title}`));
+        manager.once("queueEnd", () => resolve("queue end"));
+      });
+      finishTrack(h);
+
+      expect(await next).toBe("start Song A");
+    });
   });
 });
 

@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { isPermitted, lavalinkErrorKey, memberRoleIds, playerRefusal, sameVoiceRefusal } from "./guards.ts";
+import { MessageFlags } from "discord.js";
+import { interactionStub } from "../testing/discordStubs.ts";
+import { isPermitted, lavalinkErrorKey, memberRoleIds, playerRefusal, requireAdmin, sameVoiceRefusal } from "./guards.ts";
+import { translator } from "./text.ts";
+
+const t = translator("en");
 
 describe("isPermitted", () => {
   const member = (roleIds: string[], isAdmin = false) => ({ isAdmin, roleIds });
@@ -70,5 +75,21 @@ describe("lavalinkErrorKey", () => {
   test("anything else", () => {
     expect(lavalinkErrorKey(new Error("boom"))).toBe("GENERIC_ERROR");
     expect(lavalinkErrorKey("boom")).toBe("GENERIC_ERROR");
+  });
+});
+
+describe("requireAdmin", () => {
+  test("lets an administrator through without replying", async () => {
+    const interaction = interactionStub({ admin: true });
+    expect(await requireAdmin(interaction, t)).toBe(true);
+    expect(interaction.sent).toEqual([]);
+  });
+
+  test("refuses anyone else, privately, even with an allowed role", async () => {
+    const interaction = interactionStub({ roles: ["777"] });
+    expect(await requireAdmin(interaction, t)).toBe(false);
+    expect(interaction.sent).toEqual([
+      { method: "reply", content: "Only server administrators can use this command.", flags: MessageFlags.Ephemeral },
+    ]);
   });
 });

@@ -1,10 +1,14 @@
+import type { Database } from "bun:sqlite";
 import { Client, GatewayIntentBits } from "discord.js";
 import { type Config, ConfigError, loadConfig } from "./config.ts";
+import { openDatabase } from "./db.ts";
+import { rejoinAfterErrorDestroy } from "./discord/alwaysOn.ts";
 import { type BotContext, createBotContext } from "./discord/context.ts";
 import { PlayerMessages } from "./discord/playerMessage.ts";
 import { updatePresence } from "./discord/presence.ts";
 import { translator } from "./discord/text.ts";
 import { registerEvents } from "./events/index.ts";
+import { openHistoryStore, playedEntry } from "./history/store.ts";
 import { createLavalink } from "./lavalink/manager.ts";
 import { type PotRefresher, startPotRefresher } from "./lavalink/potRefresher.ts";
 import { logger } from "./logger.ts";
@@ -12,7 +16,9 @@ import { autoplayFunction, registerPlayerEvents } from "./player/events.ts";
 import { FailureTracker } from "./player/failures.ts";
 import { PlayerLifecycle } from "./player/lifecycle.ts";
 import { PlayerState } from "./player/state.ts";
+import { startWatchdog } from "./player/watchdog.ts";
 import { errorSummary, finishWithin, isLavalinkPacket, startHeartbeat } from "./runtime.ts";
+import { openGuildSettings } from "./settings/store.ts";
 
 const SHUTDOWN_TIMEOUT_MS = 5000;
 
@@ -26,15 +32,18 @@ function readConfig(): Config {
   }
 }
 
-async function createContext(config: Config): Promise<BotContext> {
+async function createContext(config: Config, db: Database): Promise<BotContext> {
   const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates] });
   const state = new PlayerState(config.autoplayDefault);
+  const settings = openGuildSettings(db);
   const lavalink = await createLavalink(config, {
     sendToShard: (guildId, payload) => client.guilds.cache.get(guildId)?.shard.send(payload),
+    keepIdlePlayer: (guildId) => settings.get(guildId).alwaysOn,
     playerOptions: {
       clientBasedPositionUpdateInterval: 1000,
       defaultSearchPlatform: config.defaultSearchPlatform,
-      onEmptyQueue: { destroyAfterMs: config.queueEmptyDestroyMs, autoPlayFunction: autoplayFunction(state, config) },
+      // No destroyAfterMs: it would apply to every guild, 24/7 ones included; player/events.ts schedules the idle destroy.
+      onEmptyQueue: { autoPlayFunction: autoplayFunction(state, config) },
     },
   });
   const playerMessages = new PlayerMessages({
@@ -44,7 +53,10 @@ async function createContext(config: Config): Promise<BotContext> {
     t: translator(config.defaultLanguage),
   });
   const lifecycle = new PlayerLifecycle((guildId) => playerMessages.update(guildId));
-  return createBotContext({ client, config, lavalink, state, lifecycle, failures: new FailureTracker(), playerMessages });
+  const history = openHistoryStore(db);
+  // Local Lavalink only; a no-op for public nodes.
+  const potRefresher = startPotRefresher(lavalink.manager, config);
+  return createBotContext({ client, config, lavalink, state, lifecycle, failures: new FailureTracker(), playerMessages, history, settings, potRefresher });
 }
 
 function wirePlayback(ctx: BotContext): void {
@@ -56,7 +68,11 @@ function wirePlayback(ctx: BotContext): void {
     notify: (guildId, key, args = []) => playerMessages.sendToPlayerChannel(guildId, ctx.t(key, ...args)),
     updatePresence: (activeCount) => updatePresence(client.user, ctx.t, activeCount),
     cleanupGuild: (guildId) => void playerMessages.delete(guildId),
+    recordPlayed: (guildId, track) => ctx.history.record(playedEntry(guildId, track)),
+    isAlwaysOn: (guildId) => ctx.settings.get(guildId).alwaysOn,
+    idleDestroyMs: ctx.config.queueEmptyDestroyMs,
   });
+  rejoinAfterErrorDestroy(ctx);
   // lavalink-client needs the raw voice packets to connect audio.
   client.on("raw", (packet: unknown) => {
     if (isLavalinkPacket(packet)) void lavalink.manager.sendRawData(packet);
@@ -67,11 +83,12 @@ interface Heartbeat {
   timer?: ReturnType<typeof setInterval>;
 }
 
-function handleShutdown(ctx: BotContext, heartbeat: Heartbeat, potRefresher: PotRefresher): void {
+function handleShutdown(ctx: BotContext, db: Database, heartbeat: Heartbeat, potRefresher: PotRefresher, stopWatchdog: () => void): void {
   const shutdown = async (signal: string): Promise<void> => {
     logger.info(`Received ${signal}, shutting down gracefully...`);
     clearInterval(heartbeat.timer);
     potRefresher.stop();
+    stopWatchdog();
     ctx.lifecycle.clearAll();
     const work = (async () => {
       await ctx.lavalink.stop();
@@ -80,6 +97,7 @@ function handleShutdown(ctx: BotContext, heartbeat: Heartbeat, potRefresher: Pot
     if ((await finishWithin(work, SHUTDOWN_TIMEOUT_MS)) === "timeout") {
       logger.warn(`Graceful shutdown exceeded ${SHUTDOWN_TIMEOUT_MS}ms deadline; exiting`);
     }
+    db.close();
     process.exit(0);
   };
   process.on("SIGINT", () => void shutdown("SIGINT"));
@@ -88,13 +106,15 @@ function handleShutdown(ctx: BotContext, heartbeat: Heartbeat, potRefresher: Pot
 
 async function bootstrap(): Promise<void> {
   const config = readConfig();
-  const ctx = await createContext(config);
-  // Local Lavalink only; a no-op for public nodes.
-  const potRefresher = startPotRefresher(ctx.lavalink.manager, config);
+  const db = openDatabase(config.databasePath);
+  const ctx = await createContext(config, db);
   wirePlayback(ctx);
+  const stopWatchdog = startWatchdog(ctx.lavalink.manager, {
+    notify: (guildId, key) => ctx.playerMessages.sendToPlayerChannel(guildId, ctx.t(key)),
+  });
   registerEvents(ctx.client, ctx);
   const heartbeat: Heartbeat = {};
-  handleShutdown(ctx, heartbeat, potRefresher);
+  handleShutdown(ctx, db, heartbeat, ctx.potRefresher, stopWatchdog);
   await ctx.client.login(config.token);
   heartbeat.timer = startHeartbeat(config.healthcheckHeartbeatPath);
 }

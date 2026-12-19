@@ -1,10 +1,11 @@
-import { afterEach, describe, expect, jest, test } from "bun:test";
+import { afterEach, describe, expect, jest, spyOn, test } from "bun:test";
 import { LavalinkManager, type LavalinkNode, type Player, type Track } from "lavalink-client";
 import type { MessageKey } from "../i18n.ts";
+import { recoverPlayersAfterRestart } from "../lavalink/recovery.ts";
 import { type FakeLavalink, fakeTrack, startFakeLavalink } from "../testing/fakeLavalink.ts";
 import type { Args } from "./actions.ts";
 import type { AutoplayPlayer } from "./autoplay.ts";
-import { autoplayFunction, registerPlayerEvents } from "./events.ts";
+import { autoplayFunction, markRestart, registerPlayerEvents } from "./events.ts";
 import { FailureTracker } from "./failures.ts";
 import { PlayerLifecycle } from "./lifecycle.ts";
 import { PlayerState } from "./state.ts";
@@ -12,6 +13,7 @@ import { PlayerState } from "./state.ts";
 const GUILD = "111111111111111111";
 // What the fake answers for the RD mix of "Song A", so autoplay has something to queue.
 const MIX_PICK = fakeTrack("Mix Pick", { uri: "https://www.youtube.com/watch?v=song-a&list=RDsong-a" });
+const IDLE_DESTROY_MS = 30_000;
 
 let fake: FakeLavalink | undefined;
 let manager: LavalinkManager | undefined;
@@ -45,6 +47,9 @@ interface Harness {
   refreshed: string[];
   presence: number[];
   cleaned: string[];
+  played: string[];
+  // Guilds with 24/7 mode on.
+  alwaysOn: Set<string>;
   playerPatches: () => Record<string, unknown>[];
 }
 
@@ -53,8 +58,19 @@ async function waitUntil(condition: () => boolean): Promise<void> {
   if (!condition()) throw new Error("condition not met in time");
 }
 
+// For fake timers, which also hold Bun.sleep back; setImmediate still lets I/O through.
+async function waitUntilImmediate(condition: () => boolean): Promise<void> {
+  for (let i = 0; i < 2000 && !condition(); i++) await new Promise((resolve) => setImmediate(resolve));
+  if (!condition()) throw new Error("condition not met in time");
+}
+
 // A real lavalink-client manager on the fake node, wired like the bot; the first title is playing.
-async function startPlayer(titles: string[], { autoplayDefault = false } = {}): Promise<Harness> {
+interface StartOptions {
+  autoplayDefault?: boolean;
+  recordPlayed?: (guildId: string, track: Track) => void;
+}
+
+async function startPlayer(titles: string[], { autoplayDefault = false, recordPlayed }: StartOptions = {}): Promise<Harness> {
   const server = await startFakeLavalink({ tracks: [...titles.map((title) => fakeTrack(title)), MIX_PICK] });
   fake = server;
   const state = new PlayerState(autoplayDefault);
@@ -63,6 +79,8 @@ async function startPlayer(titles: string[], { autoplayDefault = false } = {}): 
   const refreshed: string[] = [];
   const presence: number[] = [];
   const cleaned: string[] = [];
+  const played: string[] = [];
+  const alwaysOn = new Set<string>();
   lifecycle = new PlayerLifecycle((guildId) => {
     refreshed.push(guildId);
     return Promise.resolve();
@@ -84,6 +102,9 @@ async function startPlayer(titles: string[], { autoplayDefault = false } = {}): 
     },
     updatePresence: (count) => presence.push(count),
     cleanupGuild: (guildId) => cleaned.push(guildId),
+    recordPlayed: recordPlayed ?? ((guildId, track) => played.push(`${guildId}:${track.info.title}`)),
+    isAlwaysOn: (guildId) => alwaysOn.has(guildId),
+    idleDestroyMs: IDLE_DESTROY_MS,
   });
   const connected = new Promise<LavalinkNode>((resolve) => lavalink.nodeManager.once("connect", resolve));
   await lavalink.init({ id: "123456789012345678", username: "BeatDockTest" });
@@ -106,6 +127,8 @@ async function startPlayer(titles: string[], { autoplayDefault = false } = {}): 
     refreshed,
     presence,
     cleaned,
+    played,
+    alwaysOn,
     playerPatches: () =>
       server.requests
         .filter((r) => r.method === "PATCH" && r.path.endsWith(`/players/${GUILD}`))
@@ -162,6 +185,98 @@ describe("trackStart", () => {
     endTrack(h, "finished");
     await started;
     expect(h.state.isAutoplay(GUILD)).toBe(false);
+  });
+});
+
+describe("trackStart history", () => {
+  function nextStart(h: Harness): Promise<unknown> {
+    return new Promise((resolve) => h.manager.once("trackStart", resolve));
+  }
+
+  test("records the track that starts", async () => {
+    const h = await startPlayer(["Song A", "Song B"]);
+    expect(h.played).toEqual([`${GUILD}:Song A`]);
+    const started = nextStart(h);
+    endTrack(h, "finished");
+    await started;
+    expect(h.played).toEqual([`${GUILD}:Song A`, `${GUILD}:Song B`]);
+  });
+
+  test("a player recovered after a Lavalink restart does not record its track again", async () => {
+    const h = await startPlayer(["Song A"]);
+    recoverPlayersAfterRestart(h.manager);
+    const restarted = nextStart(h);
+    await h.fake.restart("after-restart");
+    await restarted;
+    expect(h.played).toEqual([`${GUILD}:Song A`]);
+  });
+
+  test("a restart marked before replacing the current track with itself, as the watchdog's replay does, is not a new play", async () => {
+    const h = await startPlayer(["Song A"]);
+    const current = h.player.queue.current;
+    if (!current?.encoded) throw new Error("nothing playing");
+    markRestart(h.player, current.encoded);
+    const ended = nextEvent(h, "trackEnd");
+    const restarted = nextStart(h);
+    await h.player.node.updatePlayer({ guildId: GUILD, noReplace: false, playerOptions: { track: { encoded: current.encoded }, position: 1000 } });
+    await ended;
+    await restarted;
+    expect(h.played).toEqual([`${GUILD}:Song A`]);
+  });
+
+  // A restart that never got its own start, such as one Lavalink answered with the next track.
+  test("a restart mark for one track does not hide the start of another", async () => {
+    const h = await startPlayer(["Song A", "Song B"]);
+    markRestart(h.player, h.player.queue.current?.encoded);
+    const started = nextStart(h);
+    endTrack(h, "finished");
+    await started;
+    expect(h.played).toEqual([`${GUILD}:Song A`, `${GUILD}:Song B`]);
+  });
+
+  test("going back to the track that is playing, as /back does with a repeated song, records it again", async () => {
+    const h = await startPlayer(["Song A"]);
+    const current = h.player.queue.current;
+    if (!current) throw new Error("nothing playing");
+    const started = nextStart(h);
+    await h.player.play({ clientTrack: current });
+    await started;
+    expect(h.played).toEqual([`${GUILD}:Song A`, `${GUILD}:Song A`]);
+  });
+
+  test("a track looped with repeat records every play", async () => {
+    const h = await startPlayer(["Song A"]);
+    await h.player.setRepeatMode("track");
+    const started = nextStart(h);
+    endTrack(h, "finished");
+    await started;
+    expect(h.played).toEqual([`${GUILD}:Song A`, `${GUILD}:Song A`]);
+  });
+
+  test("the same track played again after the queue ended is recorded again", async () => {
+    const h = await startPlayer(["Song A"]);
+    const ended = nextEvent(h, "queueEnd");
+    endTrack(h, "finished");
+    await ended;
+    const replay = h.player.queue.previous[0];
+    if (!replay) throw new Error("no previous track");
+    const started = nextStart(h);
+    await h.player.play({ clientTrack: replay });
+    await started;
+    expect(h.played).toEqual([`${GUILD}:Song A`, `${GUILD}:Song A`]);
+  });
+
+  test("a failing recorder is logged and playback carries on", async () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => undefined);
+    const h = await startPlayer(["Song A"], {
+      recordPlayed: () => {
+        throw new Error("disk full");
+      },
+    });
+    await waitUntil(() => h.refreshed.length > 0);
+    expect(h.presence).toEqual([1]);
+    expect(warn.mock.calls.some((args) => args.join(" ").includes("disk full"))).toBe(true);
+    warn.mockRestore();
   });
 });
 
@@ -314,6 +429,121 @@ describe("queueEnd", () => {
 
     expect(h.notices).toEqual([]);
     expect(h.cleaned).toEqual([]);
+  });
+});
+
+describe("idle destroy", () => {
+  async function endQueue(h: Harness): Promise<void> {
+    jest.useFakeTimers();
+    const ended = nextEvent(h, "queueEnd");
+    endTrack(h, "finished");
+    await ended;
+  }
+
+  // A destroy started by a timer finishes over real I/O.
+  async function settle(): Promise<void> {
+    jest.useRealTimers();
+    await Bun.sleep(50);
+  }
+
+  function nextDestroy(h: Harness): Promise<unknown> {
+    return new Promise((resolve) => h.manager.once("playerDestroy", resolve));
+  }
+
+  test("without 24/7, an ended queue leaves voice QUEUE_EMPTY_DESTROY_MS later", async () => {
+    const h = await startPlayer(["Song A"]);
+    await endQueue(h);
+    const destroyed = nextDestroy(h);
+
+    jest.advanceTimersByTime(IDLE_DESTROY_MS - 1);
+    expect(h.manager.getPlayer(GUILD)).toBeDefined();
+    jest.advanceTimersByTime(1);
+    await destroyed;
+    expect(h.manager.getPlayer(GUILD)).toBeUndefined();
+  });
+
+  test("with autoplay on and nothing found, it still leaves QUEUE_EMPTY_DESTROY_MS after the queue ended", async () => {
+    const h = await startPlayer(["Song B"]);
+    h.state.setAutoplay(GUILD, true);
+    await endQueue(h);
+    const destroyed = nextDestroy(h);
+
+    jest.advanceTimersByTime(IDLE_DESTROY_MS - 1);
+    expect(h.notices).toEqual([{ guildId: GUILD, key: "QUEUE_ENDED" }]);
+    expect(h.manager.getPlayer(GUILD)).toBeDefined();
+    jest.advanceTimersByTime(1);
+    await destroyed;
+    expect(h.manager.getPlayer(GUILD)).toBeUndefined();
+  });
+
+  test("a track that starts before then keeps the player", async () => {
+    const h = await startPlayer(["Song A"]);
+    await endQueue(h);
+    const [track] = (await h.player.search({ query: "Song A" }, { id: "u1" })).tracks;
+    if (!h.manager.utils.isTrack(track)) throw new Error("no track");
+    const started = new Promise((resolve) => h.manager.once("trackStart", resolve));
+    await h.player.play({ clientTrack: track });
+    jest.advanceTimersByTime(1);
+    await started;
+
+    jest.advanceTimersByTime(IDLE_DESTROY_MS * 2);
+    expect(h.manager.getPlayer(GUILD)).toBeDefined();
+  });
+
+  // The finished track's delayed cleanup fires after the queue end scheduled the leave; it must not cancel it.
+  test("a track that fails to load right after the previous one finished still leaves voice", async () => {
+    const h = await startPlayer(["Song A", "Song B"]);
+    jest.useFakeTimers();
+    const aEnded = nextEvent(h, "trackEnd");
+    endTrack(h, "finished");
+    await aEnded;
+    await waitUntilImmediate(() => h.fake.players.get(GUILD)?.track?.info.title === "Song B");
+    const bStarted = new Promise((resolve) => h.manager.once("trackStart", resolve));
+    jest.advanceTimersByTime(1);
+    await bStarted;
+    const ended = nextEvent(h, "queueEnd");
+    endTrack(h, "loadFailed");
+    await ended;
+
+    jest.advanceTimersByTime(499);
+    jest.advanceTimersByTime(IDLE_DESTROY_MS);
+    await settle();
+    expect(h.manager.getPlayer(GUILD)).toBeUndefined();
+  });
+
+  test("with 24/7 on, an ended queue says so and cleans up but stays in voice", async () => {
+    const h = await startPlayer(["Song A"]);
+    h.alwaysOn.add(GUILD);
+    await endQueue(h);
+    expect(lifecycle?.hasIdleDestroy(GUILD)).toBe(false);
+
+    jest.advanceTimersByTime(IDLE_DESTROY_MS * 2);
+    await settle();
+    expect(h.notices).toEqual([{ guildId: GUILD, key: "QUEUE_ENDED" }]);
+    expect(h.cleaned).toEqual([GUILD]);
+    expect(h.manager.getPlayer(GUILD)).toBeDefined();
+    expect(h.fake.players.has(GUILD)).toBe(true);
+    expect(h.fake.requests.some((r) => r.method === "DELETE")).toBe(false);
+  });
+
+  test("destroying the player cancels its pending leave", async () => {
+    const h = await startPlayer(["Song A"]);
+    await endQueue(h);
+    expect(lifecycle?.hasIdleDestroy(GUILD)).toBe(true);
+    await settle();
+    await h.player.destroy();
+    expect(lifecycle?.hasIdleDestroy(GUILD)).toBe(false);
+  });
+
+  test("24/7 turned on while the timer runs is checked again when it fires", async () => {
+    const h = await startPlayer(["Song A"]);
+    await endQueue(h);
+    h.alwaysOn.add(GUILD);
+
+    jest.advanceTimersByTime(IDLE_DESTROY_MS * 2);
+    await settle();
+    expect(h.manager.getPlayer(GUILD)).toBeDefined();
+    expect(h.fake.requests.some((r) => r.method === "DELETE")).toBe(false);
   });
 });
 

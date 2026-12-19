@@ -146,6 +146,9 @@ start.bat
 # Docker volumes
 docker-volumes/
 
+# Playback history database (DATABASE_PATH default)
+/data/
+
 # Build artifacts
 build/
 dist/

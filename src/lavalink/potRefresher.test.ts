@@ -2,7 +2,7 @@ import { afterEach, describe, expect, jest, spyOn, test } from "bun:test";
 import { LavalinkManager, type LavalinkNode } from "lavalink-client";
 import type { LavalinkConfig } from "../config.ts";
 import { type FakeLavalink, startFakeLavalink } from "../testing/fakeLavalink.ts";
-import { type PotRefresher, startPotRefresher } from "./potRefresher.ts";
+import { type PotRefresher, type PotStatus, startPotRefresher } from "./potRefresher.ts";
 
 interface BgutilRequest {
   method: string;
@@ -134,7 +134,14 @@ async function restartLavalink(server: FakeLavalink): Promise<void> {
   await reconnected;
 }
 
+function currentStatus(): PotStatus {
+  const status = refresher?.status();
+  if (!status) throw new Error("the refresher is off");
+  return status;
+}
+
 const failing = (): Response => new Response("internal error", { status: 500 });
+
 
 describe("startPotRefresher", () => {
   test("mints from bgutil and pushes to Lavalink as soon as the node connects", async () => {
@@ -265,4 +272,42 @@ describe("startPotRefresher", () => {
       expect(line).not.toContain("lavalink-secret-pass");
     }
   });
+
+  test("status() reports the last success and the last failure", async () => {
+    spyOn(console, "warn").mockImplementation(() => undefined);
+    bgutil = startFakeBgutil();
+    // Already expired, so the reconnect mints again instead of re-pushing it.
+    bgutil.respond = (n) => (n === 1 ? Response.json(potFor(1, new Date(Date.now() - 1000).toISOString())) : new Response("nope", { status: 503 }));
+    const { lavalink } = await start({ firstRetryMs: 20 });
+    await waitUntil(() => pushes(lavalink).length === 1);
+    const ok = currentStatus();
+    expect(ok.lastError).toBeNull();
+    expect(ok.lastSuccessAt).toBeGreaterThan(Date.now() - 5000);
+
+    await restartLavalink(lavalink);
+    await waitUntil(() => currentStatus().lastError !== null);
+    const failed = currentStatus();
+    expect(failed.lastSuccessAt).toBe(ok.lastSuccessAt);
+    expect(failed.lastError?.message).toContain("503");
+    expect(failed.lastError?.at).toBeGreaterThanOrEqual(ok.lastSuccessAt ?? 0);
+  });
+
+  test("status() never holds the Lavalink password", async () => {
+    spyOn(console, "warn").mockImplementation(() => undefined);
+    const password = "lavalink-secret-pass";
+    bgutil = startFakeBgutil();
+    bgutil.respond = () => new Response(`bad ${password}`, { status: 500 });
+    await start({
+      firstRetryMs: 20,
+      lavalink: (server) => ({ mode: "local", host: "127.0.0.1", port: server.port, password }),
+    });
+    await waitUntil(() => currentStatus().lastError !== null);
+    expect(JSON.stringify(currentStatus())).not.toContain(password);
+  });
+
+  test("status() is undefined with a public Lavalink node", async () => {
+    await start({ lavalink: () => ({ mode: "public" }) });
+    expect(refresher?.status()).toBeUndefined();
+  });
 });
+

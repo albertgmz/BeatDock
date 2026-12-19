@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { MessageFlags } from "discord.js";
-import { type PlayerHarness, startPlayerHarness, waitUntil } from "../testing/playerHarness.ts";
+import { GUILD, type PlayerHarness, startPlayerHarness, VOICE, waitUntil } from "../testing/playerHarness.ts";
 import { contents, embedOf, ephemeralReply as ephemeral, playbackStub } from "../testing/playbackStubs.ts";
 import { playback, playbackCommands } from "./playback.ts";
 
@@ -86,6 +86,33 @@ describe("/volume", () => {
     await playback.volume.execute(interaction, h.ctx);
     expect(interaction.calls).toEqual([ephemeral("🔊 Volume set to **42%**")]);
     expect(h.player.volume).toBe(42);
+  });
+});
+
+describe("/stop", () => {
+  test("without 24/7 it leaves voice", async () => {
+    const h = await start(["Song A", "Song B"]);
+    const interaction = playbackStub();
+    await playback.stop.execute(interaction, h.ctx);
+
+    expect(interaction.calls).toEqual([ephemeral(h.ctx.t("STOPPED_PLAYBACK"))]);
+    expect(h.ctx.lavalink.manager.getPlayer(GUILD)).toBeUndefined();
+    expect(h.fake.players.has(GUILD)).toBe(false);
+  });
+
+  test("with 24/7 on it stops playback and clears the queue but stays in voice", async () => {
+    const h = await start(["Song A", "Song B"]);
+    h.ctx.settings.setAlwaysOn(GUILD, true, { voiceChannelId: VOICE, textChannelId: "333333333333333333" });
+    h.ctx.state.setAutoplay(GUILD, true);
+    const interaction = playbackStub();
+    await playback.stop.execute(interaction, h.ctx);
+
+    expect(interaction.calls).toEqual([ephemeral(h.ctx.t("STOPPED_PLAYBACK"))]);
+    expect(h.ctx.lavalink.manager.getPlayer(GUILD)).toBe(h.player);
+    expect(h.player.queue.tracks).toEqual([]);
+    expect(h.fake.players.get(GUILD)?.track).toBeNull();
+    expect(h.fake.requests.some((r) => r.method === "DELETE")).toBe(false);
+    expect(h.ctx.state.isAutoplay(GUILD)).toBe(false);
   });
 });
 

@@ -25,6 +25,8 @@ export interface Config {
   emptyChannelDestroyMs: number;
   queueEmptyDestroyMs: number;
   healthcheckHeartbeatPath: string;
+  // SQLite file for playback history; its directory is created on startup.
+  databasePath: string;
   lavalink: LavalinkConfig;
   logLevel: LogLevel;
   potRefresh?: PotRefreshConfig;
@@ -156,6 +158,7 @@ export function loadConfig(env: Env): Config {
     emptyChannelDestroyMs: reader.integer("EMPTY_CHANNEL_DESTROY_MS", 60000, 0),
     queueEmptyDestroyMs: reader.integer("QUEUE_EMPTY_DESTROY_MS", 30000, 0),
     healthcheckHeartbeatPath: reader.string("HEALTHCHECK_HEARTBEAT_PATH", "/tmp/beatdock-alive"),
+    databasePath: reader.string("DATABASE_PATH", "data/beatdock.sqlite"),
     lavalink,
     logLevel: reader.choice("LOG_LEVEL", "info", isLogLevel, "one of debug, info, warn, error", toLower),
     potRefresh: readPotRefresh(reader, lavalink),

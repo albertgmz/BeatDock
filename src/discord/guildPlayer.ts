@@ -33,7 +33,7 @@ export interface PlayerPlace {
   textChannelId: string;
 }
 
-export function createGuildPlayer(ctx: PlayerContext, place: PlayerPlace): Player {
+export function createGuildPlayer(ctx: Pick<PlayerContext, "config" | "lavalink">, place: PlayerPlace): Player {
   const { guildId, voiceChannelId, textChannelId } = place;
   return ctx.lavalink.manager.createPlayer({
     guildId,

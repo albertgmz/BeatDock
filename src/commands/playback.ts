@@ -13,12 +13,11 @@ import {
   setVolume,
   shuffle,
   skip,
-  stop,
   toggleAutoplay,
   togglePause,
 } from "../player/actions.ts";
 import type { Command } from "./index.ts";
-import { type PlaybackContext, type PlaybackView, type PlayerAction, resultText } from "./playbackContext.ts";
+import { type PlaybackContext, type PlaybackView, type PlayerAction, resultText, stopPlayback } from "./playbackContext.ts";
 
 interface VolumeView extends PlaybackView {
   options: { getInteger(name: string, required: true): number };
@@ -92,7 +91,7 @@ export const playback = {
   pause: actionCommand("pause", "Pauses or resumes playback.", togglePause),
   skip: actionCommand("skip", "Skips the current song.", skip),
   back: actionCommand("back", "Goes back to the previous song.", back),
-  stop: actionCommand("stop", "Stops playback and clears the queue.", stop),
+  stop: actionCommand("stop", "Stops playback and clears the queue.", stopPlayback),
   shuffle: actionCommand("shuffle", "Shuffles the queue.", shuffle, true),
   loop: actionCommand("loop", "Toggle loop mode for the current track or queue.", cycleLoop),
   volume,

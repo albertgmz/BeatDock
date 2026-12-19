@@ -26,6 +26,7 @@ describe("loadConfig defaults", () => {
       emptyChannelDestroyMs: 60000,
       queueEmptyDestroyMs: 30000,
       healthcheckHeartbeatPath: "/tmp/beatdock-alive",
+      databasePath: "data/beatdock.sqlite",
       lavalink: { mode: "public" },
       logLevel: "info",
       publicNodeHostAllowlist: [],
@@ -220,5 +221,16 @@ describe("loadConfig DEV_GUILD_ID", () => {
     expect(errorOf({ ...BASE, DEV_GUILD_ID: "my-guild" }).message).toContain(
       'DEV_GUILD_ID: must be a Discord guild id (digits only) (got "my-guild")',
     );
+  });
+});
+
+describe("loadConfig DATABASE_PATH", () => {
+  test("defaults to data/beatdock.sqlite, blank included", () => {
+    expect(loadConfig(BASE).databasePath).toBe("data/beatdock.sqlite");
+    expect(loadConfig({ ...BASE, DATABASE_PATH: " " }).databasePath).toBe("data/beatdock.sqlite");
+  });
+
+  test("keeps a configured path", () => {
+    expect(loadConfig({ ...BASE, DATABASE_PATH: " /var/lib/beatdock/history.sqlite " }).databasePath).toBe("/var/lib/beatdock/history.sqlite");
   });
 });

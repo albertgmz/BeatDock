@@ -64,6 +64,13 @@ export async function checkPermission(
   return false;
 }
 
+// Admin commands are hidden from non-administrators by default, but a server can change that; this check cannot be.
+export async function requireAdmin(interaction: Pick<PermissionSubject, "memberPermissions"> & Repliable, t: Translate): Promise<boolean> {
+  if (interaction.memberPermissions?.has(PermissionFlagsBits.Administrator) === true) return true;
+  await replyEphemeral(interaction, t("STATUS_ADMIN_ONLY")).catch(() => {});
+  return false;
+}
+
 export function playerRefusal(check: {
   available: boolean;
   player: { queue: { tracks: readonly unknown[] } } | undefined;

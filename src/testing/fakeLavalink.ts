@@ -152,6 +152,8 @@ export class FakeLavalink {
   readonly sessions = new Map<string, Map<string, FakePlayer>>();
   sessionId: string;
   connections = 0;
+  // Rejects a request with this HTTP status and Lavalink's error body, without applying it; undefined lets it through.
+  failWith: ((request: RecordedRequest) => number | undefined) | undefined;
   // Lavalink without resuming: the next connection after one that claimed the session starts a new one.
   #sessionClaimed = false;
   #port: number;
@@ -233,6 +235,11 @@ export class FakeLavalink {
     for (const ws of this.#sockets.keys()) ws.send(message);
   }
 
+  // Lavalink's periodic position report; repeating one position simulates a frozen player.
+  sendPlayerUpdate(guildId: string, position: number, connected = true): void {
+    this.sendEvent({ op: "playerUpdate", guildId, state: { time: Date.now(), position, connected, ping: 0 } });
+  }
+
   async #handle(req: Request, server: Server<undefined>): Promise<Response | undefined> {
     const url = new URL(req.url);
     if (req.headers.get("authorization") !== this.password) {
@@ -242,7 +249,10 @@ export class FakeLavalink {
       return server.upgrade(req) ? undefined : errorResponse(400, "Bad Request", "Upgrade failed", url.pathname);
     }
     const body = await readBody(req);
-    this.requests.push({ method: req.method, path: url.pathname, query: url.searchParams, headers: req.headers, body });
+    const request = { method: req.method, path: url.pathname, query: url.searchParams, headers: req.headers, body };
+    this.requests.push(request);
+    const status = this.failWith?.(request);
+    if (status !== undefined) return errorResponse(status, "Rejected", "Rejected by the test", url.pathname);
     return this.#route(req.method, url, body);
   }
 

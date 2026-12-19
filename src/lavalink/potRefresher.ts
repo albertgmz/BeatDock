@@ -12,8 +12,16 @@ interface PoToken {
   expiresAt: number;
 }
 
+export interface PotStatus {
+  lastSuccessAt: number | null;
+  // Already redacted.
+  lastError: { at: number; message: string } | null;
+}
+
 export interface PotRefresher {
   stop(): void;
+  // Undefined when the refresher is off (public Lavalink).
+  status(): PotStatus | undefined;
 }
 
 export interface PotRefresherTiming {
@@ -64,13 +72,14 @@ export function startPotRefresher(
   timing: PotRefresherTiming = {},
 ): PotRefresher {
   const { lavalink, potRefresh } = config;
-  if (lavalink.mode !== "local" || !potRefresh) return { stop: () => undefined };
+  if (lavalink.mode !== "local" || !potRefresh) return { stop: () => undefined, status: () => undefined };
   const { bgutilUrl, intervalMs } = potRefresh;
   const firstRetryMs = timing.firstRetryMs ?? DEFAULT_FIRST_RETRY_MS;
   let lastGood: PoToken | undefined;
   let retryMs = firstRetryMs;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
+  const status: PotStatus = { lastSuccessAt: null, lastError: null };
 
   const schedule = (delayMs: number): void => {
     clearTimeout(timer);
@@ -79,7 +88,9 @@ export function startPotRefresher(
 
   const retryLater = (what: string, error: unknown, minted?: PoToken): void => {
     const secrets = [lavalink.password, lastGood?.poToken ?? "", minted?.poToken ?? ""];
-    logger.warn(`YouTube poToken ${what} failed, retrying in ${retryMs / 1000}s: ${redact(errorSummary(error), secrets)}`);
+    const detail = redact(errorSummary(error), secrets);
+    status.lastError = { at: Date.now(), message: `${what} failed: ${detail}` };
+    logger.warn(`YouTube poToken ${what} failed, retrying in ${retryMs / 1000}s: ${detail}`);
     schedule(retryMs);
     retryMs = Math.min(retryMs * 2, intervalMs);
   };
@@ -90,6 +101,7 @@ export function startPotRefresher(
       minted = await mint(bgutilUrl);
       await push(lavalink, minted);
       lastGood = minted;
+      status.lastSuccessAt = Date.now();
       retryMs = firstRetryMs;
       logger.debug("Pushed a fresh YouTube poToken to Lavalink");
       schedule(intervalMs);
@@ -101,6 +113,7 @@ export function startPotRefresher(
   const repush = async (token: PoToken): Promise<void> => {
     try {
       await push(lavalink, token);
+      status.lastSuccessAt = Date.now();
       logger.debug("Pushed the last YouTube poToken to the reconnected Lavalink");
     } catch (error) {
       retryLater("push", error);
@@ -123,5 +136,6 @@ export function startPotRefresher(
       clearTimeout(timer);
       manager.nodeManager.off("connect", onConnect);
     },
+    status: () => ({ ...status }),
   };
 }

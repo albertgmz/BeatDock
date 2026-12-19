@@ -35,7 +35,7 @@ function errorMessage(error: unknown): string {
 }
 
 // lavalink-client stores whatever was passed as requester; we pass the Discord user.
-function requesterId(requester: unknown): string | undefined {
+export function requesterId(requester: unknown): string | undefined {
   if (typeof requester !== "object" || requester === null || !("id" in requester)) return undefined;
   const { id } = requester;
   return typeof id === "string" && /^\d+$/.test(id) ? id : undefined;

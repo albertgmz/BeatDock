@@ -1,6 +1,10 @@
 import type { VoiceState } from "discord.js";
+import type { Config } from "../config.ts";
+import { rejoinIfPending, rememberChannels } from "../discord/alwaysOn.ts";
 import type { BotContext } from "../discord/context.ts";
-import { teardownGuild } from "../discord/teardown.ts";
+import type { PlayerMessages } from "../discord/playerMessage.ts";
+import { type TeardownContext, teardownGuild } from "../discord/teardown.ts";
+import type { GuildSettingsStore } from "../settings/store.ts";
 import { defineEvent } from "./define.ts";
 
 export type VoiceAction = "teardown" | "startEmptyTimer" | "cancelEmptyTimer" | "none";
@@ -27,32 +31,60 @@ export function voiceAction(change: VoiceChange, bot: BotVoice): VoiceAction {
 
 const emptyChannelTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
+export function hasEmptyChannelTimer(guildId: string): boolean {
+  return emptyChannelTimers.has(guildId);
+}
+
 export function clearEmptyChannelTimer(guildId: string): void {
   clearTimeout(emptyChannelTimers.get(guildId));
   emptyChannelTimers.delete(guildId);
 }
 
-async function leaveEmptyChannel(ctx: BotContext, guildId: string): Promise<void> {
+export type EmptyChannelContext = TeardownContext & {
+  config: Pick<Config, "emptyChannelDestroyMs">;
+  settings: Pick<GuildSettingsStore, "get">;
+  playerMessages: Pick<PlayerMessages, "has" | "sendToPlayerChannel" | "delete">;
+};
+
+// 24/7 is checked when the timer starts and again when it fires.
+async function leaveEmptyChannel(ctx: EmptyChannelContext, guildId: string): Promise<void> {
   emptyChannelTimers.delete(guildId);
+  if (ctx.settings.get(guildId).alwaysOn) return;
   if (ctx.playerMessages.has(guildId)) await ctx.playerMessages.sendToPlayerChannel(guildId, ctx.t("LEFT_EMPTY"));
   teardownGuild(ctx, guildId);
 }
 
-function startEmptyChannelTimer(ctx: BotContext, guildId: string): void {
-  if (emptyChannelTimers.has(guildId)) return;
+export function startEmptyChannelTimer(ctx: EmptyChannelContext, guildId: string): void {
+  if (emptyChannelTimers.has(guildId) || ctx.settings.get(guildId).alwaysOn) return;
   const timer = setTimeout(() => void leaveEmptyChannel(ctx, guildId), ctx.config.emptyChannelDestroyMs);
   emptyChannelTimers.set(guildId, timer);
 }
 
+interface VoiceMembers {
+  filter(predicate: (member: { user: { bot: boolean } }) => boolean): { size: number };
+}
+
+// What botChannel reads from a guild.
+export interface BotGuildView {
+  members: { me: { voice: { channel: { id: string; members: VoiceMembers } | null } } | null };
+}
+
+// The bot's voice channel and the humans in it; null when the bot is not in voice.
+export function botChannel(guild: BotGuildView): { id: string; humans: number } | null {
+  const channel = guild.members.me?.voice.channel;
+  return channel ? { id: channel.id, humans: channel.members.filter((member) => !member.user.bot).size } : null;
+}
+
 function botVoice(botId: string, state: VoiceState): BotVoice {
-  const channel = state.guild.members.me?.voice.channel ?? null;
-  return { id: botId, channelId: channel?.id ?? null, humans: channel?.members.filter((member) => !member.user.bot).size ?? 0 };
+  const channel = botChannel(state.guild);
+  return { id: botId, channelId: channel?.id ?? null, humans: channel?.humans ?? 0 };
 }
 
 const RUN: Record<VoiceAction, (ctx: BotContext, guildId: string) => void> = {
   teardown: (ctx, guildId) => {
     teardownGuild(ctx, guildId);
     clearEmptyChannelTimer(guildId);
+    rejoinIfPending(ctx, guildId);
   },
   startEmptyTimer: startEmptyChannelTimer,
   cancelEmptyTimer: (_ctx, guildId) => clearEmptyChannelTimer(guildId),
@@ -65,6 +97,7 @@ export const voiceStateUpdate = defineEvent({
     const botId = ctx.client.user?.id;
     if (!botId) return;
     const change = { userId: oldState.id, oldChannelId: oldState.channelId, newChannelId: newState.channelId };
+    if (change.userId === botId && change.newChannelId) rememberChannels(ctx, oldState.guild.id, change.newChannelId);
     RUN[voiceAction(change, botVoice(botId, oldState))](ctx, oldState.guild.id);
   },
 });

@@ -1,5 +1,6 @@
 import type { LavalinkManager, LavalinkNode, Player, Track } from "lavalink-client";
 import { logger } from "../logger.ts";
+import { clearRestart, markRestart } from "../player/events.ts";
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -13,7 +14,7 @@ function isFreshSession(node: LavalinkNode, payload: unknown): boolean {
 }
 
 // lavalink-client throws only on 404; any other Lavalink error comes back as the JSON body.
-function assertPlayerResponse(result: unknown): void {
+export function assertPlayerResponse(result: unknown): void {
   if (typeof result !== "object" || result === null) throw new Error("empty response from Lavalink");
   if ("guildId" in result) return;
   throw new Error("message" in result ? String(result.message) : "unexpected response from Lavalink");
@@ -42,15 +43,21 @@ async function deletePreviousPlayer(player: Player, previousSessionId: string): 
   }
 }
 
-async function recreatePlayer(player: Player, track: Track, previousSessionId: string): Promise<void> {
-  await deletePreviousPlayer(player, previousSessionId);
+// The track and its position, when the player had one; an idle player (24/7 mode) gets back only its voice.
+function trackOptions(player: Player, track: Track | null): object {
+  if (!track) return {};
   if (player.paused) pausedRecoveries.set(player, track);
+  markRestart(player, track.encoded);
+  return { track: { encoded: track.encoded, userData: track.userData }, position: player.lastPosition };
+}
+
+async function recreatePlayer(player: Player, track: Track | null, previousSessionId: string): Promise<void> {
+  await deletePreviousPlayer(player, previousSessionId);
   const result: unknown = await player.node.updatePlayer({
     guildId: player.guildId,
     noReplace: false,
     playerOptions: {
-      track: { encoded: track.encoded, userData: track.userData },
-      position: player.lastPosition,
+      ...trackOptions(player, track),
       paused: player.paused,
       volume: player.lavalinkVolume,
       voice: player.voice,
@@ -60,29 +67,33 @@ async function recreatePlayer(player: Player, track: Track, previousSessionId: s
   await player.filterManager.applyPlayerFilters();
 }
 
-async function recoverPlayers(manager: LavalinkManager, node: LavalinkNode, previousSessionId: string): Promise<void> {
-  const players = [...manager.players.values()].filter((player) => player.node.id === node.id);
+// Players with a track, and the idle ones of 24/7 guilds.
+async function recoverPlayers(manager: LavalinkManager, node: LavalinkNode, previousSessionId: string, keepIdle: KeepIdle): Promise<void> {
+  const players = [...manager.players.values()].filter(
+    (player) => player.node.id === node.id && (player.queue.current !== null || keepIdle(player.guildId)),
+  );
   await Promise.all(
     players.map(async (player) => {
-      const track = player.queue.current;
-      if (!track) return;
       try {
-        await recreatePlayer(player, track, previousSessionId);
+        await recreatePlayer(player, player.queue.current, previousSessionId);
         logger.info(`Recovered player for guild ${player.guildId} after a Lavalink restart`);
       } catch (error) {
         pausedRecoveries.delete(player);
+        clearRestart(player);
         logger.warn(`Could not recover player for guild ${player.guildId}: ${errorMessage(error)}`);
       }
     }),
   );
 }
 
-export function recoverPlayersAfterRestart(manager: LavalinkManager): void {
+export type KeepIdle = (guildId: string) => boolean;
+
+export function recoverPlayersAfterRestart(manager: LavalinkManager, keepIdle: KeepIdle = () => false): void {
   manager.on("trackStart", restorePause);
   manager.nodeManager.on("raw", (node, payload) => {
     const previousSessionId = node.sessionId;
     if (typeof previousSessionId !== "string" || !isFreshSession(node, payload)) return;
     // lavalink-client stores the new sessionId right after emitting raw, in the same tick.
-    queueMicrotask(() => void recoverPlayers(manager, node, previousSessionId));
+    queueMicrotask(() => void recoverPlayers(manager, node, previousSessionId, keepIdle));
   });
 }

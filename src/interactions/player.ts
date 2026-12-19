@@ -1,9 +1,9 @@
 // The player message buttons (player:<action>). Rules live in player/actions.ts.
 import type { APIInteractionGuildMember, GuildMember } from "discord.js";
 import type { Player } from "lavalink-client";
-import { type PlaybackContext, type PlaybackView, type PlayerAction, resultText } from "../commands/playbackContext.ts";
+import { type PlaybackContext, type PlaybackView, type PlayerAction, resultText, stopPlayback } from "../commands/playbackContext.ts";
 import { replyEphemeral, requirePlayer, requireSameVoice } from "../discord/guards.ts";
-import { back, clear, cycleLoop, shuffle, skip, stop, togglePause } from "../player/actions.ts";
+import { back, clear, cycleLoop, shuffle, skip, togglePause } from "../player/actions.ts";
 import type { ComponentHandler } from "./index.ts";
 import { replyQueue } from "./queue.ts";
 
@@ -23,7 +23,7 @@ const BUTTONS = new Map<string, Press>([
   ["back", answer(back)],
   ["playpause", answer(togglePause)],
   ["skip", answer(skip)],
-  ["stop", answer(stop)],
+  ["stop", answer(stopPlayback)],
   ["shuffle", answer(shuffle)],
   ["clear", answer(clear)],
   ["loop", answer(cycleLoop)],

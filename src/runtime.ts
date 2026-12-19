@@ -46,3 +46,14 @@ export function errorSummary(error: unknown): string {
   const code = "code" in error && (typeof error.code === "string" || typeof error.code === "number") ? ` (${error.code})` : "";
   return `${error.message}${code}`;
 }
+
+// Event-loop delay as timer drift, for setInterval callbacks: perf_hooks' monitorEventLoopDelay reads 0 under Bun.
+export function driftMeter(intervalMs: number, now: () => number = () => performance.now()): () => number {
+  let last = now();
+  return () => {
+    const at = now();
+    const drift = Math.max(0, at - last - intervalMs);
+    last = at;
+    return drift;
+  };
+}

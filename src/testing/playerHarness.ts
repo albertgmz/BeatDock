@@ -1,8 +1,10 @@
 // A real lavalink-client player on the fake node plus the context commands and buttons receive.
 import { LavalinkManager, type LavalinkNode, type Player } from "lavalink-client";
+import { openDatabase } from "../db.ts";
 import { translator } from "../discord/text.ts";
 import { PlayerLifecycle } from "../player/lifecycle.ts";
 import { PlayerState } from "../player/state.ts";
+import { type GuildSettingsStore, openGuildSettings } from "../settings/store.ts";
 import { type FakeLavalink, fakeTrack, startFakeLavalink } from "./fakeLavalink.ts";
 
 export const GUILD = "111111111111111111";
@@ -16,6 +18,7 @@ export interface PlayerHarness {
     lavalink: { manager: LavalinkManager; isAvailable: () => boolean };
     state: PlayerState;
     lifecycle: PlayerLifecycle;
+    settings: GuildSettingsStore;
   };
   close(): Promise<void>;
 }
@@ -48,14 +51,16 @@ export async function startPlayerHarness(titles: string[], { idle = false } = {}
   }
 
   const lifecycle = new PlayerLifecycle(() => Promise.resolve());
+  const db = openDatabase(":memory:");
   return {
     fake,
     player,
-    ctx: { t: translator("en"), lavalink: { manager, isAvailable: () => true }, state: new PlayerState(false), lifecycle },
+    ctx: { t: translator("en"), lavalink: { manager, isAvailable: () => true }, state: new PlayerState(false), lifecycle, settings: openGuildSettings(db) },
     async close() {
       lifecycle.clearAll();
       for (const node of [...manager.nodeManager.nodes.values()]) node.destroy();
       await fake.stop();
+      db.close();
     },
   };
 }
