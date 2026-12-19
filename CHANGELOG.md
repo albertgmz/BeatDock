@@ -22,7 +22,7 @@ Rewritten in TypeScript on Bun. The image holds one compiled binary; Node.js is 
 
 ### Added
 - Web API with an OpenAPI document, off unless `API_TOKEN` is set (`API_HOST`, `API_PORT`)
-- `/history` (`DATABASE_PATH`), `/status` for administrators, and `/247` to keep the bot in voice
+- `/history` (`DATABASE_PATH`), `/status` diagnostics, and `/247` to keep the bot in voice
   ([#158](https://github.com/albertgmz/BeatDock/issues/158))
 - Stuck-playback watchdog
 - Links pasted without `https://` are accepted

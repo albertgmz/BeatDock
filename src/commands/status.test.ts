@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { type ChatInputCommandInteraction, InteractionContextType, MessageFlags, PermissionFlagsBits } from "discord.js";
+import { type ChatInputCommandInteraction, InteractionContextType, MessageFlags } from "discord.js";
 import { LavalinkManager, type LavalinkNode } from "lavalink-client";
 import type { Config } from "../config.ts";
 import type { BotContext } from "../discord/context.ts";
@@ -87,31 +87,30 @@ describe("measureLoopLag", () => {
 });
 
 describe("statusCommand", () => {
-  test("is a guild-only /status hidden from non-administrators by default", () => {
-    expect(statusCommand.data.toJSON()).toMatchObject({
-      name: "status",
-      contexts: [InteractionContextType.Guild],
-      default_member_permissions: String(PermissionFlagsBits.Administrator),
-    });
+  test("is a guild-only /status offered to every member", () => {
+    const data = statusCommand.data.toJSON() as { default_member_permissions?: string };
+    expect(data).toMatchObject({ name: "status", contexts: [InteractionContextType.Guild] });
+    expect(data.default_member_permissions).toBeUndefined();
   });
 
-  test("refuses a non-administrator privately, before deferring or collecting anything", async () => {
-    const interaction = Object.assign(recordingInteraction(), { memberPermissions: { has: () => false } });
-    const collected: string[] = [];
-    const ctx = new Proxy(
-      { t },
-      {
-        get(target, key) {
-          if (key !== "t") collected.push(String(key));
-          return Reflect.get(target, key) as unknown;
-        },
-      },
-    );
+  test("answers a non-administrator privately with the diagnostics", async () => {
+    const interaction = Object.assign(recordingInteraction(), {
+      memberPermissions: { has: () => false },
+      client: { uptime: 1000, ws: { ping: 5 }, guilds: { cache: { size: 1 } } },
+    });
+    const ctx = {
+      t,
+      config: { token: "discord-token", lavalink: local(2333), publicNodeHostAllowlist: [] },
+      state: { activeCount: 0 },
+      lavalink: { manager: { nodeManager: { nodes: new Map() } } },
+      potRefresher: { status: () => undefined },
+    };
 
     await statusCommand.execute(interaction as unknown as ChatInputCommandInteraction, ctx as unknown as BotContext);
 
-    expect(interaction.responses).toEqual([{ method: "reply", options: { content: t("STATUS_ADMIN_ONLY"), flags: MessageFlags.Ephemeral } }]);
-    expect(collected).toEqual([]);
+    expect<unknown>(interaction.responses.map(({ method }) => method)).toEqual(["deferReply", "editReply"]);
+    expect(interaction.responses[0]?.options).toEqual({ flags: MessageFlags.Ephemeral });
+    expect(JSON.stringify(interaction.responses[1]?.options)).toContain(t("STATUS_TITLE"));
   });
 });
 

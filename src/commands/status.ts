@@ -1,9 +1,8 @@
-// /status: administrator-only diagnostics. Nothing it renders may carry a secret.
-import { EmbedBuilder, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
+// /status: diagnostics any member can read. Nothing it renders may carry a secret.
+import { EmbedBuilder, InteractionContextType, MessageFlags, SlashCommandBuilder } from "discord.js";
 import type { LavalinkNode } from "lavalink-client";
 import type { Config } from "../config.ts";
 import type { BotContext } from "../discord/context.ts";
-import { requireAdmin } from "../discord/guards.ts";
 import { type Translate, truncateText } from "../discord/text.ts";
 import { findPluginMismatches, type PluginMismatch } from "../lavalink/pluginCheck.ts";
 import type { PotStatus } from "../lavalink/potRefresher.ts";
@@ -208,11 +207,9 @@ export async function collectStatus(ctx: StatusSource): Promise<StatusSnapshot> 
 export const statusCommand: Command = {
   data: new SlashCommandBuilder()
     .setName("status")
-    .setDescription("Shows bot and Lavalink diagnostics (administrators only).")
-    .setContexts(InteractionContextType.Guild)
-    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
+    .setDescription("Shows bot and Lavalink diagnostics.")
+    .setContexts(InteractionContextType.Guild),
   async execute(interaction, ctx) {
-    if (!(await requireAdmin(interaction, ctx.t))) return;
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const snapshot = await collectStatus({ ...ctx, client: interaction.client });
     const node = [...ctx.lavalink.manager.nodeManager.nodes.values()][0];

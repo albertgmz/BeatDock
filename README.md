@@ -147,7 +147,7 @@ To use public servers, simply comment out the Lavalink variables in your `.env`:
 | `/about` | Bot info |
 | `/history` | Recently played songs |
 | `/247 <enabled>` | Keep the bot in voice around the clock (administrators) |
-| `/status` | Bot and Lavalink diagnostics (administrators) |
+| `/status` | Bot and Lavalink diagnostics |
 
 ## Configuration
 
