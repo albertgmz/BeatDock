@@ -178,6 +178,9 @@
         <div class="command fade-in"><code class="command__name">/nowplaying</code><span class="command__desc">Current track info</span></div>
         <div class="command fade-in"><code class="command__name">/invite</code><span class="command__desc">Get bot invite link</span></div>
         <div class="command fade-in"><code class="command__name">/about</code><span class="command__desc">Bot info and stats</span></div>
+        <div class="command fade-in"><code class="command__name">/history</code><span class="command__desc">Recently played songs</span></div>
+        <div class="command fade-in"><code class="command__name">/247</code><span class="command__desc">Keep the bot in voice (admins)</span></div>
+        <div class="command fade-in"><code class="command__name">/status</code><span class="command__desc">Diagnostics (admins)</span></div>
       </div>
     </div>
   </section>
@@ -347,7 +350,7 @@ EMPTY_CHANNEL_DESTROY_MS=60000</code></pre>
             </div>
             <pre><code>mkdir beatdock && cd beatdock
 
-# Add your .env and docker-compose.yml, then:
+# Add your .env, docker-compose.yml and application.yml, then:
 docker compose up -d</code></pre>
           </div>
         </div>
@@ -358,8 +361,7 @@ docker compose up -d</code></pre>
             <span class="guide__heading-number">6</span>
             YouTube poToken Auto-Refresh
           </h3>
-          <p class="guide__text">The self-hosted stack ships two extra services: <code>bgutil-provider</code> mints a YouTube <strong>poToken</strong> on your server's own IP, and <code>pot-refresher</code> pushes it to Lavalink's hot-swap route every 30 minutes. This keeps non-music videos and autoplay mixes playable. No Google account, no API key, no manual token pasting.</p>
-          <p class="guide__text">Download <a href="https://github.com/albertgmz/BeatDock/blob/main/scripts/pot-refresher.sh" target="_blank" rel="noopener"><code>scripts/pot-refresher.sh</code></a> into a <code>scripts/</code> folder next to your <code>docker-compose.yml</code>, and tune the cadence with <code>POT_REFRESH_INTERVAL</code> (seconds, default <code>1800</code>). Music keeps playing even if the refresher is temporarily down.</p>
+          <p class="guide__text">The self-hosted stack ships <code>bgutil-provider</code>, which mints a YouTube <strong>poToken</strong> on your server's own IP, and the bot pushes it to Lavalink every 30 minutes. This keeps non-music videos and autoplay mixes playable. No Google account, no API key, no manual token pasting. Tune the cadence with <code>POT_REFRESH_INTERVAL</code> (seconds, default <code>1800</code>).</p>
           <p class="guide__text guide__text--muted">Self-hosted Lavalink only. If BeatDock runs on public Lavalink nodes, tokens are handled by the node operator and this doesn't apply.</p>
         </div>
 
@@ -406,9 +408,9 @@ docker compose pull && \
           <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/docker/docker-original.svg" alt="Docker" class="tech__logo">
           <span class="tech__name">Docker</span>
         </a>
-        <a href="https://nodejs.org/" class="tech__item" target="_blank" rel="noopener">
-          <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/nodejs/nodejs-original.svg" alt="Node.js" class="tech__logo">
-          <span class="tech__name">Node.js 22+</span>
+        <a href="https://bun.sh/" class="tech__item" target="_blank" rel="noopener">
+          <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/bun/bun-original.svg" alt="Bun" class="tech__logo">
+          <span class="tech__name">Bun</span>
         </a>
       </div>
     </div>

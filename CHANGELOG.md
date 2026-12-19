@@ -4,6 +4,53 @@ All notable changes to BeatDock are documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/). This project uses [Semantic Versioning](https://semver.org/).
 
+## [3.0.0] - 2026-12-19
+
+Rewritten in TypeScript on Bun. The image holds one compiled binary; Node.js is gone.
+
+### Breaking
+- Update `docker-compose.yml` and `application.yml` together with the image. The `pot-refresher`
+  service and `scripts/pot-refresher.sh` are removed (the bot refreshes the poToken itself), the
+  bot needs the `beatdock-data` volume, and the old `node` healthcheck in a compose file must go
+  (the image has its own)
+- Removed `LAVALINK_MAX_RECONNECT_ATTEMPTS`, `LAVALINK_BASE_DELAY_MS`, `LAVALINK_MAX_DELAY_MS`,
+  `LAVALINK_HEALTH_CHECK_INTERVAL_MS` and `LAVALINK_RESET_ATTEMPTS_AFTER_MINUTES`; the bot now
+  retries its own Lavalink for as long as it takes
+- Invalid configuration values stop the bot at startup instead of being replaced by defaults
+- Running from source needs Bun 1.4.4+ (`bun start`) instead of Node.js
+
+### Added
+- Web API with an OpenAPI document, off unless `API_TOKEN` is set (`API_HOST`, `API_PORT`)
+- `/history` (`DATABASE_PATH`), `/status` for administrators, and `/247` to keep the bot in voice
+  ([#158](https://github.com/albertgmz/BeatDock/issues/158))
+- Stuck-playback watchdog
+- Links pasted without `https://` are accepted
+- `BGUTIL_URL`, and `DEV_GUILD_ID` to register commands to one server while developing
+
+History, `/status`, the watchdog and pasted links build on work by Francisco Fonseca
+([#171](https://github.com/albertgmz/BeatDock/pull/171),
+[#172](https://github.com/albertgmz/BeatDock/pull/172),
+[#173](https://github.com/albertgmz/BeatDock/pull/173),
+[#174](https://github.com/albertgmz/BeatDock/pull/174)).
+
+### Changed
+- Lavalink `4.3.0` (Alpine), `bgutil-ytdlp-pot-provider` `2.0.2`, `youtube-plugin` `7e11ffa`,
+  LavaSrc `4.8.3`, `discord.js` `14.28.1`, `lavalink-client` `2.11.2`
+- SoundCloud is served by the third-party Soundy plugin, pinned by commit
+
+### Fixed
+- The bot reconnects after Lavalink restarts or freezes, and playback resumes
+  ([#176](https://github.com/albertgmz/BeatDock/issues/176))
+- SoundCloud tracks that failed with "Did not detect any supported formats"
+- `/filter` reset now also clears the EQ preset
+- Autoplay seeds from the most recent tracks instead of the oldest
+- More IPv6 forms of private addresses are refused by the link guard
+
+### Security
+- `bgutil-ytdlp-pot-provider` `2.0.2` fixes a remote code execution vulnerability
+  (GHSA-qpv9-8xfj-xx9m)
+- Lavalink no longer logs request payloads, which included the poToken
+
 ## [2.11.1] - 2026-09-26
 
 ### Changed

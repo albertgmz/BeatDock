@@ -4,7 +4,7 @@ A Discord music bot powered by Lavalink. Simple to deploy, easy to use.
 
 [![License](https://img.shields.io/github/license/albertgmz/BeatDock)](LICENSE)
 [![Version](https://img.shields.io/github/v/release/albertgmz/BeatDock?label=version)](https://github.com/albertgmz/BeatDock/releases)
-[![Node](https://img.shields.io/badge/node-%3E%3D22-brightgreen)](https://nodejs.org/)
+[![Bun](https://img.shields.io/badge/bun-1.4-black)](https://bun.sh/)
 [![Docker](https://img.shields.io/badge/docker-ready-blue)](https://github.com/albertgmz/BeatDock/pkgs/container/beatdock)
 [![Last Commit](https://img.shields.io/github/last-commit/albertgmz/BeatDock)](https://github.com/albertgmz/BeatDock/commits/main)
 [![Issues](https://img.shields.io/github/issues/albertgmz/BeatDock)](https://github.com/albertgmz/BeatDock/issues)
@@ -39,6 +39,8 @@ A Discord music bot powered by Lavalink. Simple to deploy, easy to use.
 - Role-based access control
 - Runs entirely in Docker, no host dependencies
 - Works without a self-hosted Lavalink server (automatic public server fallback)
+- Playback history, 24/7 mode and recovery from Lavalink restarts and stuck tracks
+- Optional web API to control the bot from scripts
 
 ## Quick Start
 
@@ -65,131 +67,14 @@ mkdir beatdock && cd beatdock
 TOKEN=your_discord_bot_token
 ```
 
-**3. Create `docker-compose.yml`:**
+**3. Download the compose file and the Lavalink config:**
 
-```yaml
-services:
-  bot:
-    container_name: beatdock
-    image: ghcr.io/albertgmz/beatdock:latest
-    depends_on:
-      lavalink:
-        condition: service_healthy
-    networks:
-      - beatdock-network
-    env_file: .env
-
-  lavalink:
-    container_name: beatdock-lavalink
-    image: ghcr.io/lavalink-devs/lavalink:4
-    networks:
-      - beatdock-network
-    volumes:
-      - ./application.yml:/opt/Lavalink/application.yml:ro
-    environment:
-      - LAVALINK_PASSWORD=${LAVALINK_PASSWORD:-youshallnotpass}
-      - SPOTIFY_ENABLED=${SPOTIFY_ENABLED:-false}
-      - SPOTIFY_CLIENT_ID=${SPOTIFY_CLIENT_ID:-}
-      - SPOTIFY_CLIENT_SECRET=${SPOTIFY_CLIENT_SECRET:-}
-    healthcheck:
-      test: ["CMD", "/bin/bash", "-c", "echo > /dev/tcp/localhost/2333"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 30s
-
-  # Mints the YouTube poToken on your own IP (credential-free). See "YouTube poToken auto-refresh".
-  bgutil-provider:
-    container_name: beatdock-bgutil
-    image: brainicism/bgutil-ytdlp-pot-provider:1.3.2
-    init: true
-    networks:
-      - beatdock-network
-
-  # Pushes a fresh poToken to Lavalink's POST /youtube hot-swap route on a loop.
-  pot-refresher:
-    container_name: beatdock-pot-refresher
-    image: alpine:3
-    init: true
-    depends_on:
-      lavalink:
-        condition: service_healthy
-      bgutil-provider:
-        condition: service_started
-    networks:
-      - beatdock-network
-    volumes:
-      # Long syntax: fail loudly if the script is missing instead of creating a junk dir.
-      - type: bind
-        source: ./scripts/pot-refresher.sh
-        target: /pot-refresher.sh
-        read_only: true
-        bind:
-          create_host_path: false
-    environment:
-      - LAVALINK_PASSWORD=${LAVALINK_PASSWORD:-youshallnotpass}
-      - POT_REFRESH_INTERVAL=${POT_REFRESH_INTERVAL:-1800}
-    command: sh -c "apk add --no-cache curl jq >/dev/null && exec sh /pot-refresher.sh"
-
-networks:
-  beatdock-network:
-    name: beatdock_network
+```bash
+curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.0.0/docker-compose.yml
+curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.0.0/application.yml
 ```
 
-**4. Create `application.yml`:**
-
-```yaml
-server:
-  port: 2333
-  address: 0.0.0.0
-
-plugins:
-  youtube:
-    enabled: true
-    allowSearch: true
-    allowDirectVideoIds: true
-    allowDirectPlaylistIds: true
-    clients:
-      - MUSIC
-      - IOS
-      - WEB
-      - WEBEMBEDDED
-      - ANDROID_VR
-
-lavalink:
-  plugins:
-    - dependency: "dev.lavalink.youtube:youtube-plugin:f45bbb7aebfcbc1c553769e04af6cd43afa8b7c3"
-      snapshot: true
-  server:
-    password: "${LAVALINK_PASSWORD:youshallnotpass}"
-    sources:
-      youtube: false
-      soundcloud: true
-      bandcamp: true
-      twitch: true
-      vimeo: true
-      http: false
-      local: false
-    bufferDurationMs: 200
-    frameBufferDurationMs: 1000
-    youtubePlaylistLoadLimit: 3
-    playerUpdateInterval: 2
-    trackStuckThresholdMs: 5000
-    useSeekGhosting: true
-    ratelimit:
-      retryLimit: 5
-
-logging:
-  level:
-    root: INFO
-    lavalink: INFO
-```
-
-**5. Add the poToken refresher script:**
-
-Download [`scripts/pot-refresher.sh`](scripts/pot-refresher.sh) into a `scripts/` folder next to your `docker-compose.yml`. It mints a fresh YouTube poToken and hot-pushes it to Lavalink (see [YouTube poToken auto-refresh](#youtube-potoken-auto-refresh)).
-
-**6. Deploy:**
+**4. Deploy:**
 
 ```bash
 docker compose up -d
@@ -197,14 +82,14 @@ docker compose up -d
 
 ### YouTube poToken auto-refresh
 
-Playing arbitrary (non-music) videos and autoplay/RD-mix recommendations requires YouTube's `WEB` client, which needs a short-lived **poToken**. BeatDock keeps this fully automated and **credential-free** — no Google account, no API key, no manual pasting:
+Playing arbitrary (non-music) videos and autoplay/RD-mix recommendations requires YouTube's `WEB` client, which needs a short-lived **poToken**. BeatDock keeps this fully automated and **credential-free** (no Google account, no API key, no manual pasting):
 
-- **`bgutil-provider`** mints a `{poToken, visitorData}` pair on your server's own IP.
-- **`pot-refresher`** pushes it to Lavalink's `POST /youtube` hot-swap route (no restart) and re-pushes every `POT_REFRESH_INTERVAL` seconds (default `1800`), covering both token expiry and Lavalink restarts.
+- **`bgutil-provider`** mints a `{poToken, visitorData}` pair on your server's own IP. It is only reachable inside the compose network.
+- **The bot** pushes it to Lavalink's `POST /youtube` route (no restart), again every `POT_REFRESH_INTERVAL` seconds (default `1800`) and after a Lavalink restart.
 
-Music keeps working through the `MUSIC`/`ANDROID_VR` clients even if the refresher is temporarily down. Age-restricted videos may still be unavailable.
+Music keeps working through the `MUSIC`/`ANDROID_VR` clients even if the refresh is temporarily down. Age-restricted videos may still be unavailable.
 
-> **Note:** this only applies to the **self-hosted** stack. If BeatDock connects to public Lavalink nodes (no `LAVALINK_HOST` set), tokens are managed by each node's operator, so the `bgutil-provider` and `pot-refresher` services are not used and non-music playback depends on the node.
+> **Note:** this only applies to the **self-hosted** stack. If BeatDock connects to public Lavalink nodes (no `LAVALINK_HOST` set), tokens are managed by each node's operator, so `bgutil-provider` is not used and non-music playback depends on the node.
 
 ### Option B: Deploy from Source
 
@@ -220,8 +105,10 @@ TOKEN=your_discord_bot_token
 ```
 
 ```bash
-docker compose up -d
+docker compose up -d --build
 ```
+
+Without Docker, with [Bun](https://bun.sh/) 1.4.4+ and your own or a public Lavalink: `bun install && bun start`.
 
 ### No Self-Hosted Lavalink Required
 
@@ -246,7 +133,7 @@ To use public servers, simply comment out the Lavalink variables in your `.env`:
 | `/pause` | Pause/resume |
 | `/skip` | Skip track |
 | `/back` | Previous track |
-| `/stop` | Stop and disconnect |
+| `/stop` | Stop and disconnect (in 24/7 mode the bot stays) |
 | `/queue` | Show queue |
 | `/shuffle` | Shuffle queue |
 | `/autoplay` | Toggle autoplay mode |
@@ -258,6 +145,9 @@ To use public servers, simply comment out the Lavalink variables in your `.env`:
 | `/nowplaying` | Current track info |
 | `/invite` | Get bot invite link |
 | `/about` | Bot info |
+| `/history` | Recently played songs |
+| `/247 <enabled>` | Keep the bot in voice around the clock (administrators) |
+| `/status` | Bot and Lavalink diagnostics (administrators) |
 
 ## Configuration
 
@@ -278,6 +168,17 @@ All configuration is done through the `.env` file. Only `TOKEN` is required.
 | `PUBLIC_NODE_HOST_ALLOWLIST` | - | Optional comma-separated host or `*.domain` allowlist for public Lavalink fallback |
 | `QUEUE_EMPTY_DESTROY_MS` | `30000` | Disconnect after queue empties (ms) |
 | `EMPTY_CHANNEL_DESTROY_MS` | `60000` | Disconnect from empty channel (ms) |
+| `AUTOPLAY_TARGET_COUNT` | `25` | Tracks autoplay queues per refill |
+| `LAVALINK_HOST`, `LAVALINK_PORT` | - | Your Lavalink server; unset (with the password) uses public nodes |
+| `POT_REFRESH_INTERVAL` | `1800` | Seconds between YouTube poToken refreshes (at least 60) |
+| `BGUTIL_URL` | `http://bgutil-provider:4416` | poToken provider |
+| `DATABASE_PATH` | `data/beatdock.sqlite` | History and 24/7 settings |
+| `API_TOKEN` | - | Enables the [web API](#web-api) (at least 32 characters) |
+| `API_HOST`, `API_PORT` | `127.0.0.1`, `38417` | Web API address |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
+| `HEALTHCHECK_HEARTBEAT_PATH` | `/tmp/beatdock-alive` | File the container healthcheck reads |
+
+An invalid value stops the bot at startup with a message naming the variable.
 
 ## Web API
 
@@ -373,7 +274,7 @@ cause and the patch, which makes the plugin prefer the track YouTube labels "ori
    ```bash
    git clone https://github.com/lavalink-devs/youtube-source.git
    cd youtube-source
-   git checkout f45bbb7aebfcbc1c553769e04af6cd43afa8b7c3
+   git checkout 7e11ffa8e378047f92cf6f61306be769d3bddb80
    git apply ../dub.patch
    ./gradlew :plugin:jar
    ```
@@ -381,18 +282,23 @@ cause and the patch, which makes the plugin prefer the track YouTube labels "ori
    Leave the patch uncommitted: the jar then reports the pinned version, and the startup plugin
    check stays quiet.
 
-2. Put `plugin/build/libs/youtube-plugin-f45bbb7aebfcbc1c553769e04af6cd43afa8b7c3.jar` in a
-   `lavalink-plugins/` folder next to `docker-compose.yml`, together with the stock
-   [`lavasrc-plugin-4.8.1.jar`](https://maven.lavalink.dev/releases/com/github/topi314/lavasrc/lavasrc-plugin/4.8.1/lavasrc-plugin-4.8.1.jar)
-   (SHA-1 `f60d5c01da5b91bf1028c3d5e1a665c24f2ebfc6`). The folder and jars must be readable by
-   the container's non-root user (default `755`/`644` permissions are fine).
+2. Copy the plugins your stack already uses into a `lavalink-plugins/` folder next to
+   `docker-compose.yml`, then replace the YouTube one with your build:
+
+   ```bash
+   docker compose cp lavalink:/opt/Lavalink/plugins/. lavalink-plugins/
+   cp youtube-source/plugin/build/libs/youtube-plugin-7e11ffa8e378047f92cf6f61306be769d3bddb80.jar lavalink-plugins/
+   ```
+
+   The folder and jars must be readable by the container's non-root user (default `755`/`644`
+   permissions are fine).
 
 3. In `application.yml`, delete the whole `lavalink.plugins:` block so Lavalink uses the jars in
    the folder as they are. Otherwise, when a later BeatDock release bumps the pin, Lavalink tries
    to replace the patched jar: on the read-only mount below it fails to start.
 
 4. Mount the whole folder, read-only, on the `lavalink` service. With the plugins block gone,
-   Lavalink downloads nothing, so `lavasrc` has to be in the folder too.
+   Lavalink downloads nothing, so the other plugins have to be in the folder too.
 
    ```yaml
        volumes:
@@ -423,8 +329,9 @@ If the result is not `4096`, add `kernel=kernel8.img` under the `[all]` section 
 - [discord.js](https://discord.js.org/) - Discord API client
 - [Lavalink](https://github.com/lavalink-devs/Lavalink) - Audio player server
 - [lavalink-client](https://github.com/Tomato6966/lavalink-client) - Lavalink client library
+- [Bun](https://bun.sh/) - Runtime, tests and compiler
+- [TypeScript](https://www.typescriptlang.org/) - Language
 - [Docker](https://www.docker.com/) - Containerized deployment
-- [Node.js](https://nodejs.org/) 22+ - Runtime
 
 ## Contributing
 
