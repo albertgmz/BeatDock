@@ -150,6 +150,8 @@ export class FakeLavalink {
   readonly players = new Map<string, FakePlayer>();
   sessionId: string;
   connections = 0;
+  // Lavalink without resuming: the next connection after one that claimed the session starts a new one.
+  #sessionClaimed = false;
   #port: number;
   #server: Server<undefined> | undefined;
   readonly #sockets = new Set<ServerWebSocket>();
@@ -177,6 +179,8 @@ export class FakeLavalink {
         open: (ws) => {
           this.connections++;
           this.#sockets.add(ws);
+          if (this.#sessionClaimed) this.#newSession(randomSessionId());
+          this.#sessionClaimed = true;
           ws.send(JSON.stringify({ op: "ready", resumed: false, sessionId: this.sessionId }));
         },
         close: (ws) => {
@@ -198,9 +202,14 @@ export class FakeLavalink {
   // Simulates a Lavalink container restart: same port, new session, players gone.
   async restart(newSessionId: string = randomSessionId()): Promise<void> {
     await this.stop();
-    this.sessionId = newSessionId;
-    this.players.clear();
+    this.#newSession(newSessionId);
+    this.#sessionClaimed = false;
     this.listen();
+  }
+
+  #newSession(sessionId: string): void {
+    this.sessionId = sessionId;
+    this.players.clear();
   }
 
   dropSockets(code?: number): void {
@@ -235,22 +244,26 @@ export class FakeLavalink {
     const match = /^\/v4\/sessions\/([^/]+)(\/players(?:\/([^/]+))?)?$/.exec(path);
     if (!match) return errorResponse(404, "Not Found", "Not Found", path);
     if (match[1] !== this.sessionId) return errorResponse(404, "Not Found", "Session not found", path);
-    return this.#session(method, path, match[2] !== undefined, match[3], body);
+    return this.#session(method, url, match[2] !== undefined, match[3], body);
   }
 
-  #session(method: string, path: string, isPlayers: boolean, guildId: string | undefined, body: unknown): Response {
+  #session(method: string, url: URL, isPlayers: boolean, guildId: string | undefined, body: unknown): Response {
     if (!isPlayers && method === "PATCH") {
       const update = isObject(body) ? body : {};
       return Response.json({ resuming: update.resuming ?? false, timeout: update.timeout ?? 60 });
     }
     if (isPlayers && guildId === undefined && method === "GET") return Response.json([...this.players.values()]);
-    if (guildId !== undefined) return this.#player(method, path, guildId, body);
-    return errorResponse(405, "Method Not Allowed", "Method Not Allowed", path);
+    if (guildId !== undefined) return this.#player(method, url, guildId, body);
+    return errorResponse(405, "Method Not Allowed", "Method Not Allowed", url.pathname);
   }
 
-  #player(method: string, path: string, guildId: string, body: unknown): Response {
+  #player(method: string, url: URL, guildId: string, body: unknown): Response {
+    const path = url.pathname;
     const existing = this.players.get(guildId);
-    if (method === "PATCH") return this.#patchPlayer(path, existing ?? newPlayer(guildId), body);
+    if (method === "PATCH") {
+      const noReplace = url.searchParams.get("noReplace") === "true";
+      return this.#patchPlayer(path, existing ?? newPlayer(guildId), body, noReplace);
+    }
     if (method === "DELETE") {
       this.players.delete(guildId);
       return new Response(null, { status: 204 });
@@ -260,12 +273,15 @@ export class FakeLavalink {
     return errorResponse(405, "Method Not Allowed", "Method Not Allowed", path);
   }
 
-  #patchPlayer(path: string, previous: FakePlayer, body: unknown): Response {
+  #patchPlayer(path: string, previous: FakePlayer, body: unknown, noReplace: boolean): Response {
     const update = isObject(body) ? body : {};
-    const track = resolveTrack(update.track, previous.track);
+    const keep = noReplace && previous.track !== null;
+    const track = keep ? previous.track : resolveTrack(update.track, previous.track);
     if (track === undefined) return errorResponse(400, "Bad Request", "Invalid encoded track", path);
     const player = applyUpdate(previous, update, track);
     this.players.set(player.guildId, player);
+    // Lavalink starts the track after answering, so the event follows the response; it fires even when paused.
+    if (track !== null && track !== previous.track) setTimeout(() => this.sendEvent({ op: "event", type: "TrackStartEvent", guildId: player.guildId, track }), 0);
     return Response.json(player);
   }
 

@@ -30,6 +30,22 @@ async function connectManager(server: FakeLavalink): Promise<LavalinkNode> {
   return connected;
 }
 
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function never(): never {
+  throw new Error("missing fixture");
+}
+
+async function waitForCondition(condition: () => boolean, timeoutMs = 3000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!condition()) {
+    if (Date.now() > deadline) throw new Error(`condition not met within ${timeoutMs} ms`);
+    await Bun.sleep(10);
+  }
+}
+
 function rest(server: FakeLavalink, path: string, init: RequestInit = {}): Promise<Response> {
   return fetch(`http://127.0.0.1:${server.port}${path}`, {
     ...init,
@@ -74,6 +90,43 @@ describe("fake Lavalink with a real lavalink-client", () => {
     fake.dropSockets(4000);
     expect(await reconnected).toBe(node);
     expect(fake.connections).toBe(2);
+  });
+
+  test("every new connection gets a new session and drops the previous session's players", async () => {
+    fake = await startFakeLavalink({ sessionId: "first", tracks: TRACKS });
+    const node = await connectManager(fake);
+    await rest(fake, "/v4/sessions/first/players/1", { method: "PATCH", body: "{}" });
+    const reconnected = waitFor<unknown>((resolve) =>
+      manager?.nodeManager.on("raw", (_node, payload) => {
+        if (isObject(payload) && payload.op === "ready") resolve(payload);
+      }),
+    );
+    fake.dropSockets(4000);
+    await reconnected;
+
+    expect(fake.sessionId).not.toBe("first");
+    expect(node.sessionId).toBe(fake.sessionId);
+    expect(fake.players.size).toBe(0);
+    expect((await rest(fake, "/v4/sessions/first/players/1")).status).toBe(404);
+  });
+
+  test("sends a TrackStartEvent after a PATCH sets a track, unless noReplace keeps the current one", async () => {
+    fake = await startFakeLavalink({ sessionId: "s1", tracks: TRACKS });
+    await connectManager(fake);
+    const events: unknown[] = [];
+    manager?.nodeManager.on("raw", (_node, payload) => void events.push(payload));
+    const [first, second] = TRACKS;
+    const patch = (query: string, encoded: string | undefined): Promise<Response> =>
+      rest(fake ?? never(), `/v4/sessions/s1/players/7${query}`, { method: "PATCH", body: JSON.stringify({ track: { encoded } }) });
+
+    await patch("", first?.encoded);
+    await patch("?noReplace=true", second?.encoded);
+    fake.sendEvent({ op: "event", type: "TrackEndEvent", guildId: "marker", reason: "finished" });
+    await waitForCondition(() => events.some((event) => isObject(event) && event.guildId === "marker"));
+
+    const starts = events.filter((event) => isObject(event) && event.type === "TrackStartEvent");
+    expect(starts).toEqual([{ op: "event", type: "TrackStartEvent", guildId: "7", track: first }]);
+    expect(fake.players.get("7")?.track).toEqual(first ?? never());
   });
 
   test("the client reconnects to the new session after restart", async () => {

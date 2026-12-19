@@ -1,7 +1,6 @@
 import {
   type BotClientOptions,
   DestroyReasons,
-  type LavalinkNode,
   type LavalinkNodeOptions,
   LavalinkManager,
   type ManagerOptions,
@@ -17,6 +16,7 @@ const NODE_ID = "main-node";
 const DEFAULT_RETRY_DELAY_MS = 5000;
 const PUBLIC_RETRY_AMOUNT = 3;
 const CRITICAL_TIMEOUT_MS = 5 * 60 * 1000;
+const DEFAULT_STOP_TIMEOUT_MS = 3000;
 
 type NodeSource = Pick<PublicNodeProvider, "next" | "destroy">;
 
@@ -24,6 +24,8 @@ export interface LavalinkDeps {
   sendToShard: ManagerOptions["sendToShard"];
   playerOptions?: ManagerPlayerOptions;
   retryDelayMs?: number;
+  // How long stop() waits for players to be destroyed on Lavalink.
+  stopTimeoutMs?: number;
   // Defaults to the public node list; only read in public mode.
   publicNodes?: NodeSource;
 }
@@ -31,7 +33,8 @@ export interface LavalinkDeps {
 export interface Lavalink {
   manager: LavalinkManager;
   start(user: BotClientOptions): Promise<void>;
-  stop(): void;
+  stop(): Promise<void>;
+  isAvailable(): boolean;
 }
 
 function errorMessage(error: unknown): string {
@@ -47,28 +50,16 @@ function publicOptions(node: PublicNode, retryDelay: number): LavalinkNodeOption
   return { id: NODE_ID, host, port, authorization: password, secure, retryAmount: PUBLIC_RETRY_AMOUNT, retryDelay };
 }
 
-function isConnecting(node: LavalinkNode): boolean {
-  try {
-    return node.connectionStatus === "CONNECTING";
-  } catch {
-    return false;
-  }
-}
-
-// destroy() on a CONNECTING socket aborts the handshake, and ws emits that error after destroy() removed every listener.
-function destroyWhenSettled(manager: LavalinkManager, node: LavalinkNode): void {
-  if (!isConnecting(node)) {
-    node.destroy();
-    return;
-  }
-  const settle = (settled: LavalinkNode): void => {
-    if (settled !== node) return;
-    manager.nodeManager.off("connect", settle);
-    manager.nodeManager.off("disconnect", settle);
-    node.destroy();
-  };
-  manager.nodeManager.on("connect", settle);
-  manager.nodeManager.on("disconnect", settle);
+// Shutdown leaves the nodes alone: destroying one can close a CONNECTING socket (unhandled ws error), and the process exits next anyway.
+// Destroying a player leaves voice first, then tells Lavalink, which may hang on a frozen node.
+async function destroyPlayers(manager: LavalinkManager, timeoutMs: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, timeoutMs);
+  });
+  const players = [...manager.players.values()];
+  await Promise.race([Promise.allSettled(players.map((player) => player.destroy(DestroyReasons.Disconnected))), timeout]);
+  clearTimeout(timer);
 }
 
 function logConnection(manager: LavalinkManager, mode: Config["lavalink"]["mode"]): void {
@@ -185,11 +176,12 @@ export async function createLavalink(
       criticalTimer = setTimeout(() => warnIfNeverConnected(manager), CRITICAL_TIMEOUT_MS);
       await manager.init(user);
     },
-    stop: () => {
+    stop: async () => {
       clearTimeout(criticalTimer);
       stopRotation?.();
       source?.destroy();
-      for (const existing of [...manager.nodeManager.nodes.values()]) destroyWhenSettled(manager, existing);
+      await destroyPlayers(manager, deps.stopTimeoutMs ?? DEFAULT_STOP_TIMEOUT_MS);
     },
+    isAvailable: () => manager.nodeManager.nodes.get(NODE_ID)?.connected === true,
   };
 }

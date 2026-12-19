@@ -2,7 +2,7 @@ import { afterEach, describe, expect, jest, mock, spyOn, test } from "bun:test";
 import type { TCPSocketListener } from "bun";
 import type { LavalinkNode } from "lavalink-client";
 import { FakeLavalink, startFakeLavalink } from "../testing/fakeLavalink.ts";
-import { createLavalink, type Lavalink } from "./manager.ts";
+import { createLavalink, type Lavalink, type LavalinkDeps } from "./manager.ts";
 import type { PublicNode } from "./publicNodes.ts";
 
 const USER = { id: "123456789012345678", username: "BeatDockTest" };
@@ -13,13 +13,14 @@ let fakes: FakeLavalink[] = [];
 let frozen: TCPSocketListener | undefined;
 
 afterEach(async () => {
-  lavalink?.stop();
-  lavalink = undefined;
+  jest.useRealTimers();
+  await lavalink?.stop();
   frozen?.stop(true);
   frozen = undefined;
   await Promise.all(fakes.map((fake) => fake.stop()));
   fakes = [];
-  jest.useRealTimers();
+  if (lavalink) await disposeNodes(lavalink);
+  lavalink = undefined;
   jest.restoreAllMocks();
 });
 
@@ -61,12 +62,29 @@ function freeze(port: number): unknown[] {
   return accepted;
 }
 
-async function local(port: number, password = "youshallnotpass"): Promise<Lavalink> {
+async function local(port: number, deps: Partial<LavalinkDeps> = {}): Promise<Lavalink> {
   lavalink = await createLavalink(
-    { lavalink: { mode: "local", host: "127.0.0.1", port, password }, publicNodeHostAllowlist: [] },
-    { sendToShard: () => undefined, retryDelayMs: RETRY_MS },
+    { lavalink: { mode: "local", host: "127.0.0.1", port, password: "youshallnotpass" }, publicNodeHostAllowlist: [] },
+    { sendToShard: () => undefined, retryDelayMs: RETRY_MS, ...deps },
   );
   return lavalink;
+}
+
+function isConnecting(node: LavalinkNode): boolean {
+  try {
+    return node.connectionStatus === "CONNECTING";
+  } catch {
+    return false;
+  }
+}
+
+// stop() leaves the nodes to the exiting process; a test must not leak a reconnecting client into the next one.
+async function disposeNodes(target: Lavalink): Promise<void> {
+  const { nodes } = target.manager.nodeManager;
+  await waitUntil(() => {
+    for (const node of [...nodes.values()]) if (!isConnecting(node)) node.destroy();
+    return nodes.size === 0;
+  });
 }
 
 function nextConnect(target: Lavalink): Promise<LavalinkNode> {
@@ -157,27 +175,57 @@ describe("local Lavalink", () => {
     }
   });
 
-  test("stop() during a pending handshake waits for it to settle instead of crashing", async () => {
+  test("stop() while Lavalink is frozen mid-handshake leaves voice, resolves within its timeout and crashes nothing", async () => {
     const spies = crashSpies();
     try {
-      const port = await closedPort();
-      const accepted = freeze(port);
-      const target = await local(port);
+      const left: string[] = [];
+      const server = await fake();
+      const port = server.port;
+      const target = await local(port, {
+        sendToShard: (guildId, payload) => {
+          if (payload.op === 4 && payload.d.channel_id === null) left.push(guildId);
+        },
+        stopTimeoutMs: 200,
+      });
+      const connected = nextConnect(target);
       await target.start(USER);
+      await within(connected);
+      target.manager.createPlayer({ guildId: "g1", voiceChannelId: "vc-g1" });
+
+      await server.stop();
+      const accepted = freeze(port);
       await waitUntil(() => accepted.length > 0);
       expect(mainNode(target)?.connectionStatus).toBe("CONNECTING");
 
-      target.stop();
+      await within(target.stop(), 1000);
+      expect(left).toEqual(["g1"]);
+      expect(target.manager.players.size).toBe(0);
+
       frozen?.stop(true);
       frozen = undefined;
-      await waitUntil(() => target.manager.nodeManager.nodes.size === 0);
-      await Bun.sleep(RETRY_MS * 3);
-      expect(target.manager.nodeManager.nodes.size).toBe(0);
+      await Bun.sleep(RETRY_MS * 4);
       expect(spies.uncaught).not.toHaveBeenCalled();
       expect(spies.rejected).not.toHaveBeenCalled();
     } finally {
       spies.restore();
     }
+  });
+
+  test("isAvailable() follows the connection of the main node", async () => {
+    const server = await fake();
+    const target = await local(server.port);
+    expect(target.isAvailable()).toBe(false);
+    const connected = nextConnect(target);
+    await target.start(USER);
+    await within(connected);
+    expect(target.isAvailable()).toBe(true);
+
+    await server.stop();
+    await waitUntil(() => !target.isAvailable());
+    const reconnected = nextConnect(target);
+    server.listen();
+    await within(reconnected);
+    expect(target.isAvailable()).toBe(true);
   });
 
   test("logs one warning per outage and a reconnected line", async () => {
@@ -243,6 +291,7 @@ describe("public Lavalink", () => {
     expect(node.options.port).toBe(second.port);
     expect(mainNode(target)).toBe(node);
     expect(second.connections).toBe(1);
+    expect(target.isAvailable()).toBe(true);
   });
 
   test("refuses to start when no public node is available", async () => {

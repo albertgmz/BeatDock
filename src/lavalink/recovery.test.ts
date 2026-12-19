@@ -11,10 +11,11 @@ let lavalink: Lavalink | undefined;
 let fake: FakeLavalink | undefined;
 
 afterEach(async () => {
-  lavalink?.stop();
-  lavalink = undefined;
+  await lavalink?.stop();
   await fake?.stop();
   fake = undefined;
+  if (lavalink) await disposeNodes(lavalink);
+  lavalink = undefined;
   jest.restoreAllMocks();
 });
 
@@ -24,6 +25,23 @@ async function waitUntil(condition: () => boolean, timeoutMs = 3000): Promise<vo
     if (Date.now() > deadline) throw new Error(`condition not met within ${timeoutMs} ms`);
     await Bun.sleep(10);
   }
+}
+
+function isConnecting(node: LavalinkNode): boolean {
+  try {
+    return node.connectionStatus === "CONNECTING";
+  } catch {
+    return false;
+  }
+}
+
+// stop() leaves the nodes to the exiting process; a test must not leak a reconnecting client into the next one.
+async function disposeNodes(target: Lavalink): Promise<void> {
+  const { nodes } = target.manager.nodeManager;
+  await waitUntil(() => {
+    for (const node of [...nodes.values()]) if (!isConnecting(node)) node.destroy();
+    return nodes.size === 0;
+  });
 }
 
 async function connectedLavalink(server: FakeLavalink): Promise<Lavalink> {
@@ -44,8 +62,21 @@ async function playingPlayer(target: Lavalink, guildId: string, query: string): 
   const result = await player.search({ query, source: "ytsearch" }, { id: "u1" });
   const track = result.tracks[0];
   if (!target.manager.utils.isTrack(track)) throw new Error(`no fake track for ${query}`);
+  const started = nextTrackStart(target, guildId);
   await player.play({ clientTrack: track });
+  await started;
   return { player, track };
+}
+
+function nextTrackStart(target: Lavalink, guildId: string): Promise<void> {
+  return new Promise((resolve) => {
+    const listener = (player: Player): void => {
+      if (player.guildId !== guildId) return;
+      target.manager.off("trackStart", listener);
+      resolve();
+    };
+    target.manager.on("trackStart", listener);
+  });
 }
 
 function patchesFor(server: FakeLavalink, sessionId: string, guildId: string): RecordedRequest[] {
@@ -87,6 +118,36 @@ describe("player recovery after a Lavalink restart", () => {
     });
   });
 
+  test("re-creates players on the new session after a plain socket drop", async () => {
+    fake = await startFakeLavalink({ sessionId: "before", tracks: TRACKS });
+    const server = fake;
+    const target = await connectedLavalink(server);
+    const { track } = await playingPlayer(target, "g1", "First");
+
+    server.dropSockets(4000);
+    await waitUntil(() => server.sessionId !== "before" && server.players.get("g1")?.track?.encoded === track.encoded);
+
+    const [recreate] = patchesFor(server, server.sessionId, "g1");
+    expect(recreate?.body).toMatchObject({ track: { encoded: track.encoded }, volume: 60, voice: VOICE });
+    expect(server.players.get("g1")).toMatchObject({ volume: 60, voice: VOICE });
+  });
+
+  test("keeps a paused player paused, on the client and on Lavalink, after the recovered track starts", async () => {
+    fake = await startFakeLavalink({ sessionId: "before", tracks: TRACKS });
+    const server = fake;
+    const target = await connectedLavalink(server);
+    const { player } = await playingPlayer(target, "g1", "First");
+    await player.pause();
+
+    const restarted = nextTrackStart(target, "g1");
+    await server.restart("after");
+    await restarted;
+    await Bun.sleep(20);
+
+    expect(player.paused).toBe(true);
+    expect(server.players.get("g1")?.paused).toBe(true);
+  });
+
   test("leaves players without a current track alone", async () => {
     fake = await startFakeLavalink({ sessionId: "before", tracks: TRACKS });
     const server = fake;
@@ -114,6 +175,7 @@ describe("player recovery after a Lavalink restart", () => {
     await server.restart("after");
     await waitUntil(() => lines(warn).some((line) => line.includes("broken")));
     await waitUntil(() => server.players.get("fine")?.track?.info.title === "Second Song");
+    await waitUntil(() => lines(info).some((line) => line.includes("Recovered player")));
 
     expect(lines(info).filter((line) => line.includes("Recovered player"))).toHaveLength(1);
     expect(lines(info).some((line) => line.includes("fine"))).toBe(true);

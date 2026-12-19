@@ -19,7 +19,20 @@ function assertPlayerResponse(result: unknown): void {
   throw new Error("message" in result ? String(result.message) : "unexpected response from Lavalink");
 }
 
+// Lavalink answers the re-created track with a TrackStartEvent even when paused, and lavalink-client then marks the player as playing.
+const pausedRecoveries = new WeakMap<Player, Track>();
+
+function restorePause(player: Player, track: Track | null): void {
+  const recovered = pausedRecoveries.get(player);
+  if (!recovered) return;
+  pausedRecoveries.delete(player);
+  if (track !== recovered) return;
+  player.paused = true;
+  player.playing = false;
+}
+
 async function recreatePlayer(player: Player, track: Track): Promise<void> {
+  if (player.paused) pausedRecoveries.set(player, track);
   const result: unknown = await player.node.updatePlayer({
     guildId: player.guildId,
     noReplace: false,
@@ -45,6 +58,7 @@ async function recoverPlayers(manager: LavalinkManager, node: LavalinkNode): Pro
         await recreatePlayer(player, track);
         logger.info(`Recovered player for guild ${player.guildId} after a Lavalink restart`);
       } catch (error) {
+        pausedRecoveries.delete(player);
         logger.warn(`Could not recover player for guild ${player.guildId}: ${errorMessage(error)}`);
       }
     }),
@@ -52,6 +66,7 @@ async function recoverPlayers(manager: LavalinkManager, node: LavalinkNode): Pro
 }
 
 export function recoverPlayersAfterRestart(manager: LavalinkManager): void {
+  manager.on("trackStart", restorePause);
   manager.nodeManager.on("raw", (node, payload) => {
     if (!isFreshSession(node, payload)) return;
     // lavalink-client stores the new sessionId right after emitting raw, in the same tick.
