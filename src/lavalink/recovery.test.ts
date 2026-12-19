@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, jest, spyOn, test } from "bun:test";
 import type { LavalinkNode, Player, Track } from "lavalink-client";
 import { type FakeLavalink, type RecordedRequest, fakeTrack, startFakeLavalink } from "../testing/fakeLavalink.ts";
+import { type FreezableProxy, startFreezableProxy } from "../testing/freezableProxy.ts";
 import { createLavalink, type Lavalink } from "./manager.ts";
 
 const USER = { id: "123456789012345678", username: "BeatDockTest" };
@@ -9,9 +10,12 @@ const TRACKS = [fakeTrack("First Song"), fakeTrack("Second Song")];
 
 let lavalink: Lavalink | undefined;
 let fake: FakeLavalink | undefined;
+let proxy: FreezableProxy | undefined;
 
 afterEach(async () => {
   await lavalink?.stop();
+  proxy?.stop();
+  proxy = undefined;
   await fake?.stop();
   fake = undefined;
   if (lavalink) await disposeNodes(lavalink);
@@ -44,12 +48,14 @@ async function disposeNodes(target: Lavalink): Promise<void> {
   });
 }
 
-async function connectedLavalink(server: FakeLavalink): Promise<Lavalink> {
+async function connectedLavalink(server: FakeLavalink, port = server.port, heartBeatInterval?: number): Promise<Lavalink> {
   const target = await createLavalink(
-    { lavalink: { mode: "local", host: "127.0.0.1", port: server.port, password: server.password }, publicNodeHostAllowlist: [] },
+    { lavalink: { mode: "local", host: "127.0.0.1", port, password: server.password }, publicNodeHostAllowlist: [] },
     { sendToShard: () => undefined, retryDelayMs: 50 },
   );
   lavalink = target;
+  const node = target.manager.nodeManager.nodes.get("main-node");
+  if (node && heartBeatInterval !== undefined) node.options.heartBeatInterval = heartBeatInterval;
   const connected = new Promise<LavalinkNode>((resolve) => target.manager.nodeManager.once("connect", resolve));
   await target.start(USER);
   await connected;
@@ -136,6 +142,28 @@ describe("player recovery after a Lavalink restart", () => {
     const [recreate] = patchesFor(server, server.sessionId, "g1");
     expect(recreate?.body).toMatchObject({ track: { encoded: track.encoded }, volume: 60, voice: VOICE });
     expect(server.players.get("g1")).toMatchObject({ volume: 60, voice: VOICE });
+  });
+
+  test("deletes the player from the previous session first, in case that session still plays", async () => {
+    fake = await startFakeLavalink({ sessionId: "before", tracks: TRACKS });
+    const server = fake;
+    // The client's close never reaches Lavalink, so the old session outlives the heartbeat timeout.
+    proxy = startFreezableProxy(server.port, { forwardClientClose: false });
+    const paused = proxy;
+    const target = await connectedLavalink(server, paused.port, 100);
+    const { track } = await playingPlayer(target, "g1", "First");
+
+    const disconnected = new Promise<void>((resolve) => target.manager.nodeManager.once("disconnect", () => resolve()));
+    paused.freeze();
+    await disconnected;
+    paused.thaw();
+    await waitUntil(() => server.sessionId !== "before" && server.players.get("g1")?.track?.encoded === track.encoded);
+
+    expect(server.sessions.get("before")?.has("g1")).toBe(false);
+    const calls = server.requests.map((r) => `${r.method} ${r.path}`);
+    const removed = calls.indexOf("DELETE /v4/sessions/before/players/g1");
+    expect(removed).toBeGreaterThanOrEqual(0);
+    expect(removed).toBeLessThan(calls.indexOf(`PATCH /v4/sessions/${server.sessionId}/players/g1`));
   });
 
   test("keeps a paused player paused, on the client and on Lavalink, after the recovered track starts", async () => {

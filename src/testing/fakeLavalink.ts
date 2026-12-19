@@ -147,14 +147,16 @@ function matchesQuery(track: FakeTrack, query: string): boolean {
 export class FakeLavalink {
   readonly password: string;
   readonly requests: RecordedRequest[] = [];
-  readonly players = new Map<string, FakePlayer>();
+  // Live sessions and their players; Lavalink without resuming drops a session when its websocket closes.
+  readonly sessions = new Map<string, Map<string, FakePlayer>>();
   sessionId: string;
   connections = 0;
   // Lavalink without resuming: the next connection after one that claimed the session starts a new one.
   #sessionClaimed = false;
   #port: number;
   #server: Server<undefined> | undefined;
-  readonly #sockets = new Set<ServerWebSocket>();
+  // Each open socket and the session it claimed.
+  readonly #sockets = new Map<ServerWebSocket, string>();
   readonly #tracks: FakeTrack[];
   readonly #plugins: { name: string; version: string }[];
 
@@ -162,8 +164,14 @@ export class FakeLavalink {
     this.#port = options.port ?? 0;
     this.password = options.password ?? "youshallnotpass";
     this.sessionId = options.sessionId ?? randomSessionId();
+    this.sessions.set(this.sessionId, new Map());
     this.#tracks = options.tracks ?? [];
     this.#plugins = options.plugins ?? [];
+  }
+
+  // The newest session's players; empty once that session is gone.
+  get players(): Map<string, FakePlayer> {
+    return this.sessions.get(this.sessionId) ?? new Map<string, FakePlayer>();
   }
 
   get port(): number {
@@ -178,13 +186,15 @@ export class FakeLavalink {
       websocket: {
         open: (ws) => {
           this.connections++;
-          this.#sockets.add(ws);
-          if (this.#sessionClaimed) this.#newSession(randomSessionId());
+          if (this.#sessionClaimed || !this.sessions.has(this.sessionId)) this.#newSession(randomSessionId());
           this.#sessionClaimed = true;
+          this.#sockets.set(ws, this.sessionId);
           ws.send(JSON.stringify({ op: "ready", resumed: false, sessionId: this.sessionId }));
         },
         close: (ws) => {
+          const sessionId = this.#sockets.get(ws);
           this.#sockets.delete(ws);
+          if (sessionId !== undefined) this.sessions.delete(sessionId);
         },
         message: () => undefined,
       },
@@ -197,6 +207,7 @@ export class FakeLavalink {
     await this.#server?.stop(true);
     this.#server = undefined;
     this.#sockets.clear();
+    this.sessions.clear();
   }
 
   // Simulates a Lavalink container restart: same port, new session, players gone.
@@ -209,16 +220,16 @@ export class FakeLavalink {
 
   #newSession(sessionId: string): void {
     this.sessionId = sessionId;
-    this.players.clear();
+    this.sessions.set(sessionId, new Map());
   }
 
-  dropSockets(code?: number): void {
-    for (const ws of this.#sockets) ws.close(code);
+  dropSockets(code?: number, reason?: string): void {
+    for (const ws of this.#sockets.keys()) ws.close(code, reason);
   }
 
   sendEvent(payload: JsonObject): void {
     const message = JSON.stringify(payload);
-    for (const ws of this.#sockets) ws.send(message);
+    for (const ws of this.#sockets.keys()) ws.send(message);
   }
 
   async #handle(req: Request, server: Server<undefined>): Promise<Response | undefined> {
@@ -243,29 +254,30 @@ export class FakeLavalink {
     }
     const match = /^\/v4\/sessions\/([^/]+)(\/players(?:\/([^/]+))?)?$/.exec(path);
     if (!match) return errorResponse(404, "Not Found", "Not Found", path);
-    if (match[1] !== this.sessionId) return errorResponse(404, "Not Found", "Session not found", path);
-    return this.#session(method, url, match[2] !== undefined, match[3], body);
+    const players = this.sessions.get(String(match[1]));
+    if (!players) return errorResponse(404, "Not Found", "Session not found", path);
+    return this.#session(players, method, url, match[2] !== undefined, match[3], body);
   }
 
-  #session(method: string, url: URL, isPlayers: boolean, guildId: string | undefined, body: unknown): Response {
+  #session(players: Map<string, FakePlayer>, method: string, url: URL, isPlayers: boolean, guildId: string | undefined, body: unknown): Response {
     if (!isPlayers && method === "PATCH") {
       const update = isObject(body) ? body : {};
       return Response.json({ resuming: update.resuming ?? false, timeout: update.timeout ?? 60 });
     }
-    if (isPlayers && guildId === undefined && method === "GET") return Response.json([...this.players.values()]);
-    if (guildId !== undefined) return this.#player(method, url, guildId, body);
+    if (isPlayers && guildId === undefined && method === "GET") return Response.json([...players.values()]);
+    if (guildId !== undefined) return this.#player(players, method, url, guildId, body);
     return errorResponse(405, "Method Not Allowed", "Method Not Allowed", url.pathname);
   }
 
-  #player(method: string, url: URL, guildId: string, body: unknown): Response {
+  #player(players: Map<string, FakePlayer>, method: string, url: URL, guildId: string, body: unknown): Response {
     const path = url.pathname;
-    const existing = this.players.get(guildId);
+    const existing = players.get(guildId);
     if (method === "PATCH") {
       const noReplace = url.searchParams.get("noReplace") === "true";
-      return this.#patchPlayer(path, existing ?? newPlayer(guildId), body, noReplace);
+      return this.#patchPlayer(players, path, existing ?? newPlayer(guildId), body, noReplace);
     }
     if (method === "DELETE") {
-      this.players.delete(guildId);
+      players.delete(guildId);
       return new Response(null, { status: 204 });
     }
     if (method === "GET" && existing) return Response.json(existing);
@@ -273,13 +285,13 @@ export class FakeLavalink {
     return errorResponse(405, "Method Not Allowed", "Method Not Allowed", path);
   }
 
-  #patchPlayer(path: string, previous: FakePlayer, body: unknown, noReplace: boolean): Response {
+  #patchPlayer(players: Map<string, FakePlayer>, path: string, previous: FakePlayer, body: unknown, noReplace: boolean): Response {
     const update = isObject(body) ? body : {};
     const keep = noReplace && previous.track !== null;
     const track = keep ? previous.track : resolveTrack(update.track, previous.track);
     if (track === undefined) return errorResponse(400, "Bad Request", "Invalid encoded track", path);
     const player = applyUpdate(previous, update, track);
-    this.players.set(player.guildId, player);
+    players.set(player.guildId, player);
     if (track !== previous.track) setTimeout(() => this.#sendTrackChange(player.guildId, previous.track, track), 0);
     return Response.json(player);
   }

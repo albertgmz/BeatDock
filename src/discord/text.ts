@@ -11,10 +11,15 @@ const MAX_LINK_URL_LENGTH = 2048;
 
 // escapeMarkdown leaves these alone; they open masked links and block quotes.
 const LINK_AND_QUOTE = /[[\]()>]/g;
+// Discord shows a backslash before a parenthesis literally inside a link label; only "](" can complete a link there.
+const LABEL_LINK_AND_QUOTE = /[[\]>]|(?<=\])\(/g;
+
+function escapeFormatting(text: string): string {
+  return escapeMarkdown(text, { heading: true, bulletedList: true, numberedList: true });
+}
 
 export function escapeText(text: string): string {
-  const escaped = escapeMarkdown(text, { heading: true, bulletedList: true, numberedList: true });
-  return escaped.replace(LINK_AND_QUOTE, "\\$&");
+  return escapeFormatting(text).replace(LINK_AND_QUOTE, "\\$&");
 }
 
 export function translator(locale: Locale): Translate {
@@ -38,7 +43,7 @@ export function safeLinkUrl(uri: unknown): string | null {
 
 export function markdownLink(label: string, uri: unknown): string {
   const url = safeLinkUrl(uri);
-  return url ? `[${escapeText(label)}](${url})` : escapeText(label);
+  return url ? `[${escapeFormatting(label).replace(LABEL_LINK_AND_QUOTE, "\\$&")}](${url})` : escapeText(label);
 }
 
 export function truncateText(text: string | null | undefined, maxLength = 30): string {

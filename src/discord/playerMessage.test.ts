@@ -50,9 +50,14 @@ describe("buildPlayerEmbed", () => {
   test("escapes markdown and masked links in the title and the artist", () => {
     const embed = render(view, track({ title: "x](https://evil.example) *b* `c`", author: "__a__ > q" }));
     expect(embed.description).toBe(
-      "**Now playing:**\n[x\\]\\(https://evil.example\\) \\*b\\* \\`c\\`](https://www.youtube.com/watch?v=id)",
+      "**Now playing:**\n[x\\]\\(https://evil.example) \\*b\\* \\`c\\`](https://www.youtube.com/watch?v=id)",
     );
     expect(embed.fields?.[0]?.value).toBe("\\_\\_a\\_\\_ \\> q");
+  });
+
+  test("shows parentheses in the linked title without backslashes", () => {
+    const embed = render(view, track({ title: "One More Time (Radio Edit)" }));
+    expect(embed.description).toBe("**Now playing:**\n[One More Time (Radio Edit)](https://www.youtube.com/watch?v=id)");
   });
 
   test("links only http(s) URIs and drops a bad artwork URL", () => {

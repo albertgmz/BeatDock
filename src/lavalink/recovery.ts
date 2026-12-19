@@ -31,7 +31,19 @@ function restorePause(player: Player, track: Track | null): void {
   player.playing = false;
 }
 
-async function recreatePlayer(player: Player, track: Track): Promise<void> {
+// A connection Lavalink never saw close keeps the old session, and its player, playing; request() ignores the 404 once it is gone.
+async function deletePreviousPlayer(player: Player, previousSessionId: string): Promise<void> {
+  try {
+    await player.node.request(`/sessions/${previousSessionId}/players/${player.guildId}`, (options) => {
+      options.method = "DELETE";
+    });
+  } catch (error) {
+    logger.debug(`Could not delete the previous player for guild ${player.guildId}: ${errorMessage(error)}`);
+  }
+}
+
+async function recreatePlayer(player: Player, track: Track, previousSessionId: string): Promise<void> {
+  await deletePreviousPlayer(player, previousSessionId);
   if (player.paused) pausedRecoveries.set(player, track);
   const result: unknown = await player.node.updatePlayer({
     guildId: player.guildId,
@@ -48,14 +60,14 @@ async function recreatePlayer(player: Player, track: Track): Promise<void> {
   await player.filterManager.applyPlayerFilters();
 }
 
-async function recoverPlayers(manager: LavalinkManager, node: LavalinkNode): Promise<void> {
+async function recoverPlayers(manager: LavalinkManager, node: LavalinkNode, previousSessionId: string): Promise<void> {
   const players = [...manager.players.values()].filter((player) => player.node.id === node.id);
   await Promise.all(
     players.map(async (player) => {
       const track = player.queue.current;
       if (!track) return;
       try {
-        await recreatePlayer(player, track);
+        await recreatePlayer(player, track, previousSessionId);
         logger.info(`Recovered player for guild ${player.guildId} after a Lavalink restart`);
       } catch (error) {
         pausedRecoveries.delete(player);
@@ -68,8 +80,9 @@ async function recoverPlayers(manager: LavalinkManager, node: LavalinkNode): Pro
 export function recoverPlayersAfterRestart(manager: LavalinkManager): void {
   manager.on("trackStart", restorePause);
   manager.nodeManager.on("raw", (node, payload) => {
-    if (!isFreshSession(node, payload)) return;
+    const previousSessionId = node.sessionId;
+    if (typeof previousSessionId !== "string" || !isFreshSession(node, payload)) return;
     // lavalink-client stores the new sessionId right after emitting raw, in the same tick.
-    queueMicrotask(() => void recoverPlayers(manager, node));
+    queueMicrotask(() => void recoverPlayers(manager, node, previousSessionId));
   });
 }

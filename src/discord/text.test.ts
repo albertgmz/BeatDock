@@ -60,8 +60,16 @@ describe("safeLinkUrl", () => {
 describe("markdownLink", () => {
   test("escapes the label and keeps the URL inside the link", () => {
     expect(markdownLink("Title](https://evil) [x", "https://ok.example/a(b)")).toBe(
-      "[Title\\]\\(https://evil\\) \\[x](https://ok.example/a%28b%29)",
+      "[Title\\]\\(https://evil) \\[x](https://ok.example/a%28b%29)",
     );
+  });
+
+  test("keeps parentheses in the label raw", () => {
+    expect(markdownLink("One More Time (Radio Edit)", "https://ok.example/")).toBe("[One More Time (Radio Edit)](https://ok.example/)");
+  });
+
+  test("a link hidden in the label cannot form, even if Discord ignores backslashes there", () => {
+    expect(markdownLink("[a](https://evil) *b*", "https://ok.example/")).toBe("[\\[a\\]\\(https://evil) \\*b\\*](https://ok.example/)");
   });
 
   test("falls back to the escaped label when the URL is not http(s)", () => {

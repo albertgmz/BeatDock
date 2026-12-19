@@ -1,22 +1,27 @@
 import { afterEach, describe, expect, jest, mock, spyOn, test } from "bun:test";
 import type { TCPSocketListener } from "bun";
 import type { LavalinkNode } from "lavalink-client";
-import { FakeLavalink, startFakeLavalink } from "../testing/fakeLavalink.ts";
+import { FakeLavalink, fakeTrack, startFakeLavalink } from "../testing/fakeLavalink.ts";
+import { type FreezableProxy, startFreezableProxy } from "../testing/freezableProxy.ts";
 import { createLavalink, type Lavalink, type LavalinkDeps } from "./manager.ts";
 import type { PublicNode } from "./publicNodes.ts";
 
 const USER = { id: "123456789012345678", username: "BeatDockTest" };
 const RETRY_MS = 50;
+const HEARTBEAT_MS = 100;
 
 let lavalink: Lavalink | undefined;
 let fakes: FakeLavalink[] = [];
 let frozen: TCPSocketListener | undefined;
+let proxy: FreezableProxy | undefined;
 
 afterEach(async () => {
   jest.useRealTimers();
   await lavalink?.stop();
   frozen?.stop(true);
   frozen = undefined;
+  proxy?.stop();
+  proxy = undefined;
   await Promise.all(fakes.map((fake) => fake.stop()));
   fakes = [];
   if (lavalink) await disposeNodes(lavalink);
@@ -211,6 +216,47 @@ describe("local Lavalink", () => {
     }
   });
 
+  test("closes the old socket after a heartbeat timeout, so a paused Lavalink drops the old session once it resumes", async () => {
+    const spies = crashSpies();
+    try {
+      const song = fakeTrack("First Song");
+      const server = await fake({ sessionId: "before", tracks: [song] });
+      proxy = startFreezableProxy(server.port);
+      const paused = proxy;
+      const target = await local(paused.port);
+      const node = mainNode(target);
+      if (!node) throw new Error("no main node");
+      node.options.heartBeatInterval = HEARTBEAT_MS;
+      const connected = nextConnect(target);
+      await target.start(USER);
+      await within(connected);
+      const player = target.manager.createPlayer({ guildId: "g1", voiceChannelId: "vc-g1" });
+      player.voice = { token: "voice-token", endpoint: "voice.discord.test", sessionId: "voice-session" };
+      await player.play({ clientTrack: (await player.search({ query: "First", source: "ytsearch" }, { id: "u1" })).tracks[0] });
+      await waitUntil(() => server.players.get("g1")?.track?.encoded === song.encoded);
+      // The fake answers pings by itself, so only the freeze below can starve the heartbeat.
+      await Bun.sleep(HEARTBEAT_MS * 3);
+      expect(node.connected).toBe(true);
+
+      const disconnected = new Promise<void>((resolve) => target.manager.nodeManager.once("disconnect", () => resolve()));
+      paused.freeze();
+      await within(disconnected);
+      await waitUntil(() => paused.clientCloses.includes(0));
+      const reconnected = nextConnect(target);
+      paused.thaw();
+      await within(reconnected);
+
+      await waitUntil(() => !server.sessions.has("before"));
+      await waitUntil(() => server.players.get("g1")?.track?.encoded === song.encoded);
+      expect(server.sessionId).not.toBe("before");
+      expect([...server.sessions.keys()]).toEqual([server.sessionId]);
+      expect(spies.uncaught).not.toHaveBeenCalled();
+      expect(spies.rejected).not.toHaveBeenCalled();
+    } finally {
+      spies.restore();
+    }
+  });
+
   test("isAvailable() follows the connection of the main node", async () => {
     const server = await fake();
     const target = await local(server.port);
@@ -244,8 +290,28 @@ describe("local Lavalink", () => {
     await within(reconnected);
 
     const warnings = warn.mock.calls.map((args) => args.join(" "));
-    expect(warnings.filter((line) => line.includes("Lavalink node disconnected (reason:"))).toHaveLength(1);
+    expect(warnings.filter((line) => line.includes("Lavalink node disconnected ("))).toHaveLength(1);
     expect(info.mock.calls.some((args) => args.join(" ").includes("Lavalink reconnected"))).toBe(true);
+  });
+
+  test("logs the close code of a disconnect, and the reason when there is one", async () => {
+    const server = await fake();
+    const target = await local(server.port);
+    const connected = nextConnect(target);
+    await target.start(USER);
+    await within(connected);
+    const warn = spyOn(console, "warn").mockImplementation(() => undefined);
+    const messages = (): unknown[] =>
+      warn.mock.calls.map((args): unknown => args.at(-1)).filter((line) => String(line).startsWith("Lavalink node disconnected"));
+
+    const reconnected = nextConnect(target);
+    server.dropSockets(1001);
+    await waitUntil(() => messages().length === 1);
+    await within(reconnected);
+    server.dropSockets(4000, "Shutting down");
+    await waitUntil(() => messages().length === 2);
+
+    expect(messages()).toEqual(["Lavalink node disconnected (code 1001)", "Lavalink node disconnected (code 4000, reason: Shutting down)"]);
   });
 
   test("prints the CRITICAL hint when Lavalink has not connected 5 minutes after start", async () => {

@@ -1,6 +1,7 @@
 import {
   type BotClientOptions,
   DestroyReasons,
+  type LavalinkNode,
   type LavalinkNodeOptions,
   LavalinkManager,
   type ManagerOptions,
@@ -62,6 +63,11 @@ async function destroyPlayers(manager: LavalinkManager, timeoutMs: number): Prom
   clearTimeout(timer);
 }
 
+function describeClose({ code, reason }: { code?: number; reason?: string }): string {
+  const closed = `code ${code ?? "unknown"}`;
+  return reason ? `${closed}, reason: ${reason}` : closed;
+}
+
 function logConnection(manager: LavalinkManager, mode: Config["lavalink"]["mode"]): void {
   let up = false;
   let everConnected = false;
@@ -76,9 +82,38 @@ function logConnection(manager: LavalinkManager, mode: Config["lavalink"]["mode"
   manager.nodeManager.on("disconnect", (_node, reason) => {
     if (!up) return;
     up = false;
-    logger.warn(`Lavalink node disconnected (reason: ${reason.reason ?? "Unknown"})`);
+    logger.warn(`Lavalink node disconnected (${describeClose(reason)})`);
   });
   manager.nodeManager.on("error", (_node, error) => logger.debug(`Lavalink node error: ${errorMessage(error)}`));
+}
+
+interface NodeSocket {
+  readyState: number;
+  on(event: "error", listener: () => void): unknown;
+  terminate(): void;
+}
+
+function isNodeSocket(value: unknown): value is NodeSocket {
+  if (typeof value !== "object" || value === null) return false;
+  if (!("readyState" in value) || typeof value.readyState !== "number") return false;
+  return "on" in value && typeof value.on === "function" && "terminate" in value && typeof value.terminate === "function";
+}
+
+// lavalink-client's heartbeat timeout forgets its socket without closing it, so Lavalink keeps the old session playing.
+function terminateStaleSockets(manager: LavalinkManager): void {
+  const sockets = new WeakMap<LavalinkNode, NodeSocket>();
+  manager.nodeManager.on("connect", (node) => {
+    const socket: unknown = Reflect.get(node, "socket");
+    if (isNodeSocket(socket)) sockets.set(node, socket);
+  });
+  manager.nodeManager.on("disconnect", (node) => {
+    const socket = sockets.get(node);
+    sockets.delete(node);
+    // Never a CONNECTING socket: terminating one throws an unhandled ws error.
+    if (socket?.readyState !== WebSocket.OPEN && socket?.readyState !== WebSocket.CLOSING) return;
+    socket.on("error", () => undefined);
+    socket.terminate();
+  });
 }
 
 function rotatePublicNodes(manager: LavalinkManager, source: NodeSource, retryDelay: number): () => void {
@@ -166,6 +201,7 @@ export async function createLavalink(
     playerOptions: deps.playerOptions,
   });
   logConnection(manager, config.lavalink.mode);
+  terminateStaleSockets(manager);
   recoverPlayersAfterRestart(manager);
   const stopRotation = source ? rotatePublicNodes(manager, source, retryDelay) : undefined;
   let criticalTimer: ReturnType<typeof setTimeout> | undefined;

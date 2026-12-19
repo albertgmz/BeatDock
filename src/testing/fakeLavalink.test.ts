@@ -197,6 +197,29 @@ describe("fake Lavalink REST", () => {
     expect((await rest(fake, "/v4/sessions/new/players")).status).toBe(200);
   });
 
+  test("keeps each session, with its players, for as long as its websocket stays open", async () => {
+    fake = await startFakeLavalink({ sessionId: "first" });
+    const server = fake;
+    const open = async (): Promise<{ ws: WebSocket; sessionId: unknown }> => {
+      const ws = new WebSocket(`ws://127.0.0.1:${server.port}/v4/websocket`, { headers: { Authorization: server.password } });
+      const ready = await new Promise<unknown>((resolve) => ws.addEventListener("message", (event) => resolve(JSON.parse(String(event.data)))));
+      return { ws, sessionId: isObject(ready) ? ready.sessionId : undefined };
+    };
+    const first = await open();
+    const second = await open();
+    await rest(server, "/v4/sessions/first/players/1", { method: "PATCH", body: "{}" });
+
+    expect(first.sessionId).toBe("first");
+    expect(second.sessionId).toBe(server.sessionId);
+    expect(server.sessions.get("first")?.has("1")).toBe(true);
+
+    first.ws.close();
+    await waitForCondition(() => !server.sessions.has("first"));
+    expect((await rest(server, "/v4/sessions/first/players/1")).status).toBe(404);
+    expect((await rest(server, `/v4/sessions/${server.sessionId}/players`)).status).toBe(200);
+    second.ws.close();
+  });
+
   test("serves /version", async () => {
     fake = await startFakeLavalink();
     expect(await (await rest(fake, "/version")).text()).toMatch(/^4\./);
