@@ -12,7 +12,8 @@ Rewritten in TypeScript on Bun. The image holds one compiled binary; Node.js is 
 - Update `docker-compose.yml` and `application.yml` together with the image. The `pot-refresher`
   service and `scripts/pot-refresher.sh` are removed (the bot refreshes the poToken itself), the
   bot needs the `beatdock-data` volume, and the old `node` healthcheck in a compose file must go
-  (the image has its own)
+  (the image has its own). Then run `docker compose pull && docker compose up -d --force-recreate
+  --remove-orphans`, which also removes the old `pot-refresher` container
 - Removed `LAVALINK_MAX_RECONNECT_ATTEMPTS`, `LAVALINK_BASE_DELAY_MS`, `LAVALINK_MAX_DELAY_MS`,
   `LAVALINK_HEALTH_CHECK_INTERVAL_MS` and `LAVALINK_RESET_ATTEMPTS_AFTER_MINUTES`; the bot now
   retries its own Lavalink for as long as it takes

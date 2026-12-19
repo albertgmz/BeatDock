@@ -213,6 +213,8 @@ docker compose down                                 # Stop
 docker compose pull && docker compose up -d --force-recreate   # Update
 ```
 
+**Upgrading from 2.x:** first download the new `docker-compose.yml` and `application.yml` (step 3 of the Quick Start, or `git pull`), then run `docker compose pull && docker compose up -d --force-recreate --remove-orphans`. `--remove-orphans` removes the old `pot-refresher` container.
+
 `--force-recreate` is required, not optional: `application.yml` is bind-mounted as a single
 file, and Docker binds single files by inode. `docker compose restart` reuses the container,
 and a plain `docker compose up -d` only recreates services whose image or compose config

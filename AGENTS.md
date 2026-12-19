@@ -21,7 +21,7 @@ Self-hosted Discord music bot: TypeScript (strict) on Bun 1.4.4, discord.js 14 a
 - `src/api/`: web API. `routes.ts` drives routing, body validation and the OpenAPI document.
 - `src/lavalink/`: node connection, restart recovery, public-node fallback, plugin version check, poToken refresher.
 - `src/discord/`: Discord-facing helpers. `src/guards/`: SSRF and query checks. `src/history/`, `src/settings/`: `bun:sqlite` stores.
-- `locales/`: en, es, tr, it, pt-BR, imported statically by `src/i18n.ts`. Every user-facing string in Discord goes through it, and every locale has every key.
+- `locales/`: en, es, tr, it, pt-BR, imported statically by `src/i18n.ts`. Command replies go through it and every locale has every key; new user-facing strings must too (`/about` and the `/filter` menu are still English only).
 - `application.yml` (Lavalink), `docker-compose.yml`, `Dockerfile`, `docs/` (static landing page, GitHub Pages).
 
 ## Conventions
