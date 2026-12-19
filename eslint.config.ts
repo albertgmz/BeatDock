@@ -4,7 +4,7 @@ import sonarjs from "eslint-plugin-sonarjs";
 import tseslint from "typescript-eslint";
 
 export default defineConfig(
-  globalIgnores(["node_modules/", "docs/", "src/**/*.js", "scripts/"]),
+  globalIgnores(["node_modules/", "docs/", "scripts/"]),
   {
     files: ["**/*.ts"],
     extends: [js.configs.recommended, tseslint.configs.recommendedTypeChecked],
