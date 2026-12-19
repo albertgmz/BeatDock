@@ -2,15 +2,12 @@
   "name": "beatdock",
   "version": "2.11.1",
   "description": "A modern and efficient Discord music bot with slash commands, multi-language support, and Docker deployment.",
-  "main": "src/index.js",
+  "private": true,
   "scripts": {
-    "start": "node src/index.js",
-    "test": "node scripts/test-autoplay.js && node scripts/test-resilience.js",
-    "docker:build": "docker build -t beatdock:latest .",
-    "docker:up": "docker compose up -d",
-    "docker:down": "docker compose down",
-    "docker:update": "docker compose pull && docker compose up -d --force-recreate",
-    "docker:logs": "docker compose logs -f"
+    "start": "bun src/index.ts",
+    "test": "bun test",
+    "lint": "bun --bun eslint .",
+    "typecheck": "bun --bun tsc --noEmit"
   },
   "keywords": [
     "discord",
@@ -22,7 +19,8 @@
     "youtube",
     "spotify",
     "docker",
-    "nodejs"
+    "bun",
+    "typescript"
   ],
   "author": "Lázaro <lazaro98@duck.com>",
   "license": "Apache-2.0",
@@ -35,13 +33,19 @@
   },
   "homepage": "https://github.com/albertgmz/BeatDock#readme",
   "engines": {
-    "node": ">=22.16.0",
-    "npm": ">=11.4.2"
+    "bun": ">=1.4.4"
   },
   "dependencies": {
-    "discord.js": "^14.27.0",
-    "dotenv": "^17.4.2",
-    "lavalink-client": "^2.11.0",
+    "discord.js": "^14.28.1",
+    "lavalink-client": "^2.11.2",
     "picocolors": "^1.1.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/bun": "^1.5.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-sonarjs": "^4.2.3",
+    "typescript": "6.0.3",
+    "typescript-eslint": "^8.76.0"
   }
 }
