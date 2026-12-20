@@ -104,6 +104,8 @@ function lines(spy: { mock: { calls: unknown[][] } }): string[] {
   return spy.mock.calls.map((args) => args.join(" "));
 }
 
+const mentions = (spy: Parameters<typeof lines>[0], text: string): boolean => lines(spy).some((line) => line.includes(text));
+
 describe("player recovery after a Lavalink restart", () => {
   test("re-creates a playing player on the new session with track, position, pause, volume, voice and filters", async () => {
     fake = await startFakeLavalink({ sessionId: "before", tracks: TRACKS });
@@ -163,7 +165,9 @@ describe("player recovery after a Lavalink restart", () => {
     expect(recreate?.body).toMatchObject({ track: { encoded: track.encoded }, volume: 60, voice: VOICE });
     expect(server.players.get("g1")).toMatchObject({ volume: 60, voice: VOICE });
   });
+});
 
+describe("player recovery after a Lavalink restart", () => {
   test("deletes the player from the previous session first, in case that session still plays", async () => {
     fake = await startFakeLavalink({ sessionId: "before", tracks: TRACKS });
     const server = fake;
@@ -232,7 +236,9 @@ describe("player recovery after a Lavalink restart", () => {
     ]);
     expect(server.players.get("g1")).toMatchObject({ track: { info: { title: "Second Song" } }, paused: false });
   });
+});
 
+describe("player recovery after a Lavalink restart", () => {
   test("leaves players without a current track alone", async () => {
     fake = await startFakeLavalink({ sessionId: "before", tracks: TRACKS });
     const server = fake;
@@ -258,9 +264,9 @@ describe("player recovery after a Lavalink restart", () => {
     const warn = spyOn(console, "warn").mockImplementation(() => undefined);
 
     await server.restart("after");
-    await waitUntil(() => lines(warn).some((line) => line.includes("broken")));
+    await waitUntil(() => mentions(warn, "broken"));
     await waitUntil(() => server.players.get("fine")?.track?.info.title === "Second Song");
-    await waitUntil(() => lines(info).some((line) => line.includes("Recovered player")));
+    await waitUntil(() => mentions(info, "Recovered player"));
 
     expect(lines(info).filter((line) => line.includes("Recovered player"))).toHaveLength(1);
     expect(lines(info).some((line) => line.includes("fine"))).toBe(true);

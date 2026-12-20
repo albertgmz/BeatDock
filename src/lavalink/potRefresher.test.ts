@@ -209,7 +209,9 @@ describe("startPotRefresher", () => {
     expect(pushes(lavalink)).toHaveLength(0);
     expect(warn.mock.calls.some((args) => args.join(" ").includes("401"))).toBe(true);
   });
+});
 
+describe("startPotRefresher", () => {
   test("after a Lavalink restart the last good token is pushed again right away", async () => {
     spyOn(console, "warn").mockImplementation(() => undefined);
     const { lavalink, pot } = await start();
@@ -272,7 +274,9 @@ describe("startPotRefresher", () => {
       expect(line).not.toContain("lavalink-secret-pass");
     }
   });
+});
 
+describe("startPotRefresher", () => {
   test("status() reports the last success and the last failure", async () => {
     spyOn(console, "warn").mockImplementation(() => undefined);
     bgutil = startFakeBgutil();

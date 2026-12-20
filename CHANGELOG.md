@@ -4,6 +4,18 @@ All notable changes to BeatDock are documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/). This project uses [Semantic Versioning](https://semver.org/).
 
+## [3.0.1] - 2026-12-19
+
+### Changed
+- Bun `1.5.0`; running from source now needs Bun 1.5.0+
+- `bun check` and `bun lint` replace `tsc` and ESLint, with the lint rules in `bunfig.toml`
+- Removed development packages: `eslint`, `@eslint/js`, `typescript-eslint`, `typescript`,
+  `eslint-plugin-sonarjs`
+
+### Fixed
+- The web API's OpenAPI document reports the BeatDock version instead of `1`
+- Project documentation, issue templates and the website match 3.0
+
 ## [3.0.0] - 2026-12-19
 
 Rewritten in TypeScript on Bun. The image holds one compiled binary; Node.js is gone.

@@ -113,7 +113,13 @@ async function recover(manager: LavalinkManager, player: Player, watch: Watch, d
   logger.warn(`Playback in guild ${guildId} was stuck at ${watch.position}ms; ${action}.`);
 }
 
-function check(manager: LavalinkManager, deps: WatchdogDeps, watches: Map<string, Watch>, stuckMs: number, now: number): void {
+interface WatchState {
+  watches: Map<string, Watch>;
+  stuckMs: number;
+}
+
+function check(manager: LavalinkManager, deps: WatchdogDeps, state: WatchState, now: number): void {
+  const { watches, stuckMs } = state;
   for (const player of manager.players.values()) {
     const encoded = watchableTrack(manager, player);
     let watch = watches.get(player.guildId);
@@ -145,7 +151,7 @@ export function createWatchdog(manager: LavalinkManager, deps: WatchdogDeps, opt
     tick: () => {
       // A late tick means a blocked event loop, with playerUpdates possibly still queued behind it: a false stall.
       if (drift() > intervalMs) return;
-      check(manager, deps, watches, stuckMs, now());
+      check(manager, deps, { watches, stuckMs }, now());
     },
     stop: () => void manager.off("playerDestroy", forget),
   };

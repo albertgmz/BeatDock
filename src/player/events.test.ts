@@ -64,6 +64,16 @@ async function waitUntilImmediate(condition: () => boolean): Promise<void> {
   if (!condition()) throw new Error("condition not met in time");
 }
 
+async function playFirstSong(lavalink: LavalinkManager): Promise<Player> {
+  const player = lavalink.createPlayer({ guildId: GUILD, voiceChannelId: "v1", textChannelId: "t1" });
+  const result = await player.search({ query: "Song" }, { id: "u1" });
+  await player.queue.add(result.tracks);
+  const started = new Promise((resolve) => lavalink.once("trackStart", resolve));
+  await player.play();
+  await started;
+  return player;
+}
+
 // A real lavalink-client manager on the fake node, wired like the bot; the first title is playing.
 interface StartOptions {
   autoplayDefault?: boolean;
@@ -110,12 +120,7 @@ async function startPlayer(titles: string[], { autoplayDefault = false, recordPl
   await lavalink.init({ id: "123456789012345678", username: "BeatDockTest" });
   await connected;
 
-  const player = lavalink.createPlayer({ guildId: GUILD, voiceChannelId: "v1", textChannelId: "t1" });
-  const result = await player.search({ query: "Song" }, { id: "u1" });
-  await player.queue.add(result.tracks);
-  const started = new Promise((resolve) => lavalink.once("trackStart", resolve));
-  await player.play();
-  await started;
+  const player = await playFirstSong(lavalink);
 
   return {
     fake: server,
@@ -188,11 +193,11 @@ describe("trackStart", () => {
   });
 });
 
-describe("trackStart history", () => {
-  function nextStart(h: Harness): Promise<unknown> {
-    return new Promise((resolve) => h.manager.once("trackStart", resolve));
-  }
+function nextStart(h: Harness): Promise<unknown> {
+  return new Promise((resolve) => h.manager.once("trackStart", resolve));
+}
 
+describe("trackStart history", () => {
   test("records the track that starts", async () => {
     const h = await startPlayer(["Song A", "Song B"]);
     expect(h.played).toEqual([`${GUILD}:Song A`]);
@@ -252,7 +257,9 @@ describe("trackStart history", () => {
     await started;
     expect(h.played).toEqual([`${GUILD}:Song A`, `${GUILD}:Song A`]);
   });
+});
 
+describe("trackStart history", () => {
   test("the same track played again after the queue ended is recorded again", async () => {
     const h = await startPlayer(["Song A"]);
     const ended = nextEvent(h, "queueEnd");
@@ -388,7 +395,9 @@ describe("queueEnd", () => {
     expect(h.notices).toEqual([]);
     expect(h.cleaned).toEqual([]);
   });
+});
 
+describe("queueEnd", () => {
   test("with autoplay on, a track that starts during the wait cancels it, so a later teardown says nothing", async () => {
     const h = await startPlayer(["Song B"]);
     h.state.setAutoplay(GUILD, true);
@@ -432,24 +441,24 @@ describe("queueEnd", () => {
   });
 });
 
+async function endQueue(h: Harness): Promise<void> {
+  jest.useFakeTimers();
+  const ended = nextEvent(h, "queueEnd");
+  endTrack(h, "finished");
+  await ended;
+}
+
+// A destroy started by a timer finishes over real I/O.
+async function settle(): Promise<void> {
+  jest.useRealTimers();
+  await Bun.sleep(50);
+}
+
+function nextDestroy(h: Harness): Promise<unknown> {
+  return new Promise((resolve) => h.manager.once("playerDestroy", resolve));
+}
+
 describe("idle destroy", () => {
-  async function endQueue(h: Harness): Promise<void> {
-    jest.useFakeTimers();
-    const ended = nextEvent(h, "queueEnd");
-    endTrack(h, "finished");
-    await ended;
-  }
-
-  // A destroy started by a timer finishes over real I/O.
-  async function settle(): Promise<void> {
-    jest.useRealTimers();
-    await Bun.sleep(50);
-  }
-
-  function nextDestroy(h: Harness): Promise<unknown> {
-    return new Promise((resolve) => h.manager.once("playerDestroy", resolve));
-  }
-
   test("without 24/7, an ended queue leaves voice QUEUE_EMPTY_DESTROY_MS later", async () => {
     const h = await startPlayer(["Song A"]);
     await endQueue(h);
@@ -510,7 +519,9 @@ describe("idle destroy", () => {
     await settle();
     expect(h.manager.getPlayer(GUILD)).toBeUndefined();
   });
+});
 
+describe("idle destroy", () => {
   test("with 24/7 on, an ended queue says so and cleans up but stays in voice", async () => {
     const h = await startPlayer(["Song A"]);
     h.alwaysOn.add(GUILD);

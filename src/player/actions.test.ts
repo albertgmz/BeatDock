@@ -198,21 +198,21 @@ describe("every action without a player", () => {
   });
 });
 
+const requester = { id: "u2" };
+
+async function search(h: Harness, query: string): Promise<SearchResult> {
+  const result = await h.player.search({ query }, { id: "u1" });
+  const utils = h.player.LavalinkManager.utils;
+  return { ...result, tracks: result.tracks.filter((t) => utils.isTrack(t)) };
+}
+
+const asPlaylist = (result: SearchResult, title: string): SearchResult => ({
+  ...result,
+  loadType: "playlist",
+  playlist: { name: title, title, selectedTrack: null, duration: 0 },
+});
+
 describe("enqueue", () => {
-  const requester = { id: "u2" };
-
-  async function search(h: Harness, query: string): Promise<SearchResult> {
-    const result = await h.player.search({ query }, { id: "u1" });
-    const utils = h.player.LavalinkManager.utils;
-    return { ...result, tracks: result.tracks.filter((t) => utils.isTrack(t)) };
-  }
-
-  const asPlaylist = (result: SearchResult, title: string): SearchResult => ({
-    ...result,
-    loadType: "playlist",
-    playlist: { name: title, title, selectedTrack: null, duration: 0 },
-  });
-
   test("a search result queues only its first track and starts an idle player", async () => {
     const h = await startPlayer(["Song A", "Song B"], { idle: true });
     const result = await enqueue(h.player, await search(h, "Song"), { requester });
@@ -277,7 +277,9 @@ describe("enqueue", () => {
     expect(h.player.queue.current).toBeNull();
     expect(h.patches()).toEqual([]);
   });
+});
 
+describe("enqueue", () => {
   test("a missing track or playlist title comes back as null for the caller to translate", async () => {
     const h = await startPlayer(["Song A"], { idle: true });
     const result = await search(h, "Song");
@@ -408,6 +410,13 @@ describe("stop", () => {
   });
 });
 
+function nextOutcome(manager: Harness["player"]["LavalinkManager"]): Promise<string> {
+  return new Promise((resolve) => {
+    manager.once("trackStart", (_player, track) => resolve(`start ${track?.info.title}`));
+    manager.once("queueEnd", () => resolve("queue end"));
+  });
+}
+
 describe("stopInVoice", () => {
   test("stops the track and clears the queue but keeps the player", async () => {
     const h = await startPlayer(["Song A", "Song B"]);
@@ -434,7 +443,9 @@ describe("stopInVoice", () => {
     expect(queueEndFired).toBe(false);
     expect(h.updates).toEqual([]);
   });
+});
 
+describe("stopInVoice", () => {
   // An idle player has no track to stop; a stop request would leave flags only a queue end clears.
   describe("on an idle player", () => {
     async function stoppedIdle(): Promise<Harness> {
@@ -483,10 +494,7 @@ describe("stopInVoice", () => {
       await playSongA(h);
       await h.player.setRepeatMode("track");
       const manager = h.player.LavalinkManager;
-      const next = new Promise((resolve) => {
-        manager.once("trackStart", (_player, track) => resolve(`start ${track?.info.title}`));
-        manager.once("queueEnd", () => resolve("queue end"));
-      });
+      const next = nextOutcome(manager);
       finishTrack(h);
 
       expect(await next).toBe("start Song A");

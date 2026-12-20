@@ -87,7 +87,7 @@
         <a class="tlink" href="https://github.com/albertgmz/BeatDock">Star it on GitHub</a>
         <a class="btn btn-soft js-invite" href="#" hidden>Add to Discord</a>
       </div>
-      <p class="fine later" style="--d:.85s">Free and open source, Apache-2.0. <a href="https://github.com/albertgmz/BeatDock/releases">Version 3.0.0</a>.</p>
+      <p class="fine later" style="--d:.85s">Free and open source, Apache-2.0. <a href="https://github.com/albertgmz/BeatDock/releases">Version 3.0.1</a>.</p>
 
       <div class="stage later" style="--d:.5s" id="stage">
         <i class="ring r1" aria-hidden="true"></i><i class="ring r2" aria-hidden="true"></i>
@@ -223,7 +223,7 @@
       </ol>
       <div class="term rv">
         <div class="term-top"><span>Terminal</span><button class="copy" type="button" data-copy><svg aria-hidden="true"><use href="#i-copy"/></svg><span class="lbl">Copy</span></button></div>
-<pre><code><span class="ln">mkdir beatdock &amp;&amp; cd beatdock</span><span class="ln">echo "TOKEN=your_discord_bot_token" &gt; .env</span><span class="ln">curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.0.0/docker-compose.yml</span><span class="ln">curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.0.0/application.yml</span><span class="ln">docker compose up -d</span></code></pre>
+<pre><code><span class="ln">mkdir beatdock &amp;&amp; cd beatdock</span><span class="ln">echo "TOKEN=your_discord_bot_token" &gt; .env</span><span class="ln">curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.0.1/docker-compose.yml</span><span class="ln">curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.0.1/application.yml</span><span class="ln">docker compose up -d</span></code></pre>
       </div>
       <p class="after rv">Without <code>LAVALINK_*</code> settings, the bot uses public Lavalink nodes. To use your own, add <code>LAVALINK_HOST=lavalink</code>, <code>LAVALINK_PORT=2333</code> and <code>LAVALINK_PASSWORD=youshallnotpass</code> to <code>.env</code> (<a href="https://github.com/albertgmz/BeatDock#no-self-hosted-lavalink-required">README</a>).</p>
     </div>
@@ -236,7 +236,7 @@
         <details class="rv"><summary>Is there a public BeatDock I can just invite?</summary><div class="ans"><p>Not right now. BeatDock is self-hosted: you run your own copy with your own bot token, so the queue, the settings and the uptime are yours.</p></div></details>
         <details class="rv"><summary>Do I need my own Lavalink server?</summary><div class="ans"><p>No. If you leave the Lavalink settings out, BeatDock picks a free public Lavalink v4 node. On a public node, search queries go to that node, and some YouTube videos may not play.</p></div></details>
         <details class="rv"><summary>Does YouTube need a Google account or an API key?</summary><div class="ans"><p>No. With your own Lavalink, the bot refreshes YouTube's poToken on its own server, with no account and no key.</p></div></details>
-        <details class="rv"><summary>Can I run it without Docker?</summary><div class="ans"><p>Yes. With Bun 1.4.4 or newer and a Lavalink server (yours or public), run <code>bun install</code> and <code>bun start</code>.</p></div></details>
+        <details class="rv"><summary>Can I run it without Docker?</summary><div class="ans"><p>Yes. With Bun 1.5.0 or newer and a Lavalink server (yours or public), run <code>bun install</code> and <code>bun start</code>.</p></div></details>
         <details class="rv"><summary>I'm on 2.x. How do I upgrade?</summary><div class="ans"><p>Update <code>docker-compose.yml</code> and <code>application.yml</code> together with the image, then run <code>docker compose pull &amp;&amp; docker compose up -d --force-recreate --remove-orphans</code>. The changelog lists the settings that were removed.</p></div></details>
       </div>
     </div>
@@ -280,7 +280,7 @@
         <li><span lang="en">English</span></li><li><span lang="es">Español</span></li><li><span lang="tr">Türkçe</span></li><li><span lang="it">Italiano</span></li><li><span lang="pt-BR">Português (Brasil)</span></li>
       </ul></div>
     </div>
-    <div class="legal"><span>BeatDock 3.0.0, Apache-2.0</span><span>Not affiliated with Discord.</span></div>
+    <div class="legal"><span>BeatDock 3.0.1, Apache-2.0</span><span>Not affiliated with Discord.</span></div>
   </div>
 </footer>
 

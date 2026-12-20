@@ -73,10 +73,15 @@ describe("checkPlaybackQuery allows", () => {
   });
 });
 
-describe("checkPlaybackQuery refuses", () => {
+// Registers the hook in the describe that calls it.
+function resolvePublicByDefault(): void {
   beforeEach(() => {
     resolveTo(PUBLIC_IP);
   });
+}
+
+describe("checkPlaybackQuery refuses", () => {
+  resolvePublicByDefault();
 
   test.each([
     "http://localhost",
@@ -132,6 +137,10 @@ describe("checkPlaybackQuery refuses", () => {
       reason: "QUERY_NOT_ALLOWED",
     });
   });
+});
+
+describe("checkPlaybackQuery refuses", () => {
+  resolvePublicByDefault();
 
   test("when validation takes longer than 2.5 seconds", async () => {
     jest.restoreAllMocks();

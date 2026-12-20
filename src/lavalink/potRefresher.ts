@@ -54,7 +54,15 @@ async function mint(bgutilUrl: string): Promise<PoToken> {
   return parsePoToken(await response.json());
 }
 
-async function push(lavalink: { host: string; port: number; password: string }, token: PoToken): Promise<void> {
+type LavalinkTarget = { host: string; port: number; password: string };
+
+interface LoopOptions {
+  bgutilUrl: string;
+  intervalMs: number;
+  firstRetryMs: number;
+}
+
+async function push(lavalink: LavalinkTarget, token: PoToken): Promise<void> {
   const response = await fetch(`http://${lavalink.host}:${lavalink.port}/youtube`, {
     method: "POST",
     headers: { Authorization: lavalink.password, "Content-Type": "application/json" },
@@ -73,8 +81,19 @@ export function startPotRefresher(
 ): PotRefresher {
   const { lavalink, potRefresh } = config;
   if (lavalink.mode !== "local" || !potRefresh) return { stop: () => undefined, status: () => undefined };
-  const { bgutilUrl, intervalMs } = potRefresh;
-  const firstRetryMs = timing.firstRetryMs ?? DEFAULT_FIRST_RETRY_MS;
+  const loop = createRefreshLoop(lavalink, { ...potRefresh, firstRetryMs: timing.firstRetryMs ?? DEFAULT_FIRST_RETRY_MS });
+  manager.nodeManager.on("connect", loop.onConnect);
+  return {
+    stop: () => {
+      loop.stop();
+      manager.nodeManager.off("connect", loop.onConnect);
+    },
+    status: () => loop.status(),
+  };
+}
+
+function createRefreshLoop(lavalink: LavalinkTarget, options: LoopOptions): PotRefresher & { onConnect: () => void } {
+  const { bgutilUrl, intervalMs, firstRetryMs } = options;
   let lastGood: PoToken | undefined;
   let retryMs = firstRetryMs;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -129,12 +148,11 @@ export function startPotRefresher(
     void refresh();
   };
 
-  manager.nodeManager.on("connect", onConnect);
   return {
+    onConnect,
     stop: () => {
       stopped = true;
       clearTimeout(timer);
-      manager.nodeManager.off("connect", onConnect);
     },
     status: () => ({ ...status }),
   };

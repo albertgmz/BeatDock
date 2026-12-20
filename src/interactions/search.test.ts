@@ -188,7 +188,9 @@ describe("handleSearchComponent", () => {
     await handleSearchComponent(interaction, ctx);
     expect(ctx.playerMessageCalls).toEqual([`update ${GUILD}`]);
   });
+});
 
+describe("handleSearchComponent", () => {
   test("picking a track outside voice is refused and keeps the session", async () => {
     const { h, ctx, found } = await setup();
     const session = newSession(found);

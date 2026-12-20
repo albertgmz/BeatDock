@@ -185,7 +185,9 @@ describe("createWatchdog", () => {
     expect(actions()).toEqual([]);
     expect(notices.filter((notice) => notice.startsWith(GUILD))).toEqual([]);
   });
+});
 
+describe("createWatchdog", () => {
   test("leaves players on a disconnected node to the reconnect", async () => {
     const { harness: target, fake, player, notices } = await setup();
     const control = await frozenControlOnSecondNode(target);
@@ -235,7 +237,9 @@ describe("createWatchdog", () => {
     await waitUntil(() => actions().length === 1);
     expect(actions()).toEqual([`seek ${FROZEN_AT}`]);
   });
+});
 
+describe("createWatchdog", () => {
   test("forgets a destroyed player: it is never rejoined and a new player starts from the first step", async () => {
     const { harness: target, fake, player, actions } = await setup({ connected: false });
     const connect = spyOn(player, "connect");

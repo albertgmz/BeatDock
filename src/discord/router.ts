@@ -43,8 +43,14 @@ function channelName(channel: object | null): string {
   return channel && "name" in channel && typeof channel.name === "string" ? channel.name : "unknown";
 }
 
+interface Failure {
+  label: string;
+  errorKey: MessageKey;
+}
+
 // Handler errors never escape: an expired interaction is logged, anything else gets an error reply.
-async function runGuarded(interaction: Repliable, ctx: RouterContext, label: string, errorKey: MessageKey, run: () => Promise<void>): Promise<void> {
+async function runGuarded(interaction: Repliable, ctx: RouterContext, failure: Failure, run: () => Promise<void>): Promise<void> {
+  const { label, errorKey } = failure;
   try {
     await run();
   } catch (error) {
@@ -66,7 +72,7 @@ export async function routeCommand<I extends CommandView, C extends RouterContex
   if (!command) return;
   if (!(await checkPermission(interaction, ctx))) return;
   logger.cmd(`${interaction.toString()} by ${interaction.user.tag} in #${channelName(interaction.channel)} (Guild: ${interaction.guild?.name})`);
-  await runGuarded(interaction, ctx, `/${interaction.commandName}`, "ERROR_COMMAND_EXECUTION", () => command.execute(interaction, ctx));
+  await runGuarded(interaction, ctx, { label: `/${interaction.commandName}`, errorKey: "ERROR_COMMAND_EXECUTION" }, () => command.execute(interaction, ctx));
 }
 
 export async function routeComponent<I extends ComponentView, C extends RouterContext>(
@@ -78,7 +84,7 @@ export async function routeComponent<I extends ComponentView, C extends RouterCo
   const [prefix] = interaction.customId.split(":");
   const handler = registry.find((candidate) => candidate.prefix === prefix);
   if (!handler) return;
-  await runGuarded(interaction, ctx, `component ${interaction.customId}`, "BUTTON_ERROR", () => handler.handle(interaction, ctx));
+  await runGuarded(interaction, ctx, { label: `component ${interaction.customId}`, errorKey: "BUTTON_ERROR" }, () => handler.handle(interaction, ctx));
 }
 
 const commandsByName: ReadonlyMap<string, Command> = new Map(commands.map((command) => [command.data.name, command]));
