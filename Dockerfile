@@ -1,5 +1,5 @@
 # Build stage: cross-compiles on the build machine for the target platform.
-FROM --platform=$BUILDPLATFORM oven/bun:1.4.4-alpine AS builder
+FROM --platform=$BUILDPLATFORM oven/bun:1.4.5-alpine AS builder
 
 WORKDIR /app
 
