@@ -1,7 +1,7 @@
 version: 2
 updates:
-  # Enable version updates for npm
-  - package-ecosystem: "npm"
+  # Enable version updates for Bun packages
+  - package-ecosystem: "bun"
     directory: "/"
     schedule:
       interval: "weekly"
@@ -35,10 +35,6 @@ updates:
       - "docker"
       - "dependencies"
       - "automated"
-    # Keep the Docker image on the Node 22 LTS line – ignore all semver-major upgrades (23, 24, …)
-    ignore:
-      - dependency-name: "node"
-        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "github-actions"
     directory: "/"

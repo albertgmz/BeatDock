@@ -41,7 +41,7 @@ body:
       options:
         - Docker Compose (recommended)
         - Docker (manual)
-        - From source (npm start)
+        - From source (bun start)
     validations:
       required: true
 

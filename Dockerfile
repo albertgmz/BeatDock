@@ -1,40 +1,38 @@
-# Build stage
-FROM node:22-alpine AS builder
+# Build stage: cross-compiles on the build machine for the target platform.
+FROM --platform=$BUILDPLATFORM oven/bun:1.4.4-alpine AS builder
 
 WORKDIR /app
 
-# Copy package files
-COPY package*.json ./
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile --production
 
-# Install dependencies
-RUN npm ci --omit=dev
+COPY tsconfig.json ./
+COPY locales ./locales
+COPY src ./src
 
-# Production stage
-FROM node:22-alpine
+ARG TARGETARCH
+RUN bun run build --target="bun-linux-$([ "$TARGETARCH" = arm64 ] && echo arm64 || echo x64)-musl"
 
-# Add runtime dependencies
-RUN apk add --no-cache tini
+# Production stage: the single binary, no runtime or sources.
+FROM alpine:3.25
 
-# Create app user
-RUN addgroup -g 1001 -S nodejs && \
-    adduser -S nodejs -u 1001
+# libstdc++ and libgcc are needed by the Bun binary; tini forwards signals.
+RUN apk add --no-cache libstdc++ libgcc tini && \
+    addgroup -g 1001 -S beatdock && \
+    adduser -S beatdock -u 1001 -G beatdock
 
 WORKDIR /app
 
-# Copy node modules from builder
-COPY --from=builder --chown=nodejs:nodejs /app/node_modules ./node_modules
+COPY --from=builder /app/dist/beatdock ./beatdock
+# Playback history and settings (DATABASE_PATH default); mount a volume here.
+RUN install -d -o beatdock -g beatdock /app/data
 
-# Copy application files
-COPY --chown=nodejs:nodejs . .
+USER beatdock
 
-# Switch to non-root user
-USER nodejs
-
-# Use tini as entrypoint for proper signal handling
 ENTRYPOINT ["/sbin/tini", "--"]
 
-# Verify the bot is still writing its runtime heartbeat.
-HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 CMD ["node", "-e", "const fs=require('fs');const p=process.env.HEALTHCHECK_HEARTBEAT_PATH||'/tmp/beatdock-alive';try{const s=fs.statSync(p);process.exit(Date.now()-s.mtimeMs<120000?0:1)}catch{process.exit(1)}"]
+# Unhealthy once the bot stops rewriting its heartbeat file.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+    CMD [ $(($(date +%s) - $(stat -c %Y "${HEALTHCHECK_HEARTBEAT_PATH:-/tmp/beatdock-alive}" || echo 0))) -lt 120 ]
 
-# Start the application
-CMD ["node", "src/index.js"]
+CMD ["./beatdock"]

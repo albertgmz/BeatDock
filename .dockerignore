@@ -5,6 +5,9 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
+# Local data
+data/
+
 # Environment files
 .env
 .env.*

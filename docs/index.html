@@ -1,456 +1,289 @@
-<!DOCTYPE html>
+<!doctype html>
+<!--
+  BeatDock 3.0 public site, v3. Style base chosen by the owner: Geniestudio on Refero
+  https://styles.refero.design/style/2ffd50d4-93b7-4acf-9bc2-e86e61b63f27
+  Motion ideas (rebuilt in vanilla CSS/JS, no dependencies):
+  - Split text entrance: https://reactbits.dev/text-animations/split-text
+  - Scroll reveal (words light up while scrolling): https://reactbits.dev/text-animations/scroll-reveal
+  - Scroll velocity rows: https://reactbits.dev/text-animations/scroll-velocity
+  - Rotating text: https://reactbits.dev/text-animations/rotating-text
+  - Click spark: https://reactbits.dev/animations/click-spark
+  - Stacking cards on scroll, floating objects: scrolltide free templates https://scrolltide.co/free
+  Everything moves with transform/opacity only and stops under prefers-reduced-motion.
+-->
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>BeatDock — Discord Music Bot</title>
-  <meta name="description" content="A modern, open-source Discord music bot powered by Lavalink. Play from YouTube, SoundCloud, Spotify, and more.">
-  <meta property="og:title" content="BeatDock — Discord Music Bot">
-  <meta property="og:description" content="A modern, open-source Discord music bot powered by Lavalink. Simple to deploy, easy to use.">
-  <meta property="og:image" content="wallpaper.avif">
-  <meta property="og:type" content="website">
-  <meta name="theme-color" content="#0099FF">
-  <link rel="icon" type="image/avif" href="wallpaper.avif">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BeatDock 3.0: the Discord music bot you host yourself</title>
+<meta name="description" content="BeatDock is an open-source Discord music bot you host with Docker. Version 3.0 runs as one compiled binary on Bun, stays in voice 24/7 and brings the music back when Lavalink restarts.">
+<meta name="theme-color" content="#EBF5FF">
+<meta property="og:title" content="BeatDock 3.0: the Discord music bot you host yourself">
+<meta property="og:description" content="Open-source Discord music bot. One binary on Bun, 24/7 mode, and the music comes back when Lavalink restarts.">
+<meta property="og:image" content="assets/og.jpg">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- General Sans (Fontshare, free) stands in for the style's Aeonik; Geist is the style's own UI font -->
+<link href="https://api.fontshare.com/v2/css?f[]=general-sans@500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script>if(!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.classList.add('motion')</script>
+<link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body data-invite-url="">
+<div class="page-sky" aria-hidden="true"><i class="blob p1"></i><i class="blob p2"></i><i class="blob p3"></i></div>
+<div class="scatter" aria-hidden="true"></div>
+<a class="skip" href="#main">Skip to content</a>
+<div id="announce" class="sr" aria-live="polite"></div>
 
-  <!-- Navbar -->
-  <nav class="navbar" id="navbar">
-    <div class="container navbar__inner">
-      <a href="#" class="navbar__brand">
-        <img src="wallpaper.avif" alt="BeatDock" class="navbar__logo">
-        <span class="navbar__name">BeatDock</span>
-      </a>
-      <div class="navbar__links" id="nav-links">
-        <a href="#features">Features</a>
-        <a href="#commands">Commands</a>
-        <a href="#quick-start">Quick Start</a>
-        <a href="#setup-guide">Setup Guide</a>
-        <a href="https://github.com/albertgmz/BeatDock" target="_blank" rel="noopener">GitHub</a>
-      </div>
-      <div class="navbar__actions">
-        <!-- Public bot instance disabled -->
-        <button class="navbar__hamburger" id="hamburger" aria-label="Toggle menu">
-          <span></span>
-          <span></span>
-          <span></span>
-        </button>
-      </div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <!-- source logos: Simple Icons, CC0 (https://simpleicons.org) -->
+  <symbol id="s-youtube" viewBox="0 0 24 24"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></symbol>
+  <symbol id="s-soundcloud" viewBox="0 0 24 24"><path d="M23.999 14.165c-.052 1.796-1.612 3.169-3.4 3.169h-8.18a.68.68 0 0 1-.675-.683V7.862a.747.747 0 0 1 .452-.724s.75-.513 2.333-.513a5.364 5.364 0 0 1 2.763.755 5.433 5.433 0 0 1 2.57 3.54c.282-.08.574-.121.868-.12.884 0 1.73.358 2.347.992s.948 1.49.922 2.373ZM10.721 8.421c.247 2.98.427 5.697 0 8.672a.264.264 0 0 1-.53 0c-.395-2.946-.22-5.718 0-8.672a.264.264 0 0 1 .53 0ZM9.072 9.448c.285 2.659.37 4.986-.006 7.655a.277.277 0 0 1-.55 0c-.331-2.63-.256-5.02 0-7.655a.277.277 0 0 1 .556 0Zm-1.663-.257c.27 2.726.39 5.171 0 7.904a.266.266 0 0 1-.532 0c-.38-2.69-.257-5.21 0-7.904a.266.266 0 0 1 .532 0Zm-1.647.77a26.108 26.108 0 0 1-.008 7.147.272.272 0 0 1-.542 0 27.955 27.955 0 0 1 0-7.147.275.275 0 0 1 .55 0Zm-1.67 1.769c.421 1.865.228 3.5-.029 5.388a.257.257 0 0 1-.514 0c-.21-1.858-.398-3.549 0-5.389a.272.272 0 0 1 .543 0Zm-1.655-.273c.388 1.897.26 3.508-.01 5.412-.026.28-.514.283-.54 0-.244-1.878-.347-3.54-.01-5.412a.283.283 0 0 1 .56 0Zm-1.668.911c.4 1.268.257 2.292-.026 3.572a.257.257 0 0 1-.514 0c-.241-1.262-.354-2.312-.023-3.572a.283.283 0 0 1 .563 0Z"/></symbol>
+  <symbol id="s-bandcamp" viewBox="0 0 24 24"><path d="M0 18.75l7.437-13.5H24l-7.438 13.5H0z"/></symbol>
+  <symbol id="s-twitch" viewBox="0 0 24 24"><path d="M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z"/></symbol>
+  <symbol id="s-spotify" viewBox="0 0 24 24"><path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="3"/><path d="M15 9V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v5a3 3 0 0 0 3 3h2"/></g></symbol>
+</svg>
+
+<header class="nav" id="nav">
+  <nav class="nav-in" aria-label="Main">
+    <a class="logo" href="#top"><img src="avatar-512.png" width="512" height="512" alt=""><span>BeatDock</span></a>
+    <ul class="nav-links">
+      <li><a href="#features">What's new</a></li>
+      <li><a href="#commands">Commands</a></li>
+      <li><a href="https://github.com/albertgmz/BeatDock">GitHub</a></li>
+    </ul>
+    <a class="btn btn-sm js-invite" href="#" hidden>Add to Discord</a>
+    <a class="btn btn-sm" href="#deploy">Deploy</a>
+    <button class="burger" id="burger" type="button" aria-expanded="false" aria-controls="mnav" aria-label="Menu"><span></span></button>
+    <div class="mnav" id="mnav" hidden>
+      <a href="#features">What's new</a>
+      <a href="#commands">Commands</a>
+      <a href="#deploy">Deploy</a>
+      <a href="https://github.com/albertgmz/BeatDock">GitHub</a>
+      <a class="btn js-invite" href="#" hidden>Add to Discord</a>
     </div>
   </nav>
+</header>
 
-  <!-- Hero -->
-  <section class="hero" id="hero">
-    <div class="hero__overlay"></div>
-    <div class="container hero__inner">
-      <h1 class="hero__title">Your server's soundtrack, handled.</h1>
-      <p class="hero__subtitle">A Discord music bot powered by Lavalink. Simple to deploy, easy to use.</p>
-      <div class="hero__actions">
-        <!-- Public bot instance disabled -->
-        <a href="https://github.com/albertgmz/BeatDock" class="btn btn--primary btn--lg" target="_blank" rel="noopener">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg>
-          View on GitHub
-        </a>
+<main id="main">
+  <section class="hero" id="top" aria-labelledby="hero-h" data-tone="#EBF5FF">
+    <div class="sky" aria-hidden="true"><i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i><i class="blob b4"></i><svg class="waves" viewBox="0 0 2400 200" preserveAspectRatio="none"><path d="M0,70.0 L10,75.4 L20,80.6 L30,85.3 L40,89.3 L50,92.5 L60,94.7 L70,95.9 L80,95.9 L90,94.7 L100,92.5 L110,89.3 L120,85.3 L130,80.6 L140,75.4 L150,70.0 L160,64.6 L170,59.4 L180,54.7 L190,50.7 L200,47.5 L210,45.3 L220,44.1 L230,44.1 L240,45.3 L250,47.5 L260,50.7 L270,54.7 L280,59.4 L290,64.6 L300,70.0 L310,75.4 L320,80.6 L330,85.3 L340,89.3 L350,92.5 L360,94.7 L370,95.9 L380,95.9 L390,94.7 L400,92.5 L410,89.3 L420,85.3 L430,80.6 L440,75.4 L450,70.0 L460,64.6 L470,59.4 L480,54.7 L490,50.7 L500,47.5 L510,45.3 L520,44.1 L530,44.1 L540,45.3 L550,47.5 L560,50.7 L570,54.7 L580,59.4 L590,64.6 L600,70.0 L610,75.4 L620,80.6 L630,85.3 L640,89.3 L650,92.5 L660,94.7 L670,95.9 L680,95.9 L690,94.7 L700,92.5 L710,89.3 L720,85.3 L730,80.6 L740,75.4 L750,70.0 L760,64.6 L770,59.4 L780,54.7 L790,50.7 L800,47.5 L810,45.3 L820,44.1 L830,44.1 L840,45.3 L850,47.5 L860,50.7 L870,54.7 L880,59.4 L890,64.6 L900,70.0 L910,75.4 L920,80.6 L930,85.3 L940,89.3 L950,92.5 L960,94.7 L970,95.9 L980,95.9 L990,94.7 L1000,92.5 L1010,89.3 L1020,85.3 L1030,80.6 L1040,75.4 L1050,70.0 L1060,64.6 L1070,59.4 L1080,54.7 L1090,50.7 L1100,47.5 L1110,45.3 L1120,44.1 L1130,44.1 L1140,45.3 L1150,47.5 L1160,50.7 L1170,54.7 L1180,59.4 L1190,64.6 L1200,70.0 L1210,75.4 L1220,80.6 L1230,85.3 L1240,89.3 L1250,92.5 L1260,94.7 L1270,95.9 L1280,95.9 L1290,94.7 L1300,92.5 L1310,89.3 L1320,85.3 L1330,80.6 L1340,75.4 L1350,70.0 L1360,64.6 L1370,59.4 L1380,54.7 L1390,50.7 L1400,47.5 L1410,45.3 L1420,44.1 L1430,44.1 L1440,45.3 L1450,47.5 L1460,50.7 L1470,54.7 L1480,59.4 L1490,64.6 L1500,70.0 L1510,75.4 L1520,80.6 L1530,85.3 L1540,89.3 L1550,92.5 L1560,94.7 L1570,95.9 L1580,95.9 L1590,94.7 L1600,92.5 L1610,89.3 L1620,85.3 L1630,80.6 L1640,75.4 L1650,70.0 L1660,64.6 L1670,59.4 L1680,54.7 L1690,50.7 L1700,47.5 L1710,45.3 L1720,44.1 L1730,44.1 L1740,45.3 L1750,47.5 L1760,50.7 L1770,54.7 L1780,59.4 L1790,64.6 L1800,70.0 L1810,75.4 L1820,80.6 L1830,85.3 L1840,89.3 L1850,92.5 L1860,94.7 L1870,95.9 L1880,95.9 L1890,94.7 L1900,92.5 L1910,89.3 L1920,85.3 L1930,80.6 L1940,75.4 L1950,70.0 L1960,64.6 L1970,59.4 L1980,54.7 L1990,50.7 L2000,47.5 L2010,45.3 L2020,44.1 L2030,44.1 L2040,45.3 L2050,47.5 L2060,50.7 L2070,54.7 L2080,59.4 L2090,64.6 L2100,70.0 L2110,75.4 L2120,80.6 L2130,85.3 L2140,89.3 L2150,92.5 L2160,94.7 L2170,95.9 L2180,95.9 L2190,94.7 L2200,92.5 L2210,89.3 L2220,85.3 L2230,80.6 L2240,75.4 L2250,70.0 L2260,64.6 L2270,59.4 L2280,54.7 L2290,50.7 L2300,47.5 L2310,45.3 L2320,44.1 L2330,44.1 L2340,45.3 L2350,47.5 L2360,50.7 L2370,54.7 L2380,59.4 L2390,64.6 L2400,70.0" opacity="0.5"/><path d="M0,115.4 L10,116.0 L20,115.8 L30,115.0 L40,113.5 L50,111.4 L60,108.8 L70,105.9 L80,102.6 L90,99.3 L100,96.0 L110,92.9 L120,90.0 L130,87.7 L140,85.8 L150,84.6 L160,84.0 L170,84.2 L180,85.0 L190,86.5 L200,88.6 L210,91.2 L220,94.1 L230,97.4 L240,100.7 L250,104.0 L260,107.1 L270,110.0 L280,112.3 L290,114.2 L300,115.4 L310,116.0 L320,115.8 L330,115.0 L340,113.5 L350,111.4 L360,108.8 L370,105.9 L380,102.6 L390,99.3 L400,96.0 L410,92.9 L420,90.0 L430,87.7 L440,85.8 L450,84.6 L460,84.0 L470,84.2 L480,85.0 L490,86.5 L500,88.6 L510,91.2 L520,94.1 L530,97.4 L540,100.7 L550,104.0 L560,107.1 L570,110.0 L580,112.3 L590,114.2 L600,115.4 L610,116.0 L620,115.8 L630,115.0 L640,113.5 L650,111.4 L660,108.8 L670,105.9 L680,102.6 L690,99.3 L700,96.0 L710,92.9 L720,90.0 L730,87.7 L740,85.8 L750,84.6 L760,84.0 L770,84.2 L780,85.0 L790,86.5 L800,88.6 L810,91.2 L820,94.1 L830,97.4 L840,100.7 L850,104.0 L860,107.1 L870,110.0 L880,112.3 L890,114.2 L900,115.4 L910,116.0 L920,115.8 L930,115.0 L940,113.5 L950,111.4 L960,108.8 L970,105.9 L980,102.6 L990,99.3 L1000,96.0 L1010,92.9 L1020,90.0 L1030,87.7 L1040,85.8 L1050,84.6 L1060,84.0 L1070,84.2 L1080,85.0 L1090,86.5 L1100,88.6 L1110,91.2 L1120,94.1 L1130,97.4 L1140,100.7 L1150,104.0 L1160,107.1 L1170,110.0 L1180,112.3 L1190,114.2 L1200,115.4 L1210,116.0 L1220,115.8 L1230,115.0 L1240,113.5 L1250,111.4 L1260,108.8 L1270,105.9 L1280,102.6 L1290,99.3 L1300,96.0 L1310,92.9 L1320,90.0 L1330,87.7 L1340,85.8 L1350,84.6 L1360,84.0 L1370,84.2 L1380,85.0 L1390,86.5 L1400,88.6 L1410,91.2 L1420,94.1 L1430,97.4 L1440,100.7 L1450,104.0 L1460,107.1 L1470,110.0 L1480,112.3 L1490,114.2 L1500,115.4 L1510,116.0 L1520,115.8 L1530,115.0 L1540,113.5 L1550,111.4 L1560,108.8 L1570,105.9 L1580,102.6 L1590,99.3 L1600,96.0 L1610,92.9 L1620,90.0 L1630,87.7 L1640,85.8 L1650,84.6 L1660,84.0 L1670,84.2 L1680,85.0 L1690,86.5 L1700,88.6 L1710,91.2 L1720,94.1 L1730,97.4 L1740,100.7 L1750,104.0 L1760,107.1 L1770,110.0 L1780,112.3 L1790,114.2 L1800,115.4 L1810,116.0 L1820,115.8 L1830,115.0 L1840,113.5 L1850,111.4 L1860,108.8 L1870,105.9 L1880,102.6 L1890,99.3 L1900,96.0 L1910,92.9 L1920,90.0 L1930,87.7 L1940,85.8 L1950,84.6 L1960,84.0 L1970,84.2 L1980,85.0 L1990,86.5 L2000,88.6 L2010,91.2 L2020,94.1 L2030,97.4 L2040,100.7 L2050,104.0 L2060,107.1 L2070,110.0 L2080,112.3 L2090,114.2 L2100,115.4 L2110,116.0 L2120,115.8 L2130,115.0 L2140,113.5 L2150,111.4 L2160,108.8 L2170,105.9 L2180,102.6 L2190,99.3 L2200,96.0 L2210,92.9 L2220,90.0 L2230,87.7 L2240,85.8 L2250,84.6 L2260,84.0 L2270,84.2 L2280,85.0 L2290,86.5 L2300,88.6 L2310,91.2 L2320,94.1 L2330,97.4 L2340,100.7 L2350,104.0 L2360,107.1 L2370,110.0 L2380,112.3 L2390,114.2 L2400,115.4" opacity="0.35"/><path d="M0,143.0 L10,137.3 L20,130.8 L30,123.8 L40,116.7 L50,109.8 L60,103.3 L70,97.5 L80,92.7 L90,89.1 L100,86.8 L110,86.0 L120,86.7 L130,88.8 L140,92.3 L150,97.0 L160,102.7 L170,109.2 L180,116.2 L190,123.3 L200,130.2 L210,136.7 L220,142.5 L230,147.3 L240,150.9 L250,153.2 L260,154.0 L270,153.3 L280,151.2 L290,147.7 L300,143.0 L310,137.3 L320,130.8 L330,123.8 L340,116.7 L350,109.8 L360,103.3 L370,97.5 L380,92.7 L390,89.1 L400,86.8 L410,86.0 L420,86.7 L430,88.8 L440,92.3 L450,97.0 L460,102.7 L470,109.2 L480,116.2 L490,123.3 L500,130.2 L510,136.7 L520,142.5 L530,147.3 L540,150.9 L550,153.2 L560,154.0 L570,153.3 L580,151.2 L590,147.7 L600,143.0 L610,137.3 L620,130.8 L630,123.8 L640,116.7 L650,109.8 L660,103.3 L670,97.5 L680,92.7 L690,89.1 L700,86.8 L710,86.0 L720,86.7 L730,88.8 L740,92.3 L750,97.0 L760,102.7 L770,109.2 L780,116.2 L790,123.3 L800,130.2 L810,136.7 L820,142.5 L830,147.3 L840,150.9 L850,153.2 L860,154.0 L870,153.3 L880,151.2 L890,147.7 L900,143.0 L910,137.3 L920,130.8 L930,123.8 L940,116.7 L950,109.8 L960,103.3 L970,97.5 L980,92.7 L990,89.1 L1000,86.8 L1010,86.0 L1020,86.7 L1030,88.8 L1040,92.3 L1050,97.0 L1060,102.7 L1070,109.2 L1080,116.2 L1090,123.3 L1100,130.2 L1110,136.7 L1120,142.5 L1130,147.3 L1140,150.9 L1150,153.2 L1160,154.0 L1170,153.3 L1180,151.2 L1190,147.7 L1200,143.0 L1210,137.3 L1220,130.8 L1230,123.8 L1240,116.7 L1250,109.8 L1260,103.3 L1270,97.5 L1280,92.7 L1290,89.1 L1300,86.8 L1310,86.0 L1320,86.7 L1330,88.8 L1340,92.3 L1350,97.0 L1360,102.7 L1370,109.2 L1380,116.2 L1390,123.3 L1400,130.2 L1410,136.7 L1420,142.5 L1430,147.3 L1440,150.9 L1450,153.2 L1460,154.0 L1470,153.3 L1480,151.2 L1490,147.7 L1500,143.0 L1510,137.3 L1520,130.8 L1530,123.8 L1540,116.7 L1550,109.8 L1560,103.3 L1570,97.5 L1580,92.7 L1590,89.1 L1600,86.8 L1610,86.0 L1620,86.7 L1630,88.8 L1640,92.3 L1650,97.0 L1660,102.7 L1670,109.2 L1680,116.2 L1690,123.3 L1700,130.2 L1710,136.7 L1720,142.5 L1730,147.3 L1740,150.9 L1750,153.2 L1760,154.0 L1770,153.3 L1780,151.2 L1790,147.7 L1800,143.0 L1810,137.3 L1820,130.8 L1830,123.8 L1840,116.7 L1850,109.8 L1860,103.3 L1870,97.5 L1880,92.7 L1890,89.1 L1900,86.8 L1910,86.0 L1920,86.7 L1930,88.8 L1940,92.3 L1950,97.0 L1960,102.7 L1970,109.2 L1980,116.2 L1990,123.3 L2000,130.2 L2010,136.7 L2020,142.5 L2030,147.3 L2040,150.9 L2050,153.2 L2060,154.0 L2070,153.3 L2080,151.2 L2090,147.7 L2100,143.0 L2110,137.3 L2120,130.8 L2130,123.8 L2140,116.7 L2150,109.8 L2160,103.3 L2170,97.5 L2180,92.7 L2190,89.1 L2200,86.8 L2210,86.0 L2220,86.7 L2230,88.8 L2240,92.3 L2250,97.0 L2260,102.7 L2270,109.2 L2280,116.2 L2290,123.3 L2300,130.2 L2310,136.7 L2320,142.5 L2330,147.3 L2340,150.9 L2350,153.2 L2360,154.0 L2370,153.3 L2380,151.2 L2390,147.7 L2400,143.0" opacity="0.22"/></svg></div>
+    <div class="float f-vinyl" data-depth="40"><img class="bob spin" style="--t:6s;--dx:18px;--s:24s" src="assets/objects/vinyl.webp" width="400" height="398" alt=""></div>
+    <div class="float f-note" data-depth="-48"><img class="bob" style="--t:4.6s;--dx:14px;--r0:-6deg;--r1:22deg" src="assets/objects/note.webp" width="356" height="400" alt=""></div>
+    <div class="float f-cloud" data-depth="22"><img class="bob" style="--t:8s;--dx:40px;--r0:-3deg;--r1:3deg" src="assets/objects/cloud.webp" width="400" height="243" alt=""></div>
+    <div class="float f-cassette" data-depth="-34"><img class="bob" style="--t:5.4s;--dx:16px;--r0:-4deg;--r1:20deg" src="assets/objects/cassette.webp" width="400" height="323" alt=""></div>
+    <div class="wrap">
+      <h1 id="hero-h" data-split>The music bot <span class="chips" aria-hidden="true"><img src="avatar-512.png" width="512" height="512" alt=""><img src="assets/objects/vinyl.webp" width="400" height="398" alt=""></span> you host yourself</h1>
+      <p class="sub later" style="--d:.55s">BeatDock fills your Discord voice channels with YouTube, SoundCloud, Bandcamp and Twitch. Version 3.0 runs as one small binary, stays in voice all night, and brings the music back when Lavalink restarts.</p>
+      <div class="ctas later" style="--d:.7s">
+        <a class="btn" href="#deploy" data-copy><svg aria-hidden="true"><use href="#i-copy"/></svg><span class="lbl">Deploy in 60 seconds</span></a>
+        <a class="tlink" href="https://github.com/albertgmz/BeatDock">Star it on GitHub</a>
+        <a class="btn btn-soft js-invite" href="#" hidden>Add to Discord</a>
       </div>
-      <div class="hero__badges">
-        <span class="badge">v2.11.0</span>
-        <span class="badge">Apache-2.0</span>
-        <span class="badge">Docker Ready</span>
-      </div>
-    </div>
-  </section>
+      <p class="fine later" style="--d:.85s">Free and open source, Apache-2.0. <a href="https://github.com/albertgmz/BeatDock/releases">Version 3.0.0</a>.</p>
 
-  <!-- Features -->
-  <section class="section" id="features">
-    <div class="container">
-      <h2 class="section__title fade-in">Features</h2>
-      <p class="section__subtitle fade-in">Everything you need for music in Discord.</p>
-      <div class="features__grid">
-
-        <div class="card fade-in">
-          <div class="card__icon">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
-          </div>
-          <h3 class="card__title">Multi-Platform Playback</h3>
-          <p class="card__description">YouTube, SoundCloud, Bandcamp, Twitch, and Vimeo — all supported out of the box.</p>
-        </div>
-
-        <div class="card fade-in">
-          <div class="card__icon">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
-          </div>
-          <h3 class="card__title">Spotify Support</h3>
-          <p class="card__description">Search Spotify tracks and playlists, resolved seamlessly via YouTube.</p>
-        </div>
-
-        <div class="card fade-in">
-          <div class="card__icon">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.4"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.4"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/><circle cx="12" cy="12" r="2"/></svg>
-          </div>
-          <h3 class="card__title">Autoplay Mode</h3>
-          <p class="card__description">Never let the music stop. Autoplay queues related tracks automatically.</p>
-        </div>
-
-        <div class="card fade-in">
-          <div class="card__icon">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15V6"/><path d="M18.5 18a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"/><path d="M12 12H3"/><path d="M16 6H3"/><path d="M12 18H3"/></svg>
-          </div>
-          <h3 class="card__title">Queue Management</h3>
-          <p class="card__description">Shuffle, loop, play-next, and full queue control at your fingertips.</p>
-        </div>
-
-        <div class="card fade-in">
-          <div class="card__icon">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-          </div>
-          <h3 class="card__title">Interactive Search</h3>
-          <p class="card__description">Browse search results and pick the exact track you want to play.</p>
-        </div>
-
-        <div class="card fade-in">
-          <div class="card__icon">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg>
-          </div>
-          <h3 class="card__title">Multi-Language</h3>
-          <p class="card__description">Available in English, Spanish, Turkish, and Italian.</p>
-        </div>
-
-        <div class="card fade-in">
-          <div class="card__icon">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg>
-          </div>
-          <h3 class="card__title">Access Control</h3>
-          <p class="card__description">Role-based permissions to control who can use the bot.</p>
-        </div>
-
-        <div class="card fade-in">
-          <div class="card__icon">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
-          </div>
-          <h3 class="card__title">Docker Deployment</h3>
-          <p class="card__description">One command to deploy. Pre-built images, no host dependencies.</p>
-        </div>
-
-        <div class="card fade-in">
-          <div class="card__icon">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/></svg>
-          </div>
-          <h3 class="card__title">Public Lavalink Fallback</h3>
-          <p class="card__description">No self-hosted server needed. Auto-connects to free public Lavalink nodes.</p>
-        </div>
-
-        <div class="card fade-in">
-          <div class="card__icon">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
-          </div>
-          <h3 class="card__title">YouTube Token Auto-Refresh</h3>
-          <p class="card__description">Fresh poTokens pushed to Lavalink automatically, so non-music videos and autoplay keep working. No Google account or API key. Self-hosted stacks only.</p>
-        </div>
-
+      <div class="stage later" style="--d:.5s" id="stage">
+        <i class="ring r1" aria-hidden="true"></i><i class="ring r2" aria-hidden="true"></i>
+        <div class="orb o-speaker" data-depth="44"><img class="bob" style="--t:5s;--dx:14px;--r0:-14deg;--r1:12deg" src="assets/objects/speaker.webp" width="393" height="400" alt=""></div>
+        <div class="orb o-moon" data-depth="-40"><img class="bob" style="--t:6.4s;--dx:16px;--r0:-18deg;--r1:8deg" src="assets/objects/moon.webp" width="385" height="400" alt=""></div>
+        <div class="orb o-note" data-depth="56"><img class="bob" style="--t:4.2s;--dx:12px;--r0:-12deg;--r1:20deg" src="assets/objects/note.webp" width="356" height="400" alt=""></div>
+        <div class="orb o-vinyl" data-depth="-60"><img class="bob spin" style="--t:5.6s;--dx:14px;--s:16s" src="assets/objects/vinyl.webp" width="400" height="398" alt=""></div>
+        <div class="mascot" data-depth="10"><img src="assets/mascot/hero.webp" width="1016" height="1200" alt="The BeatDock mascot, a violet robot with teal headphones, waving" fetchpriority="high"></div>
       </div>
     </div>
   </section>
 
-  <!-- Commands -->
-  <section class="section section--alt" id="commands">
-    <div class="container">
-      <h2 class="section__title fade-in">Commands</h2>
-      <p class="section__subtitle fade-in">Simple slash commands. Nothing to memorize.</p>
-      <div class="commands__grid">
-        <div class="command fade-in"><code class="command__name">/play <span>&lt;query&gt;</span></code><span class="command__desc">Play a song or add to queue</span></div>
-        <div class="command fade-in"><code class="command__name">/search <span>&lt;query&gt;</span></code><span class="command__desc">Search and select tracks</span></div>
-        <div class="command fade-in"><code class="command__name">/pause</code><span class="command__desc">Pause or resume playback</span></div>
-        <div class="command fade-in"><code class="command__name">/skip</code><span class="command__desc">Skip to next track</span></div>
-        <div class="command fade-in"><code class="command__name">/back</code><span class="command__desc">Go to previous track</span></div>
-        <div class="command fade-in"><code class="command__name">/stop</code><span class="command__desc">Stop and disconnect</span></div>
-        <div class="command fade-in"><code class="command__name">/queue</code><span class="command__desc">View the current queue</span></div>
-        <div class="command fade-in"><code class="command__name">/shuffle</code><span class="command__desc">Shuffle the queue</span></div>
-        <div class="command fade-in"><code class="command__name">/autoplay</code><span class="command__desc">Toggle autoplay mode</span></div>
-        <div class="command fade-in"><code class="command__name">/loop</code><span class="command__desc">Toggle loop mode</span></div>
-        <div class="command fade-in"><code class="command__name">/clear</code><span class="command__desc">Clear the queue</span></div>
-        <div class="command fade-in"><code class="command__name">/volume <span>&lt;1-100&gt;</span></code><span class="command__desc">Set playback volume</span></div>
-        <div class="command fade-in"><code class="command__name">/lyrics</code><span class="command__desc">Show lyrics for current song</span></div>
-        <div class="command fade-in"><code class="command__name">/filter</code><span class="command__desc">Apply audio effects and EQ</span></div>
-        <div class="command fade-in"><code class="command__name">/nowplaying</code><span class="command__desc">Current track info</span></div>
-        <div class="command fade-in"><code class="command__name">/invite</code><span class="command__desc">Get bot invite link</span></div>
-        <div class="command fade-in"><code class="command__name">/about</code><span class="command__desc">Bot info and stats</span></div>
+  <section class="rows" aria-labelledby="src-h">
+    <h2 class="rows-h rv" id="src-h">Plays from</h2>
+    <ul class="sr">
+      <li>YouTube</li><li>SoundCloud</li><li>Bandcamp</li><li>Twitch</li><li>Spotify, optional: needs a Spotify app key</li>
+    </ul>
+    <div class="row" data-speed="-0.35" aria-hidden="true"><span><svg aria-hidden="true"><use href="#s-youtube"/></svg>YouTube</span><span><svg aria-hidden="true"><use href="#s-soundcloud"/></svg>SoundCloud</span><span><svg aria-hidden="true"><use href="#s-bandcamp"/></svg>Bandcamp</span><span><svg aria-hidden="true"><use href="#s-twitch"/></svg>Twitch</span><span><svg aria-hidden="true"><use href="#s-spotify"/></svg>Spotify<em>optional</em></span><span><svg aria-hidden="true"><use href="#s-youtube"/></svg>YouTube</span><span><svg aria-hidden="true"><use href="#s-soundcloud"/></svg>SoundCloud</span><span><svg aria-hidden="true"><use href="#s-bandcamp"/></svg>Bandcamp</span><span><svg aria-hidden="true"><use href="#s-twitch"/></svg>Twitch</span><span><svg aria-hidden="true"><use href="#s-spotify"/></svg>Spotify<em>optional</em></span></div>
+    <div class="row ghost" data-speed="0.35" aria-hidden="true"><span><svg aria-hidden="true"><use href="#s-twitch"/></svg>Twitch</span><span><svg aria-hidden="true"><use href="#s-spotify"/></svg>Spotify<em>optional</em></span><span><svg aria-hidden="true"><use href="#s-youtube"/></svg>YouTube</span><span><svg aria-hidden="true"><use href="#s-soundcloud"/></svg>SoundCloud</span><span><svg aria-hidden="true"><use href="#s-bandcamp"/></svg>Bandcamp</span><span><svg aria-hidden="true"><use href="#s-twitch"/></svg>Twitch</span><span><svg aria-hidden="true"><use href="#s-spotify"/></svg>Spotify<em>optional</em></span><span><svg aria-hidden="true"><use href="#s-youtube"/></svg>YouTube</span><span><svg aria-hidden="true"><use href="#s-soundcloud"/></svg>SoundCloud</span><span><svg aria-hidden="true"><use href="#s-bandcamp"/></svg>Bandcamp</span></div>
+    <p class="rows-note rv">Spotify is optional: add a Spotify app key and BeatDock finds each song on YouTube.</p>
+  </section>
+
+  <section class="sec" aria-label="Self-healing" data-tone="#EBF5FF">
+    <div class="side r" style="top:90px;--w:230px" data-depth="18"><img class="bob" style="--t:7s;--dx:14px;--r0:-12deg;--r1:12deg" src="assets/mascot/fix.webp" width="1012" height="1200" alt="" loading="lazy"></div>
+    <div class="wrap">
+      <p class="lit" data-lit>Lavalink restarts. Lavalink freezes. A track gets stuck. <span class="hl">BeatDock reconnects, the music comes back,</span> and it keeps trying for as long as it takes. Your server just hears the next song.</p>
+    </div>
+  </section>
+
+  <section class="sec" id="features" aria-labelledby="feat-h" data-tone="#F3F0FF">
+    <div class="wrap">
+      <div class="head rv">
+        <h2 id="feat-h">New in 3.0</h2>
+        <p class="sub">Rewritten in TypeScript on Bun, so the music outlasts everything around it.</p>
+      </div>
+      <div class="stack">
+        <article class="card c-butter">
+          <div><span class="kicker">/247</span><h3>The party doesn't end when the queue does.</h3><p>Turn on 24/7 mode and BeatDock stays in the channel all night, ready for whoever drops in next.</p></div>
+          <img class="pose" src="assets/mascot/night.webp" width="1086" height="1200" alt="" loading="lazy">
+        </article>
+        <article class="card c-mint">
+          <div><span class="kicker">self-healing</span><h3>Lavalink went down. Nobody noticed.</h3><p>It reconnects after restarts and freezes, a watchdog unsticks playback that hangs, and the song carries on.</p></div>
+          <img class="pose" src="assets/mascot/fix.webp" width="1012" height="1200" alt="" loading="lazy">
+        </article>
+        <article class="card c-lav">
+          <div><span class="kicker">/status</span><h3>"Is the bot okay?" Ask it.</h3><p>Bot, Lavalink and the YouTube token, checked in one command. Any member can run it.</p></div>
+          <div class="big-cmd" aria-hidden="true"><span>/</span>status</div>
+        </article>
+        <article class="card c-powder">
+          <div><span class="kicker">/filter</span><h3>Make it sound like</h3>
+            <span class="rot" aria-hidden="true"><ul id="rot"><li>bass boost</li><li>nightcore</li><li>vaporwave</li><li>8D audio</li><li>karaoke</li><li>bass boost</li></ul></span>
+            <span class="rot filters-static" aria-hidden="true">bass boost, nightcore, vaporwave, 8D audio or karaoke.</span>
+            <span class="sr">Filters include bass boost, nightcore, vaporwave, 8D audio and karaoke.</span>
+            <p>Audio effects and EQ presets, applied to the song that is playing.</p></div>
+          <img class="pose" src="assets/mascot/dj.webp" width="987" height="1200" alt="" loading="lazy">
+        </article>
       </div>
     </div>
   </section>
 
-  <!-- Quick Start -->
-  <section class="section" id="quick-start">
-    <div class="container">
-      <h2 class="section__title fade-in">Get Started in 3 Steps</h2>
-      <p class="section__subtitle fade-in">From zero to music in under a minute.</p>
-      <div class="steps">
-        <div class="step fade-in">
-          <div class="step__number">1</div>
-          <h3 class="step__title">Create a Bot Token</h3>
-          <p class="step__desc">Head to the <a href="https://discord.com/developers/applications" target="_blank" rel="noopener">Discord Developer Portal</a> and create a new application. Enable all Privileged Gateway Intents.</p>
+  <section class="sec" aria-labelledby="nums-h">
+    <div class="wrap">
+      <div class="numbers rv">
+        <h2 id="nums-h">3.0, counted</h2>
+        <div class="nums">
+          <article class="num n-cmd"><img class="nobj bob" style="--t:6s;--dx:8px;--r0:-8deg;--r1:6deg" src="assets/objects/keycap.webp" width="400" height="388" alt="" loading="lazy">
+            <b class="odo" data-odo>20</b><span class="lbl">slash commands</span>
+            <p class="more">Three are new in 3.0: <code>/history</code>, <code>/status</code> and <code>/247</code>.</p></article>
+          <article class="num n-src"><b class="odo" data-odo>5</b><span class="lbl">places to play from</span>
+            <ul class="pop logos"><li style="--i:0"><svg aria-hidden="true"><use href="#s-youtube"/></svg><span class="sr">YouTube</span></li><li style="--i:1"><svg aria-hidden="true"><use href="#s-soundcloud"/></svg><span class="sr">SoundCloud</span></li><li style="--i:2"><svg aria-hidden="true"><use href="#s-bandcamp"/></svg><span class="sr">Bandcamp</span></li><li style="--i:3"><svg aria-hidden="true"><use href="#s-twitch"/></svg><span class="sr">Twitch</span></li><li style="--i:4"><svg aria-hidden="true"><use href="#s-spotify"/></svg><span class="sr">Spotify (optional)</span></li></ul>
+            <p class="more">Spotify is optional and needs a Spotify app key.</p></article>
+          <article class="num n-lang"><img class="nobj bob" style="--t:5.4s;--dx:6px;--r0:-6deg;--r1:10deg" src="assets/objects/bubble.webp" width="400" height="377" alt="" loading="lazy">
+            <b class="odo" data-odo>5</b><span class="lbl">languages</span>
+            <ul class="pop langs"><li style="--i:0" lang="en">English</li><li style="--i:1" lang="es">Español</li><li style="--i:2" lang="tr">Türkçe</li><li style="--i:3" lang="it">Italiano</li><li style="--i:4" lang="pt-BR">Português</li></ul></article>
+          <article class="num n-bin"><img class="nobj bob" style="--t:6.6s;--dx:6px;--r0:-10deg;--r1:6deg" src="assets/objects/cube.webp" width="390" height="400" alt="" loading="lazy">
+            <b class="odo" data-odo>1</b><span class="lbl">compiled binary</span>
+            <p class="more">Built with Bun. No Node.js in the image.</p></article>
+          <article class="num n-goog"><b class="odo" data-odo>0</b>
+            <div><span class="lbl">Google accounts needed</span><p class="more">YouTube's token refreshes itself. No API key either.</p></div>
+            <img class="nobj bob" style="--t:5.8s;--dx:6px;--r0:-8deg;--r1:8deg" src="assets/objects/lock.webp" width="317" height="400" alt="" loading="lazy"></article>
         </div>
-        <div class="step__connector" aria-hidden="true"></div>
-        <div class="step fade-in">
-          <div class="step__number">2</div>
-          <h3 class="step__title">Deploy with Docker</h3>
-          <p class="step__desc">Create your <code>.env</code> and <code>docker-compose.yml</code>, then run <code>docker compose up -d</code>.</p>
-        </div>
-        <div class="step__connector" aria-hidden="true"></div>
-        <div class="step fade-in">
-          <div class="step__number">3</div>
-          <h3 class="step__title">Play Music</h3>
-          <p class="step__desc">Use <code>/play</code> in any voice channel. BeatDock handles the rest.</p>
-        </div>
-      </div>
-      <p class="steps__cta fade-in">
-        Need more detail? See the <a href="#setup-guide">full setup guide</a> below.
-      </p>
-    </div>
-  </section>
-
-  <!-- Setup Guide -->
-  <section class="section section--alt" id="setup-guide">
-    <div class="container">
-      <h2 class="section__title fade-in">Setup Guide</h2>
-      <p class="section__subtitle fade-in">Everything you need to get BeatDock running on your server.</p>
-
-      <div class="guide">
-
-        <!-- Prerequisites -->
-        <div class="guide__block fade-in">
-          <h3 class="guide__heading">
-            <span class="guide__heading-number">1</span>
-            Prerequisites
-          </h3>
-          <ul class="guide__list">
-            <li>A Discord bot token from the <a href="https://discord.com/developers/applications" target="_blank" rel="noopener">Discord Developer Portal</a></li>
-            <li><a href="https://docs.docker.com/get-docker/" target="_blank" rel="noopener">Docker</a> installed on your server</li>
-          </ul>
-        </div>
-
-        <!-- Discord Developer Portal -->
-        <div class="guide__block fade-in">
-          <h3 class="guide__heading">
-            <span class="guide__heading-number">2</span>
-            Discord Developer Portal Setup
-          </h3>
-          <p class="guide__text">Create a new application, then go to the <strong>Bot</strong> tab and enable all 3 <strong>Privileged Gateway Intents</strong>:</p>
-          <div class="guide__intents">
-            <div class="guide__intent">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
-              Presence Intent
-            </div>
-            <div class="guide__intent">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
-              Server Members Intent
-            </div>
-            <div class="guide__intent">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
-              Message Content Intent
-            </div>
-          </div>
-          <p class="guide__text guide__text--muted">Copy your bot token from this page — you'll need it for the <code>.env</code> file.</p>
-        </div>
-
-        <!-- .env Example -->
-        <div class="guide__block fade-in">
-          <h3 class="guide__heading">
-            <span class="guide__heading-number">3</span>
-            Environment Configuration
-          </h3>
-          <p class="guide__text">Create a <code>.env</code> file. Only <code>TOKEN</code> is required — everything else is optional.</p>
-          <div class="guide__code">
-            <div class="guide__code-header">
-              <span>.env</span>
-            </div>
-            <pre><code># Required
-TOKEN=your_discord_bot_token
-
-# Spotify (optional)
-SPOTIFY_ENABLED=false
-SPOTIFY_CLIENT_ID=
-SPOTIFY_CLIENT_SECRET=
-
-# Playback
-DEFAULT_VOLUME=80
-AUTOPLAY_DEFAULT=false
-DEFAULT_SEARCH_PLATFORM=ytmsearch
-
-# Language: en, es, tr, it
-DEFAULT_LANGUAGE=en
-
-# Access control (optional)
-# ALLOWED_ROLES=role_id_1,role_id_2
-
-# Lavalink (leave commented for public server fallback)
-# LAVALINK_HOST=lavalink
-# LAVALINK_PORT=2333
-# LAVALINK_PASSWORD=youshallnotpass
-
-# YouTube poToken refresh cadence in seconds (self-hosted stack only)
-# POT_REFRESH_INTERVAL=1800
-
-# Timeouts
-QUEUE_EMPTY_DESTROY_MS=30000
-EMPTY_CHANNEL_DESTROY_MS=60000</code></pre>
-          </div>
-        </div>
-
-        <!-- Configuration Reference -->
-        <div class="guide__block fade-in">
-          <h3 class="guide__heading">
-            <span class="guide__heading-number">4</span>
-            Configuration Reference
-          </h3>
-          <div class="guide__table-wrap">
-            <table class="guide__table">
-              <thead>
-                <tr>
-                  <th>Variable</th>
-                  <th>Default</th>
-                  <th>Description</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr><td><code>TOKEN</code></td><td>—</td><td>Discord bot token <strong>(required)</strong></td></tr>
-                <tr><td><code>SPOTIFY_ENABLED</code></td><td><code>false</code></td><td>Enable Spotify search support</td></tr>
-                <tr><td><code>SPOTIFY_CLIENT_ID</code></td><td>—</td><td>Spotify app client ID</td></tr>
-                <tr><td><code>SPOTIFY_CLIENT_SECRET</code></td><td>—</td><td>Spotify app client secret</td></tr>
-                <tr><td><code>DEFAULT_LANGUAGE</code></td><td><code>en</code></td><td>Bot language (en, es, tr, it)</td></tr>
-                <tr><td><code>DEFAULT_VOLUME</code></td><td><code>80</code></td><td>Default playback volume (0–100)</td></tr>
-                <tr><td><code>AUTOPLAY_DEFAULT</code></td><td><code>false</code></td><td>Enable autoplay by default</td></tr>
-                <tr><td><code>AUTOPLAY_TARGET_COUNT</code></td><td><code>25</code></td><td>Related tracks queued when autoplay refills</td></tr>
-                <tr><td><code>ALLOWED_ROLES</code></td><td>—</td><td>Comma-separated role IDs to restrict access</td></tr>
-                <tr><td><code>DEFAULT_SEARCH_PLATFORM</code></td><td><code>ytmsearch</code></td><td>Default search platform</td></tr>
-                <tr><td><code>LAVALINK_PASSWORD</code></td><td><code>youshallnotpass</code></td><td>Lavalink server password</td></tr>
-                <tr><td><code>POT_REFRESH_INTERVAL</code></td><td><code>1800</code></td><td>YouTube poToken refresh cadence in seconds (self-hosted stack only)</td></tr>
-                <tr><td><code>QUEUE_EMPTY_DESTROY_MS</code></td><td><code>30000</code></td><td>Disconnect after queue empties (ms)</td></tr>
-                <tr><td><code>EMPTY_CHANNEL_DESTROY_MS</code></td><td><code>60000</code></td><td>Disconnect from empty channel (ms)</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <!-- Docker Deploy -->
-        <div class="guide__block fade-in">
-          <h3 class="guide__heading">
-            <span class="guide__heading-number">5</span>
-            Deploy
-          </h3>
-          <div class="guide__code">
-            <div class="guide__code-header">
-              <span>Terminal</span>
-            </div>
-            <pre><code>mkdir beatdock && cd beatdock
-
-# Add your .env and docker-compose.yml, then:
-docker compose up -d</code></pre>
-          </div>
-        </div>
-
-        <!-- YouTube poToken Auto-Refresh -->
-        <div class="guide__block fade-in">
-          <h3 class="guide__heading">
-            <span class="guide__heading-number">6</span>
-            YouTube poToken Auto-Refresh
-          </h3>
-          <p class="guide__text">The self-hosted stack ships two extra services: <code>bgutil-provider</code> mints a YouTube <strong>poToken</strong> on your server's own IP, and <code>pot-refresher</code> pushes it to Lavalink's hot-swap route every 30 minutes. This keeps non-music videos and autoplay mixes playable. No Google account, no API key, no manual token pasting.</p>
-          <p class="guide__text">Download <a href="https://github.com/albertgmz/BeatDock/blob/main/scripts/pot-refresher.sh" target="_blank" rel="noopener"><code>scripts/pot-refresher.sh</code></a> into a <code>scripts/</code> folder next to your <code>docker-compose.yml</code>, and tune the cadence with <code>POT_REFRESH_INTERVAL</code> (seconds, default <code>1800</code>). Music keeps playing even if the refresher is temporarily down.</p>
-          <p class="guide__text guide__text--muted">Self-hosted Lavalink only. If BeatDock runs on public Lavalink nodes, tokens are handled by the node operator and this doesn't apply.</p>
-        </div>
-
-        <!-- Managing -->
-        <div class="guide__block fade-in">
-          <h3 class="guide__heading">
-            <span class="guide__heading-number">7</span>
-            Managing the Bot
-          </h3>
-          <div class="guide__code">
-            <div class="guide__code-header">
-              <span>Terminal</span>
-            </div>
-            <pre><code>docker compose logs -f          # View logs
-docker compose restart          # Restart
-docker compose down             # Stop
-docker compose pull && \
-  docker compose up -d \
-  --force-recreate              # Update to latest</code></pre>
-          </div>
-          <p class="guide__text guide__text--muted">No self-hosted Lavalink? No problem — leave the Lavalink variables commented out and BeatDock will automatically connect to free public servers.</p>
-        </div>
-
       </div>
     </div>
   </section>
 
-  <!-- Built With -->
-  <section class="section section--alt" id="built-with">
-    <div class="container">
-      <h2 class="section__title fade-in">Built With</h2>
-      <div class="tech__grid fade-in">
-        <a href="https://discord.js.org/" class="tech__item" target="_blank" rel="noopener">
-          <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/discordjs/discordjs-original.svg" alt="discord.js" class="tech__logo">
-          <span class="tech__name">discord.js</span>
-        </a>
-        <a href="https://github.com/lavalink-devs/Lavalink" class="tech__item" target="_blank" rel="noopener">
-          <div class="tech__logo tech__logo--text">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
-          </div>
-          <span class="tech__name">Lavalink</span>
-        </a>
-        <a href="https://www.docker.com/" class="tech__item" target="_blank" rel="noopener">
-          <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/docker/docker-original.svg" alt="Docker" class="tech__logo">
-          <span class="tech__name">Docker</span>
-        </a>
-        <a href="https://nodejs.org/" class="tech__item" target="_blank" rel="noopener">
-          <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/nodejs/nodejs-original.svg" alt="Node.js" class="tech__logo">
-          <span class="tech__name">Node.js 22+</span>
-        </a>
+  <section class="sec" aria-labelledby="hood-h">
+    <div class="side r" style="top:160px;--w:220px" data-depth="16"><img class="bob" style="--t:7.2s;--dx:14px;--r0:-12deg;--r1:12deg" src="assets/mascot/night.webp" width="1086" height="1200" alt="" loading="lazy"></div>
+    <div class="wrap">
+      <div class="head rv"><h2 id="hood-h">Also new under the hood</h2></div>
+      <div class="hood">
+        <article class="ht w2 t-lav rv"><img class="ico bob" src="assets/icons/server.webp" width="224" height="224" alt="" loading="lazy"><h3>One binary</h3><p>TypeScript compiled by Bun into a single binary. Node.js is gone from the Docker image.</p></article>
+        <article class="ht t-mint rv"><img class="ico bob" src="assets/icons/clock.webp" width="224" height="224" alt="" loading="lazy"><h3>/history</h3><p>The songs your server played recently, kept in SQLite.</p></article>
+        <article class="ht t-but rv"><img class="ico bob" src="assets/icons/play.webp" width="224" height="224" alt="" loading="lazy"><h3>YouTube token</h3><p>The poToken refreshes itself. No Google account and no API key.</p></article>
+        <article class="ht w2 t-pow rv"><img class="ico bob" src="assets/icons/plug.webp" width="224" height="224" alt="" loading="lazy"><h3>Web API</h3><p>Drive the bot from your own scripts, with an OpenAPI document. Off until you set <code>API_TOKEN</code>.</p></article>
+        <article class="ht t-pea rv"><img class="ico bob" src="assets/icons/link.webp" width="224" height="224" alt="" loading="lazy"><h3>Lazy links</h3><p>Paste a link without <code>https://</code> and it still plays.</p></article>
+        <article class="ht t-lav rv"><img class="ico bob" src="assets/icons/warning.webp" width="224" height="224" alt="" loading="lazy"><h3>Clear errors</h3><p>A bad setting stops the bot at startup and names the variable.</p></article>
+        <article class="ht w2 t-mint rv"><img class="ico bob" src="assets/icons/shield.webp" width="224" height="224" alt="" loading="lazy"><h3>Security</h3><p>Fixed a remote code execution bug in the bgutil provider. Lavalink no longer logs tokens.</p></article>
+        <article class="ht w2 t-but rv"><img class="ico bob" src="assets/icons/star.webp" width="224" height="215" alt="" loading="lazy"><h3>Everything from 2.x is still there</h3><ul><li>Autoplay</li><li>Shuffle and loop</li><li>Interactive search</li><li>Lyrics</li><li>Role-based access</li><li>Five languages</li><li>Public Lavalink fallback</li></ul></article>
       </div>
     </div>
   </section>
 
-  <!-- Footer -->
-  <footer class="footer">
-    <div class="container footer__inner">
-      <div class="footer__brand">
-        <div class="footer__brand-row">
-          <img src="wallpaper.avif" alt="BeatDock" class="footer__logo">
-          <span class="footer__name">BeatDock</span>
+  <section class="sec" id="commands" aria-labelledby="cmd-h" data-tone="#EBF5FF">
+    <div class="wrap">
+      <div class="head rv"><h2 id="cmd-h">Twenty commands. One slash.</h2><p class="sub">Point at a command, tap it or tab to it to see what it does.</p></div>
+      <div class="cmds">
+        <div class="groups">
+          <div class="grp g-play rv"><h3>Play</h3><ul data-wall><li><button type="button" class="cmd" aria-pressed="false" data-args="&lt;query&gt; [next]">/play<span class="sr">. Play a song. Add next to put it at the front of the queue.</span></button></li><li><button type="button" class="cmd" aria-pressed="false" data-args="&lt;query&gt;">/search<span class="sr">. Search and pick the tracks you want.</span></button></li><li><button type="button" class="cmd" aria-pressed="false" data-args="">/pause<span class="sr">. Pause or resume.</span></button></li><li><button type="button" class="cmd" aria-pressed="false" data-args="">/skip<span class="sr">. Skip the current track.</span></button></li><li><button type="button" class="cmd" aria-pressed="false" data-args="">/back<span class="sr">. Go back to the previous track.</span></button></li><li><button type="button" class="cmd" aria-pressed="false" data-args="">/stop<span class="sr">. Stop and leave the channel. In 24/7 mode the bot stays.</span></button></li></ul></div>
+          <div class="grp g-queue rv"><h3>Queue</h3><ul data-wall><li><button type="button" class="cmd" aria-pressed="false" data-args="">/queue<span class="sr">. Show the queue.</span></button></li><li><button type="button" class="cmd" aria-pressed="false" data-args="">/shuffle<span class="sr">. Shuffle the queue.</span></button></li><li><button type="button" class="cmd" aria-pressed="false" data-args="">/loop<span class="sr">. Turn loop mode on or off.</span></button></li><li><button type="button" class="cmd" aria-pressed="false" data-args="">/autoplay<span class="sr">. Turn autoplay on or off.</span></button></li><li><button type="button" class="cmd" aria-pressed="false" data-args="">/clear<span class="sr">. Clear the queue.</span></button></li><li><button type="button" class="cmd new" aria-pressed="false" data-args="">/history<span class="sr">: new in 3.0. The songs your server played recently.</span></button></li></ul></div>
+          <div class="grp g-sound rv"><h3>Sound</h3><ul data-wall><li><button type="button" class="cmd" aria-pressed="false" data-args="&lt;1-100&gt;">/volume<span class="sr">. Set the volume.</span></button></li><li><button type="button" class="cmd" aria-pressed="false" data-args="">/filter<span class="sr">. Audio effects and EQ presets.</span></button></li><li><button type="button" class="cmd" aria-pressed="false" data-args="">/lyrics<span class="sr">. Lyrics for the song that is playing.</span></button></li><li><button type="button" class="cmd" aria-pressed="false" data-args="">/nowplaying<span class="sr">. What is playing right now.</span></button></li></ul></div>
+          <div class="grp g-server rv"><h3>Server</h3><ul data-wall><li><button type="button" class="cmd new" aria-pressed="false" data-args="&lt;enabled&gt;">/247<span class="sr">: new in 3.0. Keep the bot in voice around the clock. Administrators only.</span></button></li><li><button type="button" class="cmd new" aria-pressed="false" data-args="">/status<span class="sr">: new in 3.0. Bot and Lavalink diagnostics, for any member.</span></button></li><li><button type="button" class="cmd" aria-pressed="false" data-args="">/invite<span class="sr">. Get the invite link for the bot.</span></button></li><li><button type="button" class="cmd" aria-pressed="false" data-args="">/about<span class="sr">. About the bot.</span></button></li></ul></div>
         </div>
-        <p class="footer__tagline">Open-source Discord music bot.</p>
-      </div>
-      <div class="footer__links">
-        <div class="footer__column">
-          <h4 class="footer__heading">Project</h4>
-          <a href="https://github.com/albertgmz/BeatDock" target="_blank" rel="noopener">GitHub</a>
-          <a href="https://github.com/albertgmz/BeatDock/issues" target="_blank" rel="noopener">Issues</a>
-          <a href="https://github.com/albertgmz/BeatDock/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>
-        </div>
-        <div class="footer__column">
-          <h4 class="footer__heading">Resources</h4>
-          <a href="#features">Features</a>
-          <a href="#commands">Commands</a>
-          <a href="#quick-start">Quick Start</a>
-        </div>
-        <div class="footer__column">
-          <h4 class="footer__heading">Support</h4>
-          <a href="https://ko-fi.com/lazaroagomez" target="_blank" rel="noopener">Ko-fi</a>
-          <a href="https://github.com/albertgmz/BeatDock/blob/main/.github/CONTRIBUTING.md" target="_blank" rel="noopener">Contributing</a>
+        <div class="cmd-pv rv" aria-hidden="true">
+          <p class="cp-cat">Play</p>
+          <p class="cp-line"><span class="cp-name">/play</span><span class="cp-args"> &lt;query&gt; [next]</span><i class="caret"></i></p>
+          <p class="cp-desc">Play a song. Add next to put it at the front of the queue.</p>
+          <span class="cp-new" hidden>new in 3.0</span>
         </div>
       </div>
     </div>
-    <div class="footer__bottom">
-      <div class="container">
-        <p>&copy; 2025 BeatDock. Apache-2.0 License.</p>
-      </div>
-    </div>
-  </footer>
+  </section>
 
-  <script src="script.js" defer></script>
+  <section class="sec" id="deploy" aria-labelledby="dep-h" data-tone="#EBF5FF">
+    <div class="wrap">
+      <div class="head rv">
+        <h2 id="dep-h">Running in a minute</h2>
+        <p class="sub">All you need is Docker and a Discord bot token.</p>
+      </div>
+      <ol class="steps">
+        <li class="rv"><h3>Get a bot token</h3><p>Create an application in the Discord Developer Portal and copy its bot token.</p></li>
+        <li class="rv" style="--d:100ms"><h3>Paste five lines</h3><p>They save the token in <code>.env</code>, download the compose file and the Lavalink config, and start it all.</p></li>
+        <li class="rv" style="--d:200ms"><h3>Type /play</h3><p>Invite the bot, join a voice channel and queue a song.</p></li>
+      </ol>
+      <div class="term rv">
+        <div class="term-top"><span>Terminal</span><button class="copy" type="button" data-copy><svg aria-hidden="true"><use href="#i-copy"/></svg><span class="lbl">Copy</span></button></div>
+<pre><code><span class="ln">mkdir beatdock &amp;&amp; cd beatdock</span><span class="ln">echo "TOKEN=your_discord_bot_token" &gt; .env</span><span class="ln">curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.0.0/docker-compose.yml</span><span class="ln">curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.0.0/application.yml</span><span class="ln">docker compose up -d</span></code></pre>
+      </div>
+      <p class="after rv">Without <code>LAVALINK_*</code> settings, the bot uses public Lavalink nodes. To use your own, add <code>LAVALINK_HOST=lavalink</code>, <code>LAVALINK_PORT=2333</code> and <code>LAVALINK_PASSWORD=youshallnotpass</code> to <code>.env</code> (<a href="https://github.com/albertgmz/BeatDock#no-self-hosted-lavalink-required">README</a>).</p>
+    </div>
+  </section>
+
+  <section class="sec" aria-labelledby="faq-h">
+    <div class="wrap">
+      <div class="head rv"><h2 id="faq-h">Questions</h2></div>
+      <div class="faq">
+        <details class="rv"><summary>Is there a public BeatDock I can just invite?</summary><div class="ans"><p>Not right now. BeatDock is self-hosted: you run your own copy with your own bot token, so the queue, the settings and the uptime are yours.</p></div></details>
+        <details class="rv"><summary>Do I need my own Lavalink server?</summary><div class="ans"><p>No. If you leave the Lavalink settings out, BeatDock picks a free public Lavalink v4 node. On a public node, search queries go to that node, and some YouTube videos may not play.</p></div></details>
+        <details class="rv"><summary>Does YouTube need a Google account or an API key?</summary><div class="ans"><p>No. With your own Lavalink, the bot refreshes YouTube's poToken on its own server, with no account and no key.</p></div></details>
+        <details class="rv"><summary>Can I run it without Docker?</summary><div class="ans"><p>Yes. With Bun 1.4.4 or newer and a Lavalink server (yours or public), run <code>bun install</code> and <code>bun start</code>.</p></div></details>
+        <details class="rv"><summary>I'm on 2.x. How do I upgrade?</summary><div class="ans"><p>Update <code>docker-compose.yml</code> and <code>application.yml</code> together with the image, then run <code>docker compose pull &amp;&amp; docker compose up -d --force-recreate --remove-orphans</code>. The changelog lists the settings that were removed.</p></div></details>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" aria-labelledby="close-h" data-tone="#F3F0FF">
+    <div class="wrap">
+      <div class="close rv">
+        <div class="float f-moon" data-depth="-30"><img class="bob" style="--t:6s;--dx:16px;--r0:-18deg;--r1:6deg" src="assets/objects/moon.webp" width="385" height="400" alt="" loading="lazy"></div>
+        <div class="float f-speaker" data-depth="30"><img class="bob" style="--t:5.2s;--dx:14px;--r0:-12deg;--r1:14deg" src="assets/objects/speaker.webp" width="393" height="400" alt="" loading="lazy"></div>
+        <h2 id="close-h">Put the music back in your server</h2>
+        <p class="sub">Your token, your machine, your queue.</p>
+        <div class="ctas">
+          <a class="btn" href="#deploy" data-copy><svg aria-hidden="true"><use href="#i-copy"/></svg><span class="lbl">Deploy in 60 seconds</span></a>
+          <a class="tlink" href="https://github.com/albertgmz/BeatDock">Star it on GitHub</a>
+          <a class="btn btn-soft js-invite" href="#" hidden>Add to Discord</a>
+        </div>
+        <div class="dj"><img class="disc" src="assets/objects/vinyl.webp" width="400" height="398" alt="" loading="lazy"><img src="assets/mascot/dj.webp" width="987" height="1200" alt="" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="foot">
+      <div>
+        <a class="logo" href="#top"><img src="avatar-512.png" width="512" height="512" alt="" loading="lazy"><span>BeatDock</span></a>
+        <p>An open-source Discord music bot you host yourself, powered by Lavalink.</p>
+      </div>
+      <div><h2>Project</h2><ul>
+        <li><a href="https://github.com/albertgmz/BeatDock">GitHub</a></li>
+        <li><a href="https://github.com/albertgmz/BeatDock/releases">Changelog</a></li>
+        <li><a href="https://github.com/albertgmz/BeatDock/blob/main/LICENSE">License</a></li>
+      </ul></div>
+      <div><h2>Help</h2><ul>
+        <li><a href="https://github.com/albertgmz/BeatDock/issues">Report a bug</a></li>
+        <li><a href="https://ko-fi.com/lazaroagomez">Support on Ko-fi</a></li>
+      </ul></div>
+      <div><h2>Speaks</h2><ul>
+        <li><span lang="en">English</span></li><li><span lang="es">Español</span></li><li><span lang="tr">Türkçe</span></li><li><span lang="it">Italiano</span></li><li><span lang="pt-BR">Português (Brasil)</span></li>
+      </ul></div>
+    </div>
+    <div class="legal"><span>BeatDock 3.0.0, Apache-2.0</span><span>Not affiliated with Discord.</span></div>
+  </div>
+</footer>
+
+<script src="script.js" defer></script>
 </body>
 </html>
