@@ -7,8 +7,8 @@
     "start": "bun src/index.ts",
     "build": "bun build --compile --sourcemap src/index.ts --outfile dist/beatdock",
     "test": "bun test",
-    "lint": "bun --bun eslint .",
-    "typecheck": "bun --bun tsc --noEmit"
+    "lint": "bun lint --type-aware",
+    "typecheck": "bun check"
   },
   "keywords": [
     "discord",
@@ -34,7 +34,7 @@
   },
   "homepage": "https://github.com/albertgmz/BeatDock#readme",
   "engines": {
-    "bun": ">=1.4.4"
+    "bun": ">=1.5.0"
   },
   "dependencies": {
     "discord.js": "^14.28.1",
@@ -42,11 +42,6 @@
     "picocolors": "^1.1.1"
   },
   "devDependencies": {
-    "@eslint/js": "^10.0.1",
-    "@types/bun": "^1.5.0",
-    "eslint": "^10.17.0",
-    "eslint-plugin-sonarjs": "^4.2.3",
-    "typescript": "6.0.3",
-    "typescript-eslint": "^8.76.0"
+    "@types/bun": "^1.5.0"
   }
 }

@@ -145,6 +145,13 @@ function matchesQuery(track: FakeTrack, query: string): boolean {
   return track.info.title.toLowerCase().includes(needle) || track.info.author.toLowerCase().includes(needle);
 }
 
+interface SessionRequest {
+  players: Map<string, FakePlayer>;
+  method: string;
+  url: URL;
+  body: unknown;
+}
+
 export class FakeLavalink {
   readonly password: string;
   readonly requests: RecordedRequest[] = [];
@@ -279,26 +286,25 @@ export class FakeLavalink {
     if (!match) return errorResponse(404, "Not Found", "Not Found", path);
     const players = this.sessions.get(String(match[1]));
     if (!players) return errorResponse(404, "Not Found", "Session not found", path);
-    return this.#session(players, method, url, match[2] !== undefined, match[3], body);
+    return this.#session({ players, method, url, body }, match[2] !== undefined, match[3]);
   }
 
-  #session(players: Map<string, FakePlayer>, method: string, url: URL, isPlayers: boolean, guildId: string | undefined, body: unknown): Response {
+  #session(request: SessionRequest, isPlayers: boolean, guildId: string | undefined): Response {
+    const { players, method, url, body } = request;
     if (!isPlayers && method === "PATCH") {
       const update = isObject(body) ? body : {};
       return Response.json({ resuming: update.resuming ?? false, timeout: update.timeout ?? 60 });
     }
     if (isPlayers && guildId === undefined && method === "GET") return Response.json([...players.values()]);
-    if (guildId !== undefined) return this.#player(players, method, url, guildId, body);
+    if (guildId !== undefined) return this.#player(request, guildId);
     return errorResponse(405, "Method Not Allowed", "Method Not Allowed", url.pathname);
   }
 
-  #player(players: Map<string, FakePlayer>, method: string, url: URL, guildId: string, body: unknown): Response {
+  #player(request: SessionRequest, guildId: string): Response {
+    const { players, method, url } = request;
     const path = url.pathname;
     const existing = players.get(guildId);
-    if (method === "PATCH") {
-      const noReplace = url.searchParams.get("noReplace") === "true";
-      return this.#patchPlayer(players, path, existing ?? newPlayer(guildId), body, noReplace);
-    }
+    if (method === "PATCH") return this.#patchPlayer(request, existing ?? newPlayer(guildId));
     if (method === "DELETE") {
       players.delete(guildId);
       return new Response(null, { status: 204 });
@@ -308,11 +314,13 @@ export class FakeLavalink {
     return errorResponse(405, "Method Not Allowed", "Method Not Allowed", path);
   }
 
-  #patchPlayer(players: Map<string, FakePlayer>, path: string, previous: FakePlayer, body: unknown, noReplace: boolean): Response {
+  #patchPlayer(request: SessionRequest, previous: FakePlayer): Response {
+    const { players, url, body } = request;
+    const noReplace = url.searchParams.get("noReplace") === "true";
     const update = isObject(body) ? body : {};
     const keep = noReplace && previous.track !== null;
     const track = keep ? previous.track : resolveTrack(update.track, previous.track);
-    if (track === undefined) return errorResponse(400, "Bad Request", "Invalid encoded track", path);
+    if (track === undefined) return errorResponse(400, "Bad Request", "Invalid encoded track", url.pathname);
     const player = applyUpdate(previous, update, track);
     players.set(player.guildId, player);
     if (track !== previous.track) setTimeout(() => this.#sendTrackChange(player.guildId, previous.track, track), 0);

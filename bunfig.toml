@@ -1,0 +1,105 @@
+# Lint configuration for `bun lint --type-aware`.
+[lint]
+ignorePatterns = ["docs/"]
+
+[lint.rules]
+# Size and complexity limits
+"complexity" = ["error", 10]
+"max-depth" = ["error", 3]
+"max-nested-callbacks" = ["error", 3]
+"max-params" = ["error", 4]
+"max-lines-per-function" = ["error", { max = 60, skipBlankLines = true, skipComments = true }]
+
+# ESLint and typescript-eslint recommended (type-checked)
+"for-direction" = "error"
+"no-async-promise-executor" = "error"
+"no-case-declarations" = "error"
+"no-compare-neg-zero" = "error"
+"no-cond-assign" = "error"
+"no-constant-binary-expression" = ["error", { allowLiteralToggle = false }]
+"no-constant-condition" = "error"
+"no-control-regex" = "error"
+"no-debugger" = "error"
+"no-delete-var" = "error"
+"no-dupe-else-if" = "error"
+"no-duplicate-case" = "error"
+"no-empty" = "error"
+"no-empty-character-class" = "error"
+"no-empty-pattern" = ["error", { allowObjectPatternsAsParameters = false }]
+"no-empty-static-block" = "error"
+"no-ex-assign" = "error"
+"no-extra-boolean-cast" = "error"
+"no-fallthrough" = ["error", { commentPattern = "falls?\\s?through" }]
+"no-global-assign" = "error"
+"no-invalid-regexp" = "error"
+"no-irregular-whitespace" = ["error", { skipComments = false, skipTemplates = false, skipJSXText = false, skipRegExps = false }]
+"no-loss-of-precision" = ["error", { ignoreDecimals = false }]
+"no-misleading-character-class" = "error"
+"no-nonoctal-decimal-escape" = "error"
+"no-octal" = "error"
+"no-prototype-builtins" = "error"
+"no-regex-spaces" = "error"
+"no-self-assign" = "error"
+"no-shadow-restricted-names" = "error"
+"no-sparse-arrays" = "error"
+"no-unassigned-vars" = "error"
+"no-unexpected-multiline" = "error"
+"no-unsafe-finally" = "error"
+"no-unsafe-optional-chaining" = "error"
+"no-unused-labels" = "error"
+"no-unused-private-class-members" = "error"
+"no-useless-assignment" = "error"
+"no-useless-backreference" = "error"
+"no-useless-catch" = "error"
+"no-useless-escape" = "error"
+"preserve-caught-error" = "error"
+"require-yield" = "error"
+"use-isnan" = "error"
+"valid-typeof" = "error"
+"no-var" = "error"
+"prefer-const" = "error"
+"prefer-rest-params" = "error"
+"prefer-spread" = "error"
+"@typescript-eslint/await-thenable" = "error"
+"@typescript-eslint/ban-ts-comment" = "error"
+"@typescript-eslint/no-array-constructor" = "error"
+"@typescript-eslint/no-array-delete" = "error"
+"@typescript-eslint/no-base-to-string" = "error"
+"@typescript-eslint/no-duplicate-enum-values" = "error"
+"@typescript-eslint/no-duplicate-type-constituents" = "error"
+"@typescript-eslint/no-empty-object-type" = "error"
+"@typescript-eslint/no-explicit-any" = "error"
+"@typescript-eslint/no-extra-non-null-assertion" = "error"
+"@typescript-eslint/no-floating-promises" = "error"
+"@typescript-eslint/no-for-in-array" = "error"
+"@typescript-eslint/no-implied-eval" = "error"
+"@typescript-eslint/no-misused-new" = "error"
+"@typescript-eslint/no-misused-promises" = ["error", { checksVoidReturn = true }]
+"@typescript-eslint/no-namespace" = ["error", { allowDeclarations = false }]
+"@typescript-eslint/no-non-null-asserted-optional-chain" = "error"
+"@typescript-eslint/no-redundant-type-constituents" = "error"
+"@typescript-eslint/no-require-imports" = "error"
+"@typescript-eslint/no-this-alias" = "error"
+"@typescript-eslint/no-unnecessary-type-assertion" = "error"
+"@typescript-eslint/no-unnecessary-type-constraint" = "error"
+"@typescript-eslint/no-unsafe-argument" = "error"
+"@typescript-eslint/no-unsafe-assignment" = "error"
+"@typescript-eslint/no-unsafe-call" = "error"
+"@typescript-eslint/no-unsafe-declaration-merging" = "error"
+"@typescript-eslint/no-unsafe-enum-comparison" = "error"
+"@typescript-eslint/no-unsafe-function-type" = "error"
+"@typescript-eslint/no-unsafe-member-access" = "error"
+"@typescript-eslint/no-unsafe-return" = "error"
+"@typescript-eslint/no-unsafe-unary-minus" = "error"
+"@typescript-eslint/no-unused-expressions" = ["error", { allowShortCircuit = false, allowTernary = false }]
+"@typescript-eslint/no-unused-vars" = ["error", { argsIgnorePattern = "(?!)", varsIgnorePattern = "(?!)", caughtErrorsIgnorePattern = "(?!)", destructuredArrayIgnorePattern = "(?!)", ignoreRestSiblings = false }]
+"@typescript-eslint/no-wrapper-object-types" = "error"
+"@typescript-eslint/only-throw-error" = "error"
+"@typescript-eslint/prefer-as-const" = "error"
+"@typescript-eslint/prefer-namespace-keyword" = "error"
+"@typescript-eslint/prefer-promise-reject-errors" = "error"
+"@typescript-eslint/require-await" = "error"
+"@typescript-eslint/restrict-plus-operands" = "error"
+"@typescript-eslint/restrict-template-expressions" = "error"
+"@typescript-eslint/triple-slash-reference" = "error"
+"@typescript-eslint/unbound-method" = "error"

@@ -13,12 +13,12 @@ bun install
 
 Copy `.env.example` to `.env` and fill in your Discord bot token. See the [README](../README.md#configuration) for all available options.
 
-You need [Bun](https://bun.sh/) 1.4.4+. `bun start` runs the bot from source. The code is in `src/`, tests sit next to it as `*.test.ts`, and user-facing strings go in `locales/`, where every language needs every key.
+You need [Bun](https://bun.sh/) 1.5.0+. `bun start` runs the bot from source. The code is in `src/`, tests sit next to it as `*.test.ts`, and user-facing strings go in `locales/`, where every language needs every key.
 
 ## Pull-request workflow
 
 1. Create a topic branch: `git checkout -b my-fix`.
-2. Make your changes, with tests; `bun run lint`, `bun run typecheck` and `bun test` must pass.
+2. Make your changes, with tests; `bun check`, `bun lint --type-aware` and `bun test` must pass. The lint rules and their limits are in [`bunfig.toml`](../bunfig.toml); refactor instead of raising a limit or disabling a rule.
 3. Commit with a clear message (see below).
 4. Push and open a PR against `main`.
 5. Fill out the PR template and link any related Issue.

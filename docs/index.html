@@ -236,7 +236,7 @@
         <details class="rv"><summary>Is there a public BeatDock I can just invite?</summary><div class="ans"><p>Not right now. BeatDock is self-hosted: you run your own copy with your own bot token, so the queue, the settings and the uptime are yours.</p></div></details>
         <details class="rv"><summary>Do I need my own Lavalink server?</summary><div class="ans"><p>No. If you leave the Lavalink settings out, BeatDock picks a free public Lavalink v4 node. On a public node, search queries go to that node, and some YouTube videos may not play.</p></div></details>
         <details class="rv"><summary>Does YouTube need a Google account or an API key?</summary><div class="ans"><p>No. With your own Lavalink, the bot refreshes YouTube's poToken on its own server, with no account and no key.</p></div></details>
-        <details class="rv"><summary>Can I run it without Docker?</summary><div class="ans"><p>Yes. With Bun 1.4.4 or newer and a Lavalink server (yours or public), run <code>bun install</code> and <code>bun start</code>.</p></div></details>
+        <details class="rv"><summary>Can I run it without Docker?</summary><div class="ans"><p>Yes. With Bun 1.5.0 or newer and a Lavalink server (yours or public), run <code>bun install</code> and <code>bun start</code>.</p></div></details>
         <details class="rv"><summary>I'm on 2.x. How do I upgrade?</summary><div class="ans"><p>Update <code>docker-compose.yml</code> and <code>application.yml</code> together with the image, then run <code>docker compose pull &amp;&amp; docker compose up -d --force-recreate --remove-orphans</code>. The changelog lists the settings that were removed.</p></div></details>
       </div>
     </div>

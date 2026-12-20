@@ -20,16 +20,16 @@ jobs:
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2.2.0
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
       - name: Lint
-        run: bun run lint
+        run: bun lint --type-aware
 
       - name: Typecheck
-        run: bun run typecheck
+        run: bun check
 
       - name: Run tests
         run: bun test

@@ -112,6 +112,12 @@ function onTrackEnd(deps: PlayerEventDeps, player: Player, track: Track | null, 
   if (payload.reason === "finished") deps.failures.recordSuccess(guildId);
 }
 
+interface EndedQueue {
+  player: Player;
+  track: QueueTrack | null;
+  payload: QueueEndPayload;
+}
+
 // The breaker already explains a systemic outage, so a per-track notice on top would be noise.
 function endNotice(deps: PlayerEventDeps, guildId: string, track: QueueTrack | null, payload: QueueEndPayload): Notice | undefined {
   if (deps.failures.hasNotified(guildId)) return undefined;
@@ -137,7 +143,8 @@ export function scheduleIdleDestroy(
   });
 }
 
-function onQueueEnd(deps: PlayerEventDeps, manager: LavalinkManager, player: Player, track: QueueTrack | null, payload: QueueEndPayload): void {
+function onQueueEnd(deps: PlayerEventDeps, manager: LavalinkManager, ended: EndedQueue): void {
+  const { player, track, payload } = ended;
   const guildId = player.guildId;
   deps.lifecycle.clearQueueEnd(guildId);
   const finish = (elapsedMs: number): void => {
@@ -185,7 +192,7 @@ function failureDetail(payload: TrackExceptionEvent | Error): string {
 export function registerPlayerEvents(manager: LavalinkManager, deps: PlayerEventDeps): void {
   manager.on("trackStart", (player, track) => onTrackStart(deps, player, track));
   manager.on("trackEnd", (player, track, payload) => onTrackEnd(deps, player, track, payload));
-  manager.on("queueEnd", (player, track, payload) => onQueueEnd(deps, manager, player, track, payload));
+  manager.on("queueEnd", (player, track, payload) => onQueueEnd(deps, manager, { player, track, payload }));
   manager.on("trackStuck", (player, track, payload) => {
     void onPlaybackFailure(deps, player, track, `stuck for ${payload.thresholdMs}ms`);
   });

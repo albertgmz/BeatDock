@@ -19,6 +19,6 @@
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true
   },
-  "include": ["src/**/*.ts", "eslint.config.ts"],
+  "include": ["src/**/*.ts"],
   "exclude": ["node_modules"]
 }

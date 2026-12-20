@@ -9,7 +9,7 @@
 
 [![License](https://img.shields.io/github/license/albertgmz/BeatDock)](LICENSE)
 [![Version](https://img.shields.io/github/v/release/albertgmz/BeatDock?label=version)](https://github.com/albertgmz/BeatDock/releases)
-[![Bun](https://img.shields.io/badge/bun-1.4-black)](https://bun.sh/)
+[![Bun](https://img.shields.io/badge/bun-1.5-black)](https://bun.sh/)
 [![Docker](https://img.shields.io/badge/docker-ready-blue)](https://github.com/albertgmz/BeatDock/pkgs/container/beatdock)
 [![Last Commit](https://img.shields.io/github/last-commit/albertgmz/BeatDock)](https://github.com/albertgmz/BeatDock/commits/main)
 [![Issues](https://img.shields.io/github/issues/albertgmz/BeatDock)](https://github.com/albertgmz/BeatDock/issues)
@@ -80,7 +80,7 @@ docker compose up -d --build
 
 ### From source, without Docker
 
-With [Bun](https://bun.sh/) 1.4.4+ and your own or a public Lavalink: `bun install && bun start`. See [`.env.example`](.env.example) for all options.
+With [Bun](https://bun.sh/) 1.5.0+ and your own or a public Lavalink: `bun install && bun start`. See [`.env.example`](.env.example) for all options.
 
 ### No Self-Hosted Lavalink Required
 
@@ -348,13 +348,31 @@ If the result is not `4096`, add `kernel=kernel8.img` under the `[all]` section 
 - [discord.js](https://discord.js.org/) - Discord API client
 - [Lavalink](https://github.com/lavalink-devs/Lavalink) - Audio player server
 - [lavalink-client](https://github.com/Tomato6966/lavalink-client) - Lavalink client library
-- [Bun](https://bun.sh/) - Runtime, tests and compiler
+- [Bun](https://bun.sh/) - Runtime, tests, compiler, type checker and linter
 - [TypeScript](https://www.typescriptlang.org/) - Language
 - [Docker](https://www.docker.com/) - Containerized deployment
 
 ## Contributing
 
 Contributions are welcome: bug fixes, features, translations and docs. See [CONTRIBUTING.md](.github/CONTRIBUTING.md). Questions and bug reports go to [Issues](https://github.com/albertgmz/BeatDock/issues).
+
+Development needs only [Bun](https://bun.sh/) 1.5.0+:
+
+```bash
+bun check              # type check
+bun lint --type-aware  # lint
+bun test               # tests
+```
+
+Bun's own type checker and linter replace `tsc` and ESLint, so neither is installed. The rules live in [`bunfig.toml`](bunfig.toml): the ESLint and typescript-eslint type-checked recommended rules, plus these limits:
+
+| Rule | Limit |
+|---|---|
+| `complexity` | 10 |
+| `max-depth` | 3 |
+| `max-nested-callbacks` | 3 |
+| `max-params` | 4 |
+| `max-lines-per-function` | 60, not counting blank lines and comments |
 
 ## License
 

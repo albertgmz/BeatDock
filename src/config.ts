@@ -48,6 +48,12 @@ export class ConfigError extends Error {
 type Env = Record<string, string | undefined>;
 
 // Collects every problem so the operator sees them all in one run.
+interface Choice<T extends string> {
+  isValid: (value: string) => value is T;
+  hint: string;
+  normalize?: (value: string) => string;
+}
+
 class Reader {
   readonly errors: string[] = [];
 
@@ -81,13 +87,8 @@ class Reader {
     return fallback;
   }
 
-  choice<T extends string>(
-    name: string,
-    fallback: T,
-    isValid: (value: string) => value is T,
-    hint: string,
-    normalize: (value: string) => string = (value) => value,
-  ): T {
+  choice<T extends string>(name: string, fallback: T, rule: Choice<T>): T {
+    const { isValid, hint, normalize = (value: string) => value } = rule;
     const value = this.raw(name);
     if (value === undefined) return fallback;
     const normalized = normalize(value);
@@ -158,16 +159,14 @@ export function loadConfig(env: Env): Config {
     api: readApi(reader),
     token: readToken(reader),
     allowedRoles: reader.list("ALLOWED_ROLES"),
-    autoplayDefault: reader.choice("AUTOPLAY_DEFAULT", "false", isBoolean, '"true" or "false"') === "true",
+    autoplayDefault: reader.choice("AUTOPLAY_DEFAULT", "false", { isValid: isBoolean, hint: '"true" or "false"' }) === "true",
     autoplayTargetCount: reader.integer("AUTOPLAY_TARGET_COUNT", 25, 1),
-    defaultLanguage: reader.choice("DEFAULT_LANGUAGE", "en", isLocale, "one of en, es, tr, it, pt-BR"),
-    defaultSearchPlatform: reader.choice(
-      "DEFAULT_SEARCH_PLATFORM",
-      "ytmsearch",
-      isSearchPlatform,
-      "a lavalink-client search platform such as ytmsearch, ytsearch or scsearch",
-      toLower,
-    ),
+    defaultLanguage: reader.choice("DEFAULT_LANGUAGE", "en", { isValid: isLocale, hint: "one of en, es, tr, it, pt-BR" }),
+    defaultSearchPlatform: reader.choice("DEFAULT_SEARCH_PLATFORM", "ytmsearch", {
+      isValid: isSearchPlatform,
+      hint: "a lavalink-client search platform such as ytmsearch, ytsearch or scsearch",
+      normalize: toLower,
+    }),
     defaultVolume: reader.integer("DEFAULT_VOLUME", 80, 0, 100),
     devGuildId: readGuildId(reader),
     emptyChannelDestroyMs: reader.integer("EMPTY_CHANNEL_DESTROY_MS", 60000, 0),
@@ -175,7 +174,7 @@ export function loadConfig(env: Env): Config {
     healthcheckHeartbeatPath: reader.string("HEALTHCHECK_HEARTBEAT_PATH", "/tmp/beatdock-alive"),
     databasePath: reader.string("DATABASE_PATH", "data/beatdock.sqlite"),
     lavalink,
-    logLevel: reader.choice("LOG_LEVEL", "info", isLogLevel, "one of debug, info, warn, error", toLower),
+    logLevel: reader.choice("LOG_LEVEL", "info", { isValid: isLogLevel, hint: "one of debug, info, warn, error", normalize: toLower }),
     potRefresh: readPotRefresh(reader, lavalink),
     publicNodeHostAllowlist: reader.list("PUBLIC_NODE_HOST_ALLOWLIST", normalizeHost),
   };
