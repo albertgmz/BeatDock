@@ -15,12 +15,12 @@ function pageResult(page: number, list = items) {
   return { ok: true as const, key: "QUEUE_HEADER" as const, args: [list.length], page: paginate(list, page) };
 }
 
-function rows(page: number) {
-  return queueMessage(pageResult(page), t).components.map((row) => row.toJSON().components);
+function rows(page: number, list = items) {
+  return queueMessage(pageResult(page, list), t).components.map((row) => row.toJSON().components);
 }
 
-function customIds(page: number): (string | undefined)[][] {
-  return rows(page).map((row) => row.map((component) => ("custom_id" in component ? component.custom_id : undefined)));
+function customIds(page: number, list = items): (string | undefined)[][] {
+  return rows(page, list).map((row) => row.map((component) => ("custom_id" in component ? component.custom_id : undefined)));
 }
 
 describe("queueMessage", () => {
@@ -54,8 +54,7 @@ describe("queueMessage", () => {
   });
 
   test("a single page has only the track picker", () => {
-    const single = queueMessage(pageResult(1, items.slice(0, 9)), t).components;
-    expect(single.map((row) => row.toJSON().components.map((c) => ("custom_id" in c ? c.custom_id : undefined)))).toEqual([["queue:select"]]);
+    expect(customIds(1, items.slice(0, 9))).toEqual([["queue:select"]]);
   });
 
   test("navigation buttons point at the pages around the shown one", () => {

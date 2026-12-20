@@ -127,7 +127,9 @@ describe("/play", () => {
       allowedMentions: { parse: [] },
     });
   });
+});
 
+describe("/play", () => {
   test("the bot in another voice channel is refused and the queue is untouched", async () => {
     const { h, ctx } = await setup();
     await play(slash("Song A", { voice: "v2" }), ctx);
@@ -231,7 +233,9 @@ describe("/search", () => {
     await search(slash("nothing matches"), ctx);
     expect(h.manager.getPlayer(GUILD)).toBe(player);
   });
+});
 
+describe("/search", () => {
   test("the bot in another voice channel is refused", async () => {
     const { h, ctx } = await setup();
     h.manager.createPlayer({ guildId: GUILD, voiceChannelId: "v2" });

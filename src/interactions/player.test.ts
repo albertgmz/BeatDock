@@ -88,7 +88,9 @@ describe("player buttons", () => {
     const h = await start(["Song A"]);
     expect(contents(await press(h, "queue"))).toEqual([h.ctx.t("QUEUE_EMPTY")]);
   });
+});
 
+describe("player buttons", () => {
   test("unknown actions are ignored", async () => {
     const h = await start(["Song A"]);
     expect(await press(h, "constructor")).toEqual([]);

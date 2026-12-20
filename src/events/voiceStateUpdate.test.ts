@@ -104,42 +104,47 @@ describe("startEmptyChannelTimer", () => {
   });
 });
 
-describe("voiceStateUpdate", () => {
-  const BOT_ID = "123456789012345678";
-  const VOICE = "222222222222222222";
-  const MOVED = "555555555555555555";
-  const TEXT = "333333333333333333";
-  let harness: LavalinkHarness | undefined;
-  let db: Database | undefined;
+const BOT_ID = "123456789012345678";
+const VOICE = "222222222222222222";
+const MOVED = "555555555555555555";
+const TEXT = "333333333333333333";
+let harness: LavalinkHarness | undefined;
+let db: Database | undefined;
 
+// Registers the hook in the describe that calls it.
+function closeAfterEach(): void {
   afterEach(async () => {
     await harness?.close();
     harness = undefined;
     db?.close();
     db = undefined;
   });
+}
 
-  // The registered listener, driven with the bot's own voice state changes; discord.js runs it on its own.
-  async function start() {
-    harness = await startLavalinkHarness([]);
-    db = openDatabase(":memory:");
-    const ctx = {
-      ...testContext(harness.manager),
-      client: { user: { id: BOT_ID, setActivity: () => undefined } },
-      settings: openGuildSettings(db),
-      playerMessages: { delete: () => Promise.resolve() },
-    };
-    let listener: ((oldState: VoiceState, newState: VoiceState) => void) | undefined;
-    const client = { on: (_name: string, fn: typeof listener) => (listener = fn) } as unknown as Client;
-    voiceStateUpdate.register(client, ctx as unknown as BotContext);
-    const botMoves = async (from: string | null, to: string | null): Promise<void> => {
-      const guild = { id: GUILD, members: { me: { voice: { channel: null } } } };
-      listener?.({ id: BOT_ID, channelId: from, guild } as unknown as VoiceState, { id: BOT_ID, channelId: to, guild } as unknown as VoiceState);
-      await Bun.sleep(0);
-    };
-    harness.manager.createPlayer({ guildId: GUILD, voiceChannelId: VOICE, textChannelId: TEXT });
-    return { ctx, botMoves };
-  }
+// The registered listener, driven with the bot's own voice state changes; discord.js runs it on its own.
+async function start() {
+  harness = await startLavalinkHarness([]);
+  db = openDatabase(":memory:");
+  const ctx = {
+    ...testContext(harness.manager),
+    client: { user: { id: BOT_ID, setActivity: () => undefined } },
+    settings: openGuildSettings(db),
+    playerMessages: { delete: () => Promise.resolve() },
+  };
+  let listener: ((oldState: VoiceState, newState: VoiceState) => void) | undefined;
+  const client = { on: (_name: string, fn: typeof listener) => (listener = fn) } as unknown as Client;
+  voiceStateUpdate.register(client, ctx as unknown as BotContext);
+  const botMoves = async (from: string | null, to: string | null): Promise<void> => {
+    const guild = { id: GUILD, members: { me: { voice: { channel: null } } } };
+    listener?.({ id: BOT_ID, channelId: from, guild } as unknown as VoiceState, { id: BOT_ID, channelId: to, guild } as unknown as VoiceState);
+    await Bun.sleep(0);
+  };
+  harness.manager.createPlayer({ guildId: GUILD, voiceChannelId: VOICE, textChannelId: TEXT });
+  return { ctx, botMoves };
+}
+
+describe("voiceStateUpdate", () => {
+  closeAfterEach();
 
   test("the bot's leave after lavalink-client destroyed a 24/7 guild's player over track errors rejoins its channel", async () => {
     const { ctx, botMoves } = await start();

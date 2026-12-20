@@ -78,11 +78,12 @@ describe("buildFilterResponse", () => {
   });
 });
 
-describe("runFilterAction", () => {
-  let fake: FakeLavalink | undefined;
-  let manager: LavalinkManager | undefined;
-  const ctx = { t, state: new PlayerState(false), lifecycle: new PlayerLifecycle(() => Promise.resolve()) };
+let fake: FakeLavalink | undefined;
+let manager: LavalinkManager | undefined;
+const ctx = { t, state: new PlayerState(false), lifecycle: new PlayerLifecycle(() => Promise.resolve()) };
 
+// Registers the hook in the describe that calls it.
+function destroyAfterEach(): void {
   afterEach(async () => {
     ctx.lifecycle.clearAll();
     await manager?.destroyPlayer(GUILD).catch(() => undefined);
@@ -91,52 +92,56 @@ describe("runFilterAction", () => {
     await fake?.stop();
     fake = undefined;
   });
+}
 
-  async function startPlayer(): Promise<Player> {
-    fake = await startFakeLavalink();
-    const lavalink = new LavalinkManager({
-      nodes: [{ host: "127.0.0.1", port: fake.port, authorization: fake.password, id: "fake", retryDelay: 50 }],
-      sendToShard: () => undefined,
-    });
-    manager = lavalink;
-    const connected = new Promise<LavalinkNode>((resolve) => lavalink.nodeManager.once("connect", resolve));
-    await lavalink.init({ id: "123456789012345678", username: "BeatDockTest" });
-    await connected;
-    return lavalink.createPlayer({ guildId: GUILD, voiceChannelId: "v1", textChannelId: "t1" });
-  }
+async function startPlayer(): Promise<Player> {
+  fake = await startFakeLavalink();
+  const lavalink = new LavalinkManager({
+    nodes: [{ host: "127.0.0.1", port: fake.port, authorization: fake.password, id: "fake", retryDelay: 50 }],
+    sendToShard: () => undefined,
+  });
+  manager = lavalink;
+  const connected = new Promise<LavalinkNode>((resolve) => lavalink.nodeManager.once("connect", resolve));
+  await lavalink.init({ id: "123456789012345678", username: "BeatDockTest" });
+  await connected;
+  return lavalink.createPlayer({ guildId: GUILD, voiceChannelId: "v1", textChannelId: "t1" });
+}
 
-  interface Recorded {
-    updates: FilterResponse[];
-    replies: { method: string; content: string; flags: number }[];
-  }
+interface Recorded {
+  updates: FilterResponse[];
+  replies: { method: string; content: string; flags: number }[];
+}
 
-  function interaction(customId: string, values?: string[]): FilterInteraction & Recorded {
-    const recorded: Recorded = { updates: [], replies: [] };
-    const stub: FilterInteraction & Recorded = {
-      ...recorded,
-      customId,
-      values,
-      deferred: false,
-      replied: false,
-      update: (response) => {
-        recorded.updates.push(response);
-        stub.deferred = true;
-        return Promise.resolve();
-      },
-      reply: (options) => {
-        recorded.replies.push({ method: "reply", ...options });
-        stub.replied = true;
-        return Promise.resolve();
-      },
-      followUp: (options) => {
-        recorded.replies.push({ method: "followUp", ...options });
-        return Promise.resolve();
-      },
-    };
-    return stub;
-  }
+function interaction(customId: string, values?: string[]): FilterInteraction & Recorded {
+  const recorded: Recorded = { updates: [], replies: [] };
+  const stub: FilterInteraction & Recorded = {
+    ...recorded,
+    customId,
+    values,
+    deferred: false,
+    replied: false,
+    update: (response) => {
+      recorded.updates.push(response);
+      stub.deferred = true;
+      return Promise.resolve();
+    },
+    reply: (options) => {
+      recorded.replies.push({ method: "reply", ...options });
+      stub.replied = true;
+      return Promise.resolve();
+    },
+    followUp: (options) => {
+      recorded.replies.push({ method: "followUp", ...options });
+      return Promise.resolve();
+    },
+  };
+  return stub;
+}
 
-  const lastFilters = () => fake?.players.get(GUILD)?.filters ?? {};
+const lastFilters = () => fake?.players.get(GUILD)?.filters ?? {};
+
+describe("runFilterAction", () => {
+  destroyAfterEach();
 
   test("toggling an effect applies it, then removes it", async () => {
     const player = await startPlayer();
@@ -195,6 +200,10 @@ describe("runFilterAction", () => {
     await runFilterAction(prev, player, ctx);
     expect(parts(prev.updates[0] as FilterResponse).navIds).toEqual(["filter:next:2"]);
   });
+});
+
+describe("runFilterAction", () => {
+  destroyAfterEach();
 
   test("a page that is not a number or out of range is ignored", async () => {
     const player = await startPlayer();

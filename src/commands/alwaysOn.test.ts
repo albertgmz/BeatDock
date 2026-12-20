@@ -84,6 +84,23 @@ describe("alwaysOnCommand", () => {
   });
 });
 
+async function idleAlwaysOn() {
+  const started = await start();
+  await setAlwaysOnMode(request(), started.ctx);
+  const player = started.manager.getPlayer(GUILD);
+  if (!player) throw new Error("no player");
+  return { ...started, player };
+}
+
+// Returns whether the grace has fired.
+function scheduleGrace(lifecycle: Pick<Awaited<ReturnType<typeof start>>["ctx"]["lifecycle"], "scheduleQueueEnd">): () => boolean {
+  let fired = false;
+  lifecycle.scheduleQueueEnd(GUILD, AUTOPLAY_GRACE_MS, () => (fired = true));
+  return () => fired;
+}
+
+const isDelete = (request: { method: string }): boolean => request.method === "DELETE";
+
 describe("setAlwaysOnMode", () => {
   test("refuses a non-administrator and changes nothing", async () => {
     const { ctx, manager } = await start();
@@ -141,7 +158,9 @@ describe("setAlwaysOnMode", () => {
     expect(leaveFired).toBe(false);
     expect(manager.getPlayer(GUILD)).toBe(player);
   });
+});
 
+describe("setAlwaysOnMode", () => {
   // The grace is what finishes an ended queue (its notice, the player message, the guild state).
   test("with a player, lets a pending autoplay grace finish the ended queue", async () => {
     const { ctx, manager } = await start();
@@ -156,16 +175,10 @@ describe("setAlwaysOnMode", () => {
 
     expect(graceFired).toBe(true);
   });
+});
 
+describe("setAlwaysOnMode", () => {
   describe("turning it off", () => {
-    async function idleAlwaysOn() {
-      const started = await start();
-      await setAlwaysOnMode(request(), started.ctx);
-      const player = started.manager.getPlayer(GUILD);
-      if (!player) throw new Error("no player");
-      return { ...started, player };
-    }
-
     test("clears the setting and leaves QUEUE_EMPTY_DESTROY_MS later when nothing plays", async () => {
       const { ctx, manager, player } = await idleAlwaysOn();
       jest.useFakeTimers();
@@ -184,13 +197,12 @@ describe("setAlwaysOnMode", () => {
     test("during an autoplay grace, leaves the grace running and schedules no leave of its own", async () => {
       const { ctx, manager, player } = await idleAlwaysOn();
       jest.useFakeTimers();
-      let graceFired = false;
-      ctx.lifecycle.scheduleQueueEnd(GUILD, AUTOPLAY_GRACE_MS, () => (graceFired = true));
+      const graceFired = scheduleGrace(ctx.lifecycle);
       await setAlwaysOnMode(request({ enabled: false, humans: 1 }), ctx);
 
       expect(ctx.lifecycle.hasIdleDestroy(GUILD)).toBe(false);
       jest.advanceTimersByTime(AUTOPLAY_GRACE_MS);
-      expect(graceFired).toBe(true);
+      expect(graceFired()).toBe(true);
       expect(manager.getPlayer(GUILD)).toBe(player);
     });
 
@@ -209,7 +221,7 @@ describe("setAlwaysOnMode", () => {
       await settle();
       expect(manager.getPlayer(GUILD)).toBe(player);
       expect(player.queue.current?.info.title).toBe("Song A");
-      expect(harness?.fake.requests.some((r) => r.method === "DELETE")).toBe(false);
+      expect(harness?.fake.requests.some(isDelete)).toBe(false);
     });
 
     test("leaves EMPTY_CHANNEL_DESTROY_MS later when no human is in the bot's channel", async () => {

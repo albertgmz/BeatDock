@@ -102,7 +102,9 @@ describe("findAutoplayTracks", () => {
     expect(out).toHaveLength(25);
     expect(unique(ids(out))).toBe(true);
   });
+});
 
+describe("findAutoplayTracks", () => {
   test("falls back to non-music only when nothing else is available", async () => {
     const player = makePlayer([], {
       onlyjunk: [

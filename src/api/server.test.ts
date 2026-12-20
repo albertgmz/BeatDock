@@ -241,7 +241,9 @@ describe("actions", () => {
     }
     expect(player.paused).toBe(false);
   });
+});
 
+describe("actions", () => {
   test("invalid bodies are rejected", async () => {
     const { act } = await setup();
     const cases: [string, unknown][] = [
@@ -308,6 +310,9 @@ describe("play", () => {
   });
 });
 
+const operationNames = ([path, methods]: [string, object]): string[] =>
+  Object.keys(methods).map((method) => `${method.toUpperCase()} ${path.replace("/api/v1", "")}`);
+
 describe("OpenAPI document", () => {
   test("describes every endpoint with the schemas that validate it", async () => {
     const { call } = await setup();
@@ -315,9 +320,7 @@ describe("OpenAPI document", () => {
     expect(body.openapi).toBe("3.1.0");
     expect<unknown>(body).toMatchObject({ servers: [{ url: "/" }] });
     expect(body.components.securitySchemes.bearer).toEqual({ type: "http", scheme: "bearer" });
-    const operations = Object.entries(body.paths).flatMap(([path, methods]) =>
-      Object.keys(methods).map((method) => `${method.toUpperCase()} ${path.replace("/api/v1", "")}`),
-    );
+    const operations = Object.entries(body.paths).flatMap(operationNames);
     expect(operations.sort()).toEqual(
       [
         "GET /guilds",

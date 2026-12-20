@@ -53,6 +53,17 @@ function rest(server: FakeLavalink, path: string, init: RequestInit = {}): Promi
   });
 }
 
+// The next raw message from the node that matches.
+function nextRaw(matches: (payload: unknown) => boolean = () => true): Promise<unknown> {
+  return waitFor<unknown>((resolve) =>
+    manager?.nodeManager.on("raw", (_node, payload) => {
+      if (matches(payload)) resolve(payload);
+    }),
+  );
+}
+
+const isMarker = (event: unknown): boolean => isObject(event) && event.guildId === "marker";
+
 describe("fake Lavalink with a real lavalink-client", () => {
   test("connects, reports info and answers a search", async () => {
     fake = await startFakeLavalink({ tracks: TRACKS });
@@ -78,7 +89,7 @@ describe("fake Lavalink with a real lavalink-client", () => {
   test("forwards pushed events to the client", async () => {
     fake = await startFakeLavalink();
     await connectManager(fake);
-    const raw = waitFor<unknown>((resolve) => manager?.nodeManager.once("raw", (_node, payload) => resolve(payload)));
+    const raw = nextRaw();
     fake.sendEvent({ op: "event", type: "TrackEndEvent", guildId: "1", reason: "finished" });
     expect(await raw).toMatchObject({ type: "TrackEndEvent", guildId: "1" });
   });
@@ -96,11 +107,7 @@ describe("fake Lavalink with a real lavalink-client", () => {
     fake = await startFakeLavalink({ sessionId: "first", tracks: TRACKS });
     const node = await connectManager(fake);
     await rest(fake, "/v4/sessions/first/players/1", { method: "PATCH", body: "{}" });
-    const reconnected = waitFor<unknown>((resolve) =>
-      manager?.nodeManager.on("raw", (_node, payload) => {
-        if (isObject(payload) && payload.op === "ready") resolve(payload);
-      }),
-    );
+    const reconnected = nextRaw((payload) => isObject(payload) && payload.op === "ready");
     fake.dropSockets(4000);
     await reconnected;
 
@@ -109,7 +116,9 @@ describe("fake Lavalink with a real lavalink-client", () => {
     expect(fake.players.size).toBe(0);
     expect((await rest(fake, "/v4/sessions/first/players/1")).status).toBe(404);
   });
+});
 
+describe("fake Lavalink with a real lavalink-client", () => {
   test("sends a TrackStartEvent after a PATCH sets a track, unless noReplace keeps the current one", async () => {
     fake = await startFakeLavalink({ sessionId: "s1", tracks: TRACKS });
     await connectManager(fake);
@@ -122,7 +131,7 @@ describe("fake Lavalink with a real lavalink-client", () => {
     await patch("", first?.encoded);
     await patch("?noReplace=true", second?.encoded);
     fake.sendEvent({ op: "event", type: "TrackEndEvent", guildId: "marker", reason: "finished" });
-    await waitForCondition(() => events.some((event) => isObject(event) && event.guildId === "marker"));
+    await waitForCondition(() => events.some(isMarker));
 
     const starts = events.filter((event) => isObject(event) && event.type === "TrackStartEvent");
     expect(starts).toEqual([{ op: "event", type: "TrackStartEvent", guildId: "7", track: first }]);
@@ -192,7 +201,9 @@ describe("fake Lavalink REST", () => {
     });
     expect(await response.json()).toEqual({ resuming: true, timeout: 60 });
   });
+});
 
+describe("fake Lavalink REST", () => {
   test("restart keeps the port, clears players and makes the old session stale", async () => {
     fake = await startFakeLavalink({ sessionId: "old" });
     const port = fake.port;

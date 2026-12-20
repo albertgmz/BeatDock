@@ -95,7 +95,9 @@ describe("PublicNodeProvider", () => {
     expect(await provider.fetchNodes()).toBe(true);
     expect((await provider.next())?.host).toBe("1.1.1.1");
   });
+});
 
+describe("PublicNodeProvider", () => {
   test("refreshes the list once every node was handed out", async () => {
     const fetchList = serve([SECURE_A, SECURE_B], [SECURE_B]);
     const provider = new PublicNodeProvider([], fetchList);

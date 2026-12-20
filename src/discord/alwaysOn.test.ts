@@ -97,35 +97,35 @@ describe("joinableVoiceChannel", () => {
   });
 });
 
+const JOIN = { op: 4, d: { guild_id: GUILD, channel_id: VOICE, self_mute: false, self_deaf: true } };
+
+// An idle player in VOICE; voice is the bot's voice state as Discord last reported it.
+async function idlePlayer({ alwaysOn = true } = {}) {
+  const started = await start();
+  started.ctx.settings.setAlwaysOn(GUILD, alwaysOn, { voiceChannelId: VOICE, textChannelId: TEXT });
+  const voice = { channelId: VOICE as string | null };
+  const client = { guilds: { cache: new Collection([[GUILD, { members: { me: { voice } } }]]) } };
+  rejoinAfterErrorDestroy({ ...started.ctx, client });
+  const player = await joinIdle(started.ctx, { guildId: GUILD, voiceChannelId: VOICE, textChannelId: TEXT });
+  return { ...started, voice, player };
+}
+
+// lavalink-client destroys the player on the fourth track error within its 35 s window.
+async function errorDestroy(): Promise<void> {
+  const destroyed = new Promise((resolve) => harness?.manager.once("playerDestroy", resolve));
+  const exception = { message: "This video is unavailable", severity: "common", cause: "blocked" };
+  for (let i = 0; i < 4; i++) harness?.fake.sendEvent({ op: "event", type: "TrackExceptionEvent", guildId: GUILD, track: fakeTrack("Broken"), exception });
+  await destroyed;
+}
+
+// Stuck tracks share that counter and destroy with their own reason.
+async function stuckDestroy(): Promise<void> {
+  const destroyed = new Promise((resolve) => harness?.manager.once("playerDestroy", resolve));
+  for (let i = 0; i < 4; i++) harness?.fake.sendEvent({ op: "event", type: "TrackStuckEvent", guildId: GUILD, track: fakeTrack("Stuck"), thresholdMs: 10000 });
+  await destroyed;
+}
+
 describe("rejoinAfterErrorDestroy", () => {
-  const JOIN = { op: 4, d: { guild_id: GUILD, channel_id: VOICE, self_mute: false, self_deaf: true } };
-
-  // An idle player in VOICE; voice is the bot's voice state as Discord last reported it.
-  async function idlePlayer({ alwaysOn = true } = {}) {
-    const started = await start();
-    started.ctx.settings.setAlwaysOn(GUILD, alwaysOn, { voiceChannelId: VOICE, textChannelId: TEXT });
-    const voice = { channelId: VOICE as string | null };
-    const client = { guilds: { cache: new Collection([[GUILD, { members: { me: { voice } } }]]) } };
-    rejoinAfterErrorDestroy({ ...started.ctx, client });
-    const player = await joinIdle(started.ctx, { guildId: GUILD, voiceChannelId: VOICE, textChannelId: TEXT });
-    return { ...started, voice, player };
-  }
-
-  // lavalink-client destroys the player on the fourth track error within its 35 s window.
-  async function errorDestroy(): Promise<void> {
-    const destroyed = new Promise((resolve) => harness?.manager.once("playerDestroy", resolve));
-    const exception = { message: "This video is unavailable", severity: "common", cause: "blocked" };
-    for (let i = 0; i < 4; i++) harness?.fake.sendEvent({ op: "event", type: "TrackExceptionEvent", guildId: GUILD, track: fakeTrack("Broken"), exception });
-    await destroyed;
-  }
-
-  // Stuck tracks share that counter and destroy with their own reason.
-  async function stuckDestroy(): Promise<void> {
-    const destroyed = new Promise((resolve) => harness?.manager.once("playerDestroy", resolve));
-    for (let i = 0; i < 4; i++) harness?.fake.sendEvent({ op: "event", type: "TrackStuckEvent", guildId: GUILD, track: fakeTrack("Stuck"), thresholdMs: 10000 });
-    await destroyed;
-  }
-
   test("a 24/7 guild rejoins idle once Discord reports the bot left, so the leave's teardown cannot undo it", async () => {
     const { ctx, gateway, manager, voice } = await idlePlayer();
     await errorDestroy();

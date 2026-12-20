@@ -179,7 +179,9 @@ describe("local Lavalink", () => {
       spies.restore();
     }
   });
+});
 
+describe("local Lavalink", () => {
   test("stop() while Lavalink is frozen mid-handshake leaves voice, resolves within its timeout and crashes nothing", async () => {
     const spies = crashSpies();
     try {
@@ -215,7 +217,9 @@ describe("local Lavalink", () => {
       spies.restore();
     }
   });
+});
 
+describe("local Lavalink", () => {
   test("closes the old socket after a heartbeat timeout, so a paused Lavalink drops the old session once it resumes", async () => {
     const spies = crashSpies();
     try {
@@ -273,7 +277,9 @@ describe("local Lavalink", () => {
     await within(reconnected);
     expect(target.isAvailable()).toBe(true);
   });
+});
 
+describe("local Lavalink", () => {
   test("logs one warning per outage and a reconnected line", async () => {
     const server = await fake();
     const target = await local(server.port);
