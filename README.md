@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://albertgmz.github.io/BeatDock/"><img src="docs/assets/mascot-hero.webp" width="240" alt="The BeatDock mascot, a violet robot with teal headphones, waving"></a>
+  <a href="https://albertgmz.github.io/BeatDock/"><img src="docs/assets/mascot/hero.webp" width="240" alt="The BeatDock mascot, a violet robot with teal headphones, waving"></a>
 </p>
 
 <h1 align="center">BeatDock</h1>
@@ -54,30 +54,28 @@ You need [Docker](https://docs.docker.com/get-docker/) and a bot token from the 
 
 ### Deploy in 60 seconds
 
+Uses the pre-built image, no cloning needed.
+
 ```bash
-git clone -b v3 https://github.com/albertgmz/BeatDock.git
-cd BeatDock
+mkdir beatdock && cd beatdock
 cat > .env <<'EOF'
 TOKEN=your_discord_bot_token
 LAVALINK_HOST=lavalink
 LAVALINK_PORT=2333
 LAVALINK_PASSWORD=youshallnotpass
 EOF
-docker compose up -d --build
-```
-
-This builds the image on your machine, so the first start takes longer than a minute.
-
-### Without cloning (from the 3.0.0 release on)
-
-The `v3.0.0` tag and the pre-built 3.0 image are published with the release; these commands do not work before it. Then:
-
-```bash
-mkdir beatdock && cd beatdock
 curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.0.0/docker-compose.yml
 curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.0.0/application.yml
-# create .env as above
 docker compose up -d
+```
+
+### Build the image yourself
+
+```bash
+git clone https://github.com/albertgmz/BeatDock.git
+cd BeatDock
+# create .env as above
+docker compose up -d --build
 ```
 
 ### From source, without Docker
@@ -90,7 +88,7 @@ BeatDock can run **without a self-hosted Lavalink server**. If `LAVALINK_HOST`, 
 
 On public nodes the [YouTube poToken auto-refresh](#youtube-potoken-auto-refresh) does not apply: each node manages its own tokens, so whether non-music videos and autoplay mixes play depends on that node's setup.
 
-To use public servers, leave out or comment out the Lavalink variables in your `.env`:
+To use your own Lavalink, set all three variables in `.env` (with the compose stack: `lavalink`, `2333`, `youshallnotpass`). To use public servers, leave them out or comment them out:
 
 ```env
 # LAVALINK_HOST=lavalink
