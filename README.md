@@ -46,7 +46,7 @@ It plays from YouTube, SoundCloud, Bandcamp and Twitch, and resolves Spotify lin
 - An invalid setting stops the bot at startup and names the variable
 - Fixes a remote code execution vulnerability in the bgutil provider; Lavalink no longer logs the poToken
 
-Everything from 2.x is still there: autoplay, shuffle and loop, interactive search, lyrics, audio filters, role-based access, five languages and the public Lavalink fallback. See the [changelog](CHANGELOG.md) for the full list.
+Everything from 2.x is still there: autoplay, shuffle and loop, interactive search, lyrics, audio filters, role-based access, translations and the public Lavalink fallback. See the [changelog](CHANGELOG.md) for the full list.
 
 ## Quick Start
 
