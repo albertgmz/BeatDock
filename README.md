@@ -1,6 +1,11 @@
-# BeatDock
+<p align="center">
+  <a href="https://albertgmz.github.io/BeatDock/"><img src="docs/assets/mascot-hero.webp" width="240" alt="The BeatDock mascot, a violet robot with teal headphones, waving"></a>
+</p>
 
-A Discord music bot powered by Lavalink. Simple to deploy, easy to use.
+<h1 align="center">BeatDock</h1>
+
+<p align="center"><strong>The music bot you host yourself.</strong><br>
+<a href="https://albertgmz.github.io/BeatDock/">Website</a> · <a href="#quick-start">Deploy in 60 seconds</a> · <a href="CHANGELOG.md">Changelog</a></p>
 
 [![License](https://img.shields.io/github/license/albertgmz/BeatDock)](LICENSE)
 [![Version](https://img.shields.io/github/v/release/albertgmz/BeatDock?label=version)](https://github.com/albertgmz/BeatDock/releases)
@@ -12,72 +17,85 @@ A Discord music bot powered by Lavalink. Simple to deploy, easy to use.
 [![Security](https://img.shields.io/github/actions/workflow/status/albertgmz/BeatDock/security.yml?label=security)](https://github.com/albertgmz/BeatDock/actions/workflows/security.yml)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-support-ff5e5b?logo=ko-fi&logoColor=white)](https://ko-fi.com/lazaroagomez)
 
----
+BeatDock is a self-hosted Discord music bot powered by Lavalink. Turn on `/247` and it stays in voice around the clock. It reconnects and resumes the music after Lavalink restarts. The whole bot is one binary compiled with Bun.
+
+It plays from YouTube, SoundCloud, Bandcamp and Twitch, and resolves Spotify links through YouTube if you add a Spotify app key (optional). Vimeo links are accepted, but playback currently fails inside Lavalink's audio library.
 
 ## Table of Contents
 
-- [Features](#features)
+- [What's new in 3.0](#whats-new-in-30)
 - [Quick Start](#quick-start)
-- [Commands](#commands)
 - [Configuration](#configuration)
+- [Commands](#commands)
 - [Web API](#web-api)
+- [Upgrading from 2.x](#upgrading-from-2x)
+- [FAQ](#faq)
 - [Managing the Bot](#managing-the-bot)
 - [Troubleshooting](#troubleshooting)
-- [Built With](#built-with)
 - [Contributing](#contributing)
-- [Links](#links)
 - [License](#license)
 
-## Features
+## What's new in 3.0
 
-- Play music from YouTube, SoundCloud, Bandcamp, Twitch, and Vimeo
-- Optional Spotify support (search and resolve via YouTube)
-- Autoplay mode for continuous music playback
-- Queue management with shuffle, loop, and play-next
-- Interactive search with track selection
-- Deploy-time language selection (English, Spanish, Turkish, Italian, Brazilian Portuguese)
-- Role-based access control
-- Runs entirely in Docker, no host dependencies
-- Works without a self-hosted Lavalink server (automatic public server fallback)
-- Playback history, 24/7 mode and recovery from Lavalink restarts and stuck tracks
-- Optional web API to control the bot from scripts
+- Rewritten in TypeScript on Bun: one compiled binary, no Node.js in the image
+- `/247` keeps the bot in its voice channel, `/history` lists recently played songs, `/status` shows bot, Lavalink and poToken diagnostics
+- Reconnects and resumes after Lavalink restarts or freezes; a watchdog unsticks hung playback
+- Optional [web API](#web-api) with an OpenAPI document
+- The bot refreshes YouTube's poToken itself; the `pot-refresher` container is gone
+- Links pasted without `https://` work
+- An invalid setting stops the bot at startup and names the variable
+- Fixes a remote code execution vulnerability in the bgutil provider; Lavalink no longer logs the poToken
+
+Everything from 2.x is still there: autoplay, shuffle and loop, interactive search, lyrics, audio filters, role-based access, five languages and the public Lavalink fallback. See the [changelog](CHANGELOG.md) for the full list.
 
 ## Quick Start
 
-### Prerequisites
+You need [Docker](https://docs.docker.com/get-docker/) and a bot token from the [Developer Portal](https://discord.com/developers/applications). In the bot's settings, enable **all 3 Privileged Gateway Intents** (Presence, Server Members, Message Content).
 
-- A Discord bot token from the [Developer Portal](https://discord.com/developers/applications)
-- [Docker](https://docs.docker.com/get-docker/) installed
+### Deploy in 60 seconds
 
-When creating your bot, enable **all 3 Privileged Gateway Intents** (Presence, Server Members, Message Content).
+```bash
+git clone -b v3 https://github.com/albertgmz/BeatDock.git
+cd BeatDock
+cat > .env <<'EOF'
+TOKEN=your_discord_bot_token
+LAVALINK_HOST=lavalink
+LAVALINK_PORT=2333
+LAVALINK_PASSWORD=youshallnotpass
+EOF
+docker compose up -d --build
+```
 
-### Option A: Deploy with Docker (recommended)
+This builds the image on your machine, so the first start takes longer than a minute.
 
-Uses the pre-built GHCR image, no cloning needed.
+### Without cloning (from the 3.0.0 release on)
 
-**1. Create a project directory:**
+The `v3.0.0` tag and the pre-built 3.0 image are published with the release; these commands do not work before it. Then:
 
 ```bash
 mkdir beatdock && cd beatdock
-```
-
-**2. Create `.env`:**
-
-```env
-TOKEN=your_discord_bot_token
-```
-
-**3. Download the compose file and the Lavalink config:**
-
-```bash
 curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.0.0/docker-compose.yml
 curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.0.0/application.yml
+# create .env as above
+docker compose up -d
 ```
 
-**4. Deploy:**
+### From source, without Docker
 
-```bash
-docker compose up -d
+With [Bun](https://bun.sh/) 1.4.4+ and your own or a public Lavalink: `bun install && bun start`. See [`.env.example`](.env.example) for all options.
+
+### No Self-Hosted Lavalink Required
+
+BeatDock can run **without a self-hosted Lavalink server**. If `LAVALINK_HOST`, `LAVALINK_PORT`, and `LAVALINK_PASSWORD` are not set, the bot automatically fetches free public Lavalink v4 servers and connects to one. User search queries and track requests are sent to the selected public node. Set `PUBLIC_NODE_HOST_ALLOWLIST` if you only trust specific public Lavalink hosts.
+
+On public nodes the [YouTube poToken auto-refresh](#youtube-potoken-auto-refresh) does not apply: each node manages its own tokens, so whether non-music videos and autoplay mixes play depends on that node's setup.
+
+To use public servers, leave out or comment out the Lavalink variables in your `.env`:
+
+```env
+# LAVALINK_HOST=lavalink
+# LAVALINK_PORT=2333
+# LAVALINK_PASSWORD=youshallnotpass
 ```
 
 ### YouTube poToken auto-refresh
@@ -91,64 +109,6 @@ Music keeps working through the `MUSIC`/`ANDROID_VR` clients even if the refresh
 
 > **Note:** this only applies to the **self-hosted** stack. If BeatDock connects to public Lavalink nodes (no `LAVALINK_HOST` set), tokens are managed by each node's operator, so `bgutil-provider` is not used and non-music playback depends on the node.
 
-### Option B: Deploy from Source
-
-```bash
-git clone https://github.com/albertgmz/BeatDock.git
-cd BeatDock
-```
-
-Create `.env` with your credentials (see [`.env.example`](.env.example) for all options):
-
-```env
-TOKEN=your_discord_bot_token
-```
-
-```bash
-docker compose up -d --build
-```
-
-Without Docker, with [Bun](https://bun.sh/) 1.4.4+ and your own or a public Lavalink: `bun install && bun start`.
-
-### No Self-Hosted Lavalink Required
-
-BeatDock can run **without a self-hosted Lavalink server**. If `LAVALINK_HOST`, `LAVALINK_PORT`, and `LAVALINK_PASSWORD` are not set, the bot automatically fetches free public Lavalink v4 servers and connects to one. User search queries and track requests are sent to the selected public node. Set `PUBLIC_NODE_HOST_ALLOWLIST` if you only trust specific public Lavalink hosts.
-
-On public nodes the [YouTube poToken auto-refresh](#youtube-potoken-auto-refresh) does not apply: each node manages its own tokens, so whether non-music videos and autoplay mixes play depends on that node's setup.
-
-To use public servers, simply comment out the Lavalink variables in your `.env`:
-
-```env
-# LAVALINK_HOST=lavalink
-# LAVALINK_PORT=2333
-# LAVALINK_PASSWORD=youshallnotpass
-```
-
-## Commands
-
-| Command | Description |
-|---------|-------------|
-| `/play <query> [next]` | Play a song (optionally add to front of queue) |
-| `/search <query>` | Search and select tracks |
-| `/pause` | Pause/resume |
-| `/skip` | Skip track |
-| `/back` | Previous track |
-| `/stop` | Stop and disconnect (in 24/7 mode the bot stays) |
-| `/queue` | Show queue |
-| `/shuffle` | Shuffle queue |
-| `/autoplay` | Toggle autoplay mode |
-| `/loop` | Toggle loop mode |
-| `/clear` | Clear queue |
-| `/volume <1-100>` | Set volume |
-| `/lyrics` | Show lyrics for the current song |
-| `/filter` | Apply audio effects and EQ presets |
-| `/nowplaying` | Current track info |
-| `/invite` | Get bot invite link |
-| `/about` | Bot info |
-| `/history` | Recently played songs |
-| `/247 <enabled>` | Keep the bot in voice around the clock (administrators) |
-| `/status` | Bot and Lavalink diagnostics |
-
 ## Configuration
 
 All configuration is done through the `.env` file. Only `TOKEN` is required.
@@ -156,7 +116,7 @@ All configuration is done through the `.env` file. Only `TOKEN` is required.
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `TOKEN` | - | Discord bot token (**required**) |
-| `SPOTIFY_ENABLED` | `false` | Enable Spotify search support |
+| `SPOTIFY_ENABLED` | `false` | Enable Spotify links (read by the compose Lavalink) |
 | `SPOTIFY_CLIENT_ID` | - | Spotify app client ID |
 | `SPOTIFY_CLIENT_SECRET` | - | Spotify app client secret |
 | `DEFAULT_LANGUAGE` | `en` | Global bot language for this deployment (`en`, `es`, `tr`, `it`, `pt-BR`) |
@@ -164,21 +124,66 @@ All configuration is done through the `.env` file. Only `TOKEN` is required.
 | `AUTOPLAY_DEFAULT` | `false` | Enable autoplay by default when music starts |
 | `ALLOWED_ROLES` | - | Comma-separated role IDs to restrict access |
 | `DEFAULT_SEARCH_PLATFORM` | `ytmsearch` | Default search platform for user queries | 
-| `LAVALINK_PASSWORD` | `youshallnotpass` | Lavalink server password |
+| `LAVALINK_PASSWORD` | - | Lavalink server password (the compose Lavalink defaults to `youshallnotpass`) |
 | `PUBLIC_NODE_HOST_ALLOWLIST` | - | Optional comma-separated host or `*.domain` allowlist for public Lavalink fallback |
 | `QUEUE_EMPTY_DESTROY_MS` | `30000` | Disconnect after queue empties (ms) |
 | `EMPTY_CHANNEL_DESTROY_MS` | `60000` | Disconnect from empty channel (ms) |
 | `AUTOPLAY_TARGET_COUNT` | `25` | Tracks autoplay queues per refill |
-| `LAVALINK_HOST`, `LAVALINK_PORT` | - | Your Lavalink server; unset (with the password) uses public nodes |
+| `LAVALINK_HOST`, `LAVALINK_PORT` | - | Your Lavalink server (`lavalink`, `2333` with the compose stack). Unless host, port and password are all set, the bot uses public nodes |
 | `POT_REFRESH_INTERVAL` | `1800` | Seconds between YouTube poToken refreshes (at least 60) |
 | `BGUTIL_URL` | `http://bgutil-provider:4416` | poToken provider |
 | `DATABASE_PATH` | `data/beatdock.sqlite` | History and 24/7 settings |
 | `API_TOKEN` | - | Enables the [web API](#web-api) (at least 32 characters) |
 | `API_HOST`, `API_PORT` | `127.0.0.1`, `38417` | Web API address |
+| `DEV_GUILD_ID` | - | Development only: register commands to this server instead of globally |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 | `HEALTHCHECK_HEARTBEAT_PATH` | `/tmp/beatdock-alive` | File the container healthcheck reads |
 
 An invalid value stops the bot at startup with a message naming the variable.
+
+## Commands
+
+### Play
+
+| Command | Description |
+|---------|-------------|
+| `/play <query> [next]` | Play a song; `next` puts it at the front of the queue |
+| `/search <query>` | Search and pick tracks |
+| `/pause` | Pause or resume |
+| `/skip` | Skip the current track |
+| `/back` | Previous track |
+| `/stop` | Stop and disconnect (in 24/7 mode the bot stays) |
+
+### Queue
+
+| Command | Description |
+|---------|-------------|
+| `/queue` | Show the queue |
+| `/shuffle` | Shuffle the queue |
+| `/loop` | Toggle loop mode |
+| `/autoplay` | Toggle autoplay |
+| `/clear` | Clear the queue |
+| `/history` **(new)** | Recently played songs |
+
+### Sound
+
+| Command | Description |
+|---------|-------------|
+| `/volume <level>` | Set the volume (1-100) |
+| `/filter` | Audio effects and EQ presets |
+| `/lyrics` | Lyrics for the current song |
+| `/nowplaying` | Current track info |
+
+### Server
+
+| Command | Description |
+|---------|-------------|
+| `/247 <enabled>` **(new)** | Keep the bot in voice around the clock (**administrators only**) |
+| `/status` **(new)** | Bot and Lavalink diagnostics (**open to every member**) |
+| `/invite` | Get the invite link |
+| `/about` | Bot info |
+
+If `ALLOWED_ROLES` is set, only those roles and administrators can use the bot.
 
 ## Web API
 
@@ -204,6 +209,24 @@ curl -H "Authorization: Bearer $API_TOKEN" -d '{"query":"daft punk"}' http://127
 
 `play` adds to a bot that is already in a voice channel (start it with `/play` in Discord), and queues at most 100 tracks of a playlist. Errors are `{"error": {"code": "...", "message": "..."}}`. The full schema is at `/api/v1/openapi.json`.
 
+## Upgrading from 2.x
+
+1. Get the new `docker-compose.yml` and `application.yml` together with the image (download them as in the [Quick Start](#quick-start), or switch your clone and `git pull`).
+2. Run `docker compose pull && docker compose up -d --force-recreate --remove-orphans` (building from source: `docker compose up -d --build --force-recreate --remove-orphans`). `--remove-orphans` removes the old `pot-refresher` container.
+3. Check your `.env`: invalid values now stop the bot, and the old `LAVALINK_*` retry settings are gone. The [changelog](CHANGELOG.md) lists them.
+
+## FAQ
+
+**Is there a public BeatDock I can just invite?** No. You run your own copy with your own bot token.
+
+**Do I need my own Lavalink server?** No. Without the Lavalink variables the bot uses a [public node](#no-self-hosted-lavalink-required).
+
+**Does YouTube need a Google account or an API key?** No. With your own Lavalink the bot [refreshes the poToken itself](#youtube-potoken-auto-refresh).
+
+**Which languages does it speak?** English, Spanish, Turkish, Italian and Brazilian Portuguese, set per deployment with `DEFAULT_LANGUAGE`. `/about` and the `/filter` menu are English only.
+
+**Why does a Vimeo link stay silent?** Lavalink's audio library fails while playing Vimeo tracks. BeatDock cannot fix this itself.
+
 ## Managing the Bot
 
 ```bash
@@ -212,8 +235,6 @@ docker compose restart                              # Restart
 docker compose down                                 # Stop
 docker compose pull && docker compose up -d --force-recreate   # Update
 ```
-
-**Upgrading from 2.x:** first download the new `docker-compose.yml` and `application.yml` (step 3 of the Quick Start, or `git pull`), then run `docker compose pull && docker compose up -d --force-recreate --remove-orphans`. `--remove-orphans` removes the old `pot-refresher` container.
 
 `--force-recreate` is required, not optional: `application.yml` is bind-mounted as a single
 file, and Docker binds single files by inode. `docker compose restart` reuses the container,
@@ -337,15 +358,7 @@ If the result is not `4096`, add `kernel=kernel8.img` under the `[all]` section 
 
 ## Contributing
 
-Contributions are welcome. Bug fixes, new features, translations, docs - all good. Check the guide below to get started.
-
-See [CONTRIBUTING.md](.github/CONTRIBUTING.md) for setup instructions and guidelines.
-
-## Links
-
-- [Website](https://albertgmz.github.io/BeatDock)
-- [Issues](https://github.com/albertgmz/BeatDock/issues)
-- [Changelog](CHANGELOG.md)
+Contributions are welcome: bug fixes, features, translations and docs. See [CONTRIBUTING.md](.github/CONTRIBUTING.md). Questions and bug reports go to [Issues](https://github.com/albertgmz/BeatDock/issues).
 
 ## License
 
