@@ -185,7 +185,7 @@ If `ALLOWED_ROLES` is set, only those roles and administrators can use the bot.
 
 ## Web API
 
-Set `API_TOKEN` (at least 32 characters, e.g. `openssl rand -hex 32`) to control the bot from scripts. The API is off without it.
+Set `API_TOKEN` (at least 32 characters, e.g. `openssl rand -hex 32`) to control the bot from scripts or from the [web panel](#web-panel). The API is off without it.
 
 > **The token grants full control of the bot in every server and bypasses Discord role checks.** Keep it secret, and put TLS in front of the API before exposing it beyond the machine.
 
@@ -199,13 +199,22 @@ curl -H "Authorization: Bearer $API_TOKEN" -d '{"query":"daft punk"}' http://127
 | Method | Path (under `/api/v1`) | Body |
 |---|---|---|
 | GET | `/guilds`, `/status`, `/openapi.json` | |
-| GET | `/guilds/{id}/player`, `/queue`, `/history` | |
+| GET | `/guilds/{id}/player`, `/queue`, `/history`, `/channels` | |
 | POST | `/guilds/{id}/pause`, `/resume`, `/skip`, `/back`, `/stop`, `/shuffle` | |
-| POST | `/guilds/{id}/play` | `{"query": "...", "next": false}` |
+| POST | `/guilds/{id}/play` | `{"query": "...", "next": false, "channelId": "..."}` |
 | POST | `/guilds/{id}/loop` | `{"mode": "off" \| "track" \| "queue"}` |
 | POST | `/guilds/{id}/volume` | `{"level": 0-100}` |
 
-`play` adds to a bot that is already in a voice channel (start it with `/play` in Discord), and queues at most 100 tracks of a playlist. Errors are `{"error": {"code": "...", "message": "..."}}`. The full schema is at `/api/v1/openapi.json`.
+`play` adds to the queue of a bot that is in a voice channel. For a bot that is not, pass `channelId`, one of the voice channels `/channels` lists as `joinable`: the bot searches first and joins that channel only when it found something to play, then posts its player message in the channel's chat. In a channel with nobody in it, the bot leaves after `EMPTY_CHANNEL_DESTROY_MS` unless someone joins, as when everyone leaves (not with 24/7 on). Like `/play`, it never moves a bot that is already in another channel. A playlist queues at most 100 tracks. Errors are `{"error": {"code": "...", "message": "..."}}`. The full schema is at `/api/v1/openapi.json`. Paths outside `/api/v1` need no token and do not count toward the lockout.
+
+### Web panel
+
+The API also serves a control panel at its root: open `http://127.0.0.1:38417/` (or wherever you publish the API) and enter the token. It lists the servers the bot is in, shows what plays in each with a live progress bar and what comes next, and lets you:
+
+- play a song, a link or a playlist in any voice channel the bot can join, optionally next in line;
+- pause, resume, skip, go back, shuffle, loop, change the volume and stop.
+
+The page is static and holds no data, so it is served without the token. Everything it shows or does goes through the API above, with the token in the `Authorization` header. The browser keeps the token for the session, or until you sign out if you tick "Remember me on this device". The panel speaks `DEFAULT_LANGUAGE`. On plain HTTP the token crosses the network in the clear, so the advice above stands: put TLS in front before you open the panel beyond this machine.
 
 ## Upgrading from 2.x
 
@@ -359,7 +368,7 @@ Contributions are welcome: bug fixes, features, translations and docs. See [CONT
 Development needs only [Bun](https://bun.sh/) 1.5.0+:
 
 ```bash
-bun check              # type check
+bun run typecheck      # type check: bun check, plus the web panel's browser code
 bun lint --type-aware  # lint
 bun test               # tests
 ```

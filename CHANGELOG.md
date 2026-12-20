@@ -4,6 +4,24 @@ All notable changes to BeatDock are documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/). This project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Web control panel at the web API's root (`http://API_HOST:API_PORT/`): the servers the bot is in, what plays in
+  each and what comes next, playing in any voice channel the bot can join, and every playback control. It asks for
+  `API_TOKEN` and works through the API, in `DEFAULT_LANGUAGE`
+- `GET /api/v1/guilds/{id}/channels`, and `channelId` for `POST /api/v1/guilds/{id}/play`: a bot that is not in voice
+  joins that channel first
+- `GET /api/v1/guilds` reports each guild's `iconUrl` and the bot's `voiceChannelId`; tracks report `artworkUrl`
+
+### Changed
+- Web API: paths outside `/api/v1` answer 404 without the token and no longer count toward the lockout (browsers ask for
+  `/favicon.ico` on their own)
+- Web API: `play` posts the player message in the player's text channel when it has none, like `/play`
+
+### Fixed
+- Adding a song while playback is paused no longer starts the paused song over
+
 ## [3.0.1] - 2026-12-19
 
 ### Changed

@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { type Channel, ChannelType, type ClientUser } from "discord.js";
+import es from "../../locales/es.json";
 import pkg from "../../package.json";
 import { openDatabase } from "../db.ts";
 import { clearEmptyChannelTimer, hasEmptyChannelTimer } from "../events/voiceStateUpdate.ts";
 import { openHistoryStore } from "../history/store.ts";
+import type { Locale } from "../i18n.ts";
 import { fakeTrack } from "../testing/fakeLavalink.ts";
 import { GUILD, type PlayerHarness, startPlayerHarness, VOICE, waitUntil } from "../testing/playerHarness.ts";
 import type { ApiChannel, ApiGuild, ApiVoiceChannel } from "./context.ts";
@@ -93,6 +95,7 @@ interface SetupOptions {
   titles?: string[];
   available?: boolean;
   now?: () => number;
+  locale?: Locale;
 }
 
 // Only the guild with a player has a player message; a new one is posted in the channel it names.
@@ -125,7 +128,7 @@ function fakeClient(): ApiContext["client"] {
   };
 }
 
-async function setup({ titles = ["One", "Two", "Three"], available = true, now }: SetupOptions = {}) {
+async function setup({ titles = ["One", "Two", "Three"], available = true, now, locale = "en" }: SetupOptions = {}) {
   const started = await startPlayerHarness(titles);
   harness = started;
   const db = openDatabase(":memory:");
@@ -139,7 +142,7 @@ async function setup({ titles = ["One", "Two", "Three"], available = true, now }
     lavalink: { manager: started.ctx.lavalink.manager, isAvailable: () => available },
     config: {
       token: "discord-token-secret",
-      defaultLanguage: "en",
+      defaultLanguage: locale,
       defaultVolume: 80,
       emptyChannelDestroyMs: 60_000,
       lavalink: { mode: "local", host: "lavalink", port: 2333, password: "youshallnotpass" },
@@ -552,6 +555,51 @@ describe("play in a voice channel when Lavalink fails", () => {
     failNextPlayer(ctx.lavalink.manager, { play: true });
     expect((await playIdle(call, { query: "Two", channelId: GENERAL })).status).toBe(500);
     expect(ctx.lavalink.manager.getPlayer(OTHER_GUILD)).toBeUndefined();
+  });
+});
+
+describe("web panel", () => {
+  const open = (server: ApiServer, path: string, method = "GET") => fetch(`http://127.0.0.1:${server.port}${path}`, { method });
+
+  test("is served without the token, under a strict content policy, and holds no secret", async () => {
+    const { server } = await setup();
+    const page = await open(server, "/");
+    expect([page.status, page.headers.get("content-type")]).toEqual([200, "text/html; charset=utf-8"]);
+    const policy = page.headers.get("content-security-policy") ?? "";
+    for (const rule of ["default-src 'none'", "script-src 'self'", "connect-src 'self'", "frame-ancestors 'none'"]) expect(policy).toContain(rule);
+    expect(page.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(page.headers.get("referrer-policy")).toBe("no-referrer");
+    const html = await page.text();
+    for (const secret of [TOKEN, "discord-token-secret", "youshallnotpass"]) expect(html).not.toContain(secret);
+  });
+
+  test("its script is plain JavaScript and its stylesheet is CSS", async () => {
+    const { server } = await setup();
+    const script = await open(server, "/panel.js");
+    expect(script.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
+    const code = await script.text();
+    expect(() => new Bun.Transpiler({ loader: "js" }).scan(code)).not.toThrow();
+    expect(code).toContain("api/v1");
+    expect((await open(server, "/panel.css")).headers.get("content-type")).toBe("text/css; charset=utf-8");
+  });
+
+  test("the page carries the panel's strings in DEFAULT_LANGUAGE", async () => {
+    const { server } = await setup({ locale: "es" });
+    const html = await (await open(server, "/")).text();
+    expect(html).toContain('<html lang="es">');
+    const block = /<script type="application\/json" id="panel-strings">(.*?)<\/script>/s.exec(html)?.[1] ?? "{}";
+    const strings = JSON.parse(block) as Record<string, string>;
+    expect(strings.PANEL_SIGN_IN).toBe(es.PANEL_SIGN_IN);
+    expect(Object.keys(strings).every((key) => key.startsWith("PANEL_"))).toBe(true);
+  });
+
+  test("outside the API nothing needs the token, and nothing counts toward a lockout", async () => {
+    const { server, call } = await setup();
+    // A browser asks for /favicon.ico on its own, on every load.
+    for (let i = 0; i < 6; i++) expect((await open(server, "/favicon.ico")).status).toBe(404);
+    expect((await open(server, "/", "POST")).status).toBe(404);
+    expect((await call("/api/v1/guilds", { token: null })).status).toBe(401);
+    expect((await call("/api/v1/guilds")).status).toBe(200);
   });
 });
 

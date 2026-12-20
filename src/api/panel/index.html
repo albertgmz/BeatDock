@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="{{LANG}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>BeatDock</title>
+<link rel="stylesheet" href="panel.css">
+<script type="application/json" id="panel-strings">{{STRINGS}}</script>
+<script type="module" src="panel.js"></script>
+</head>
+<body>
+<main>
+  <section class="card signin" id="signin" hidden>
+    <h1>BeatDock</h1>
+    <p class="quiet" data-i18n="PANEL_SIGN_IN_HELP"></p>
+    <form id="signin-form" autocomplete="off">
+      <label class="field"><span data-i18n="PANEL_TOKEN_LABEL"></span><input type="password" id="token" required spellcheck="false"></label>
+      <label class="check"><input type="checkbox" id="remember"> <span data-i18n="PANEL_REMEMBER"></span></label>
+      <button class="primary" type="submit" id="signin-go" data-i18n="PANEL_SIGN_IN"></button>
+      <div class="msg bad" id="signin-msg" role="status"></div>
+    </form>
+  </section>
+
+  <div id="app" hidden>
+    <header>
+      <div class="bot">
+        <h1>BeatDock</h1>
+        <span class="pill"><span class="dot" id="state-dot"></span><span id="state-text"></span></span>
+      </div>
+      <div class="stats" id="stats"></div>
+      <button type="button" id="signout" data-i18n="PANEL_SIGN_OUT"></button>
+    </header>
+    <div id="banner"></div>
+
+    <h2 data-i18n="PANEL_PLAY_HEADING"></h2>
+    <form class="card" id="play" autocomplete="off">
+      <div class="row">
+        <label class="field"><span data-i18n="PANEL_SERVER"></span><select id="play-guild" required></select></label>
+        <label class="field"><span data-i18n="PANEL_VOICE_CHANNEL"></span><select id="play-channel" required></select></label>
+      </div>
+      <div class="hint" id="play-hint"></div>
+      <div class="row">
+        <input class="query" type="text" id="play-query" maxlength="500" required data-i18n-placeholder="PANEL_QUERY" data-i18n-label="PANEL_QUERY">
+        <button class="primary" type="submit" id="play-go" data-i18n="PANEL_PLAY"></button>
+      </div>
+      <label class="check"><input type="checkbox" id="play-next"> <span data-i18n="PANEL_PLAY_NEXT"></span></label>
+      <div class="msg" id="play-msg" role="status"></div>
+    </form>
+
+    <h2 data-i18n="PANEL_NOW_HEADING"></h2>
+    <section id="players"></section>
+    <h2 data-i18n="PANEL_SERVERS_HEADING"></h2>
+    <section id="guilds"></section>
+    <footer id="footer"></footer>
+  </div>
+</main>
+</body>
+</html>

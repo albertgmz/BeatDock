@@ -25,8 +25,9 @@ services:
     volumes:
       # Playback history and /247 settings.
       - beatdock-data:/app/data
-    # Web API (off unless API_TOKEN is set in .env). To reach it from this host, uncomment both
-    # blocks; keep the 127.0.0.1 prefix, the token controls the bot in every server.
+    # Web API and panel (off unless API_TOKEN is set in .env). To reach them from this host, uncomment
+    # both blocks and open http://127.0.0.1:38417/; keep the 127.0.0.1 prefix, the token controls the
+    # bot in every server.
     # environment:
     #   - API_HOST=0.0.0.0
     # ports:

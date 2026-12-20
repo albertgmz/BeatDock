@@ -1,10 +1,11 @@
-// The web API: authentication, routing and body validation in front of the routes.
+// The web API: authentication, routing and body validation in front of the routes, and the web panel's files.
 import { logger } from "../logger.ts";
 import { createAuth } from "./auth.ts";
 import type { ApiContext } from "./context.ts";
 import { API_PREFIX, openApiDocument } from "./openapi.ts";
 import { ApiError, type Route, ROUTES } from "./routes.ts";
 import { bodyProblem } from "./schema.ts";
+import { type PanelFile, panelFiles, panelResponse } from "./webPanel.ts";
 
 export type { ApiContext } from "./context.ts";
 
@@ -91,6 +92,15 @@ function authError(retryAfterSeconds: number | undefined): ApiError {
   return new ApiError(429, "LOCKED_OUT", "Too many failed attempts", { "retry-after": String(retryAfterSeconds) });
 }
 
+// The panel's files hold no data and no token, so they skip the bearer check. So does every other path outside the API, with a
+// 404: browsers ask for /favicon.ico on their own, and those requests must not count toward a lockout.
+function publicResponse(request: Request, panel: ReadonlyMap<string, PanelFile>): Response | undefined {
+  const { pathname } = new URL(request.url);
+  if (pathname.startsWith(`${API_PREFIX}/`)) return undefined;
+  const file = request.method === "GET" ? panel.get(pathname) : undefined;
+  return file ? panelResponse(file) : errorResponse(new ApiError(404, "NOT_FOUND", "No such endpoint"));
+}
+
 // null when the API cannot run; the bot goes on without it.
 export function startApi(ctx: ApiContext, { token, host, port }: ApiOptions, now: () => number = Date.now): ApiServer | null {
   if (token.length < MIN_TOKEN_LENGTH) {
@@ -98,6 +108,7 @@ export function startApi(ctx: ApiContext, { token, host, port }: ApiOptions, now
     return null;
   }
   const authenticate = createAuth(token, now);
+  const panel = panelFiles(ctx.config.defaultLanguage);
   try {
     const server = Bun.serve({
       hostname: host,
@@ -105,12 +116,14 @@ export function startApi(ctx: ApiContext, { token, host, port }: ApiOptions, now
       maxRequestBodySize: MAX_BODY_BYTES,
       idleTimeout: IDLE_TIMEOUT_SECONDS,
       async fetch(request, self) {
+        const open = publicResponse(request, panel);
+        if (open) return open;
         const auth = authenticate(self.requestIP(request)?.address ?? "unknown", request.headers.get("authorization"));
         if (!auth.ok) return errorResponse(authError(auth.retryAfterSeconds));
         return dispatch(ctx, request).catch(errorResponse);
       },
     });
-    logger.info(`Web API listening on ${host}:${server.port}`);
+    logger.info(`Web API and panel listening on ${host}:${server.port}`);
     return { port: server.port ?? port, stop: () => server.stop(true) };
   } catch (error) {
     logger.warn(`Web API disabled: could not listen on ${host}:${port}: ${error instanceof Error ? error.message : String(error)}`);

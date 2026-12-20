@@ -1,0 +1,10 @@
+{
+  // The web panel's browser code: the DOM instead of Bun's globals, kept apart so neither leaks into the other.
+  "extends": "../../../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": []
+  },
+  "include": ["*.ts"],
+  "exclude": []
+}
