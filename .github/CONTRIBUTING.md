@@ -17,7 +17,7 @@ You need [Bun](https://bun.sh/) 1.5.0+. `bun start` runs the bot from source. Th
 
 ## Running it locally
 
-`bun run dev` runs a development stack that belongs to the checkout you are in, so several clones or `git worktree`s can run side by side without edits. It needs Docker with Compose 2.24+.
+`bun run dev` runs a development stack that belongs to the checkout you are in, so several clones or `git worktree`s can run side by side without edits. It needs Docker with Compose 2.24.4+.
 
 ```bash
 bun run dev up              # Lavalink + bgutil, on free 127.0.0.1 ports

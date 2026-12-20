@@ -364,7 +364,7 @@ bun lint --type-aware  # lint
 bun test               # tests
 ```
 
-`bun run dev` starts a local stack with its own ports and containers per checkout; see [Running it locally](.github/CONTRIBUTING.md#running-it-locally).
+`bun run dev up` starts a local stack with its own ports and containers per checkout; see [Running it locally](.github/CONTRIBUTING.md#running-it-locally).
 
 Bun's own type checker and linter replace `tsc` and ESLint, so neither is installed. The rules live in [`bunfig.toml`](bunfig.toml): the ESLint and typescript-eslint type-checked recommended rules, plus these limits:
 
