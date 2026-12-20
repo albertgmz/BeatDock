@@ -1,0 +1,28 @@
+# Development overrides, applied by `bun run dev` (scripts/dev.ts) on top of docker-compose.yml.
+# Fixed names are dropped so each worktree's compose project gets its own containers and network;
+# memory limits come from docker-compose.yml.
+services:
+  bot:
+    container_name: !reset null
+    # Its own tag, so a local build never replaces the published image.
+    image: ${COMPOSE_PROJECT_NAME}-bot
+    restart: "no"
+    env_file: !override
+      - path: .env
+        required: false
+
+  lavalink:
+    container_name: !reset null
+    restart: "no"
+    ports:
+      - "127.0.0.1:${LAVALINK_DEV_PORT:-}:2333"
+
+  bgutil-provider:
+    container_name: !reset null
+    restart: "no"
+    ports:
+      - "127.0.0.1:${BGUTIL_DEV_PORT:-}:4416"
+
+networks:
+  beatdock-network:
+    name: !reset null

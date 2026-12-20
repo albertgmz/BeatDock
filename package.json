@@ -5,6 +5,7 @@
   "private": true,
   "scripts": {
     "start": "bun src/index.ts",
+    "dev": "bun scripts/dev.ts",
     "build": "bun build --compile --sourcemap src/index.ts --outfile dist/beatdock",
     "test": "bun test",
     "lint": "bun lint --type-aware",
