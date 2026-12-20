@@ -46,7 +46,7 @@
     "@types/bun": "^1.5.0",
     "eslint": "^10.17.0",
     "eslint-plugin-sonarjs": "^4.2.3",
-    "typescript": "6.0.3",
+    "typescript": "7.0.2",
     "typescript-eslint": "^8.76.0"
   }
 }
