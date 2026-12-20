@@ -64,8 +64,8 @@ LAVALINK_HOST=lavalink
 LAVALINK_PORT=2333
 LAVALINK_PASSWORD=youshallnotpass
 EOF
-curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.0.0/docker-compose.yml
-curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.0.0/application.yml
+curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.0.1/docker-compose.yml
+curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.0.1/application.yml
 docker compose up -d
 ```
 

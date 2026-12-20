@@ -47,13 +47,13 @@ export class ConfigError extends Error {
 
 type Env = Record<string, string | undefined>;
 
-// Collects every problem so the operator sees them all in one run.
 interface Choice<T extends string> {
   isValid: (value: string) => value is T;
   hint: string;
   normalize?: (value: string) => string;
 }
 
+// Collects every problem so the operator sees them all in one run.
 class Reader {
   readonly errors: string[] = [];
 
