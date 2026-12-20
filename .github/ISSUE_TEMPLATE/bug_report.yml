@@ -50,7 +50,7 @@ body:
     attributes:
       label: BeatDock version
       description: "Run /about in Discord or check package.json"
-      placeholder: "2.7.1"
+      placeholder: "3.0.0"
     validations:
       required: true
 

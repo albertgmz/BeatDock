@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import pkg from "../../package.json";
 import { openDatabase } from "../db.ts";
 import { openHistoryStore } from "../history/store.ts";
 import { fakeTrack } from "../testing/fakeLavalink.ts";
@@ -336,5 +337,11 @@ describe("OpenAPI document", () => {
       additionalProperties: false,
     });
     expect(volume?.parameters).toEqual([{ name: "id", in: "path", required: true, schema: { type: "string" } }]);
+  });
+
+  test("reports the package version", async () => {
+    const { call } = await setup();
+    const { body } = await call("/api/v1/openapi.json");
+    expect<unknown>(body).toMatchObject({ info: { version: pkg.version } });
   });
 });

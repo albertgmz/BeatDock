@@ -165,3 +165,4 @@ cypress/screenshots/
 # pnpm-lock.yaml
 /.claude
 /CLAUDE.md
+/AGENTS.md

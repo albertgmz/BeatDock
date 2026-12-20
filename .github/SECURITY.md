@@ -5,8 +5,8 @@ I only provide support and security updates for the latest version of BeatDock. 
 
 | Version | Supported |
 | ------- | --------- |
-| latest  | ✅ |
-| older versions | ❌ |
+| 3.x (latest release) | ✅ |
+| 2.x and older | ❌ |
 
 ## Reporting a Vulnerability
 If you believe you have found a security vulnerability, please **do not open a public Issue**.

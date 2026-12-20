@@ -19,7 +19,7 @@
 
 BeatDock is a self-hosted Discord music bot powered by Lavalink. Turn on `/247` and it stays in voice around the clock. It reconnects and resumes the music after Lavalink restarts. The whole bot is one binary compiled with Bun.
 
-It plays from YouTube, SoundCloud, Bandcamp and Twitch, and resolves Spotify links through YouTube if you add a Spotify app key (optional). Vimeo links are accepted, but playback currently fails inside Lavalink's audio library.
+It plays from YouTube, SoundCloud, Bandcamp and Twitch, and resolves Spotify links through YouTube if you add a Spotify app key (optional).
 
 ## Table of Contents
 
@@ -46,7 +46,7 @@ It plays from YouTube, SoundCloud, Bandcamp and Twitch, and resolves Spotify lin
 - An invalid setting stops the bot at startup and names the variable
 - Fixes a remote code execution vulnerability in the bgutil provider; Lavalink no longer logs the poToken
 
-Everything from 2.x is still there: autoplay, shuffle and loop, interactive search, lyrics, audio filters, role-based access, five languages and the public Lavalink fallback. See the [changelog](CHANGELOG.md) for the full list.
+Everything from 2.x is still there: autoplay, shuffle and loop, interactive search, lyrics, audio filters, role-based access, translations and the public Lavalink fallback. See the [changelog](CHANGELOG.md) for the full list.
 
 ## Quick Start
 
@@ -222,8 +222,6 @@ curl -H "Authorization: Bearer $API_TOKEN" -d '{"query":"daft punk"}' http://127
 **Does YouTube need a Google account or an API key?** No. With your own Lavalink the bot [refreshes the poToken itself](#youtube-potoken-auto-refresh).
 
 **Which languages does it speak?** English, Spanish, Turkish, Italian and Brazilian Portuguese, set per deployment with `DEFAULT_LANGUAGE`. `/about` and the `/filter` menu are English only.
-
-**Why does a Vimeo link stay silent?** Lavalink's audio library fails while playing Vimeo tracks. BeatDock cannot fix this itself.
 
 ## Managing the Bot
 
