@@ -115,7 +115,9 @@ export async function enqueue(
   if (!batch) return fail("NO_RESULTS");
   for (const track of batch.tracks) track.requester = requester;
   await player.queue.add(batch.tracks, next ? 0 : undefined);
-  if (!player.playing) await player.play();
+  // Only an idle player starts. A paused one keeps its track where it was (play() would send it again from 0:00);
+  // one paused while idle, as a 24/7 bot can be, has that pause cleared.
+  if (!player.queue.current) await player.play({ paused: false });
   const key = ENQUEUE_KEYS[batch.playlist ? "playlist" : "track"][next ? "next" : "queued"];
   return { ok: true, key, args: [batch.title], tracks: batch.tracks };
 }

@@ -290,6 +290,30 @@ describe("enqueue", () => {
     expect(await enqueue(h.player, track, { requester })).toMatchObject({ key: "SONG_ADDED", args: [null] });
     expect(await enqueue(h.player, asPlaylist(result, ""), { requester })).toMatchObject({ key: "PLAYLIST_ADDED", args: [null] });
   });
+
+  test("adding to a paused player queues the track without restarting the paused one", async () => {
+    const h = await startPlayer(["Song A", "Song B"], { started: false });
+    // The fake's own TrackStartEvent clears a pause that lands before it.
+    await waitUntil(() => h.player.playing);
+    await h.player.pause();
+    const before = h.patches().length;
+
+    expect(await enqueue(h.player, await search(h, "Song A"), { requester })).toMatchObject({ ok: true, key: "SONG_ADDED" });
+    expect(h.player.queue.tracks.map((t) => t.info.title)).toEqual(["Song B", "Song A"]);
+    expect(h.patches()).toHaveLength(before);
+    expect(h.player.paused).toBe(true);
+  });
+
+  test("an idle player paused while idle, as 24/7 allows, still starts, unpaused", async () => {
+    const h = await startPlayer(["Song A"], { idle: true });
+    await h.player.pause();
+
+    await enqueue(h.player, await search(h, "Song A"), { requester });
+    expect(h.player.queue.current?.info.title).toBe("Song A");
+    expect(h.patches().at(-1)).toMatchObject({ paused: false });
+    expect(h.player.paused).toBe(false);
+    expect(h.playingTitle()).toBe("Song A");
+  });
 });
 
 describe("pause and resume", () => {
