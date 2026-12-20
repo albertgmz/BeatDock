@@ -13,7 +13,7 @@ bun install
 
 Copy `.env.example` to `.env` and fill in your Discord bot token. See the [README](../README.md#configuration) for all available options.
 
-You need [Bun](https://bun.sh/) 1.4.4+. [AGENTS.md](../AGENTS.md) lists the commands, the project layout and the conventions.
+You need [Bun](https://bun.sh/) 1.4.4+. `bun start` runs the bot from source. The code is in `src/`, tests sit next to it as `*.test.ts`, and user-facing strings go in `locales/`, where every language needs every key.
 
 ## Pull-request workflow
 

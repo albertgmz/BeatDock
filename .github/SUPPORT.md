@@ -6,7 +6,7 @@ Need help with BeatDock? Here's where to go.
 
 - **Bug reports** - [open an issue](https://github.com/albertgmz/BeatDock/issues/new?template=bug_report.yml)
 - **Feature ideas** - [open a feature request](https://github.com/albertgmz/BeatDock/issues/new?template=feature_request.yml)
-- **General questions** - [start a discussion](https://github.com/albertgmz/BeatDock/discussions)
+- **General questions** - check the [FAQ](../README.md#faq) first
 
 ## Before opening an issue
 
