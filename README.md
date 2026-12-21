@@ -356,13 +356,15 @@ If the result is not `4096`, add `kernel=kernel8.img` under the `[all]` section 
 
 Contributions are welcome: bug fixes, features, translations and docs. See [CONTRIBUTING.md](.github/CONTRIBUTING.md). Questions and bug reports go to [Issues](https://github.com/albertgmz/BeatDock/issues).
 
-Development needs only [Bun](https://bun.sh/) 1.5.0+:
+Checks need only [Bun](https://bun.sh/) 1.5.0+:
 
 ```bash
 bun check              # type check
 bun lint --type-aware  # lint
 bun test               # tests
 ```
+
+`bun run dev up` starts a local stack with its own ports and containers per checkout; see [Running it locally](.github/CONTRIBUTING.md#running-it-locally).
 
 Bun's own type checker and linter replace `tsc` and ESLint, so neither is installed. The rules live in [`bunfig.toml`](bunfig.toml): the ESLint and typescript-eslint type-checked recommended rules, plus these limits:
 
