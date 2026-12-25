@@ -6,7 +6,7 @@ import { clearEmptyChannelTimer, hasEmptyChannelTimer } from "../events/voiceSta
 import { openHistoryStore } from "../history/store.ts";
 import { fakeTrack } from "../testing/fakeLavalink.ts";
 import { GUILD, type PlayerHarness, startPlayerHarness, VOICE, waitUntil } from "../testing/playerHarness.ts";
-import type { ApiChannel, ApiGuild, ApiVoiceChannel } from "./context.ts";
+import type { ApiChannel, ApiGuild, ApiMember, ApiVoiceChannel } from "./context.ts";
 import { type ApiContext, type ApiServer, startApi } from "./server.ts";
 
 const TOKEN = "t".repeat(32);
@@ -26,11 +26,22 @@ interface VoiceOptions extends Partial<Pick<ApiVoiceChannel, "viewable" | "joina
   position: number;
   category?: number;
   listeners?: number;
+  deafened?: number;
 }
 
-// A voice channel with `listeners` people in it, plus one bot that must not count.
-function voiceChannel(id: string, { name, position, category, listeners = 0, ...flags }: VoiceOptions): ApiVoiceChannel {
-  const members = [...Array.from({ length: listeners }, () => ({ user: { bot: false } })), { user: { bot: true } }];
+function member(id: string, { bot = false, deaf = false } = {}): ApiMember {
+  return {
+    id,
+    displayName: `Name ${id}`,
+    user: { bot },
+    voice: { deaf },
+    displayAvatarURL: ({ size, forceStatic }) => `https://cdn.discordapp.com/${id}.${forceStatic ? "webp" : "gif"}?size=${size}`,
+  };
+}
+
+// A voice channel with `listeners` people in it, the first `deafened` of them deafened, plus one bot that must not count.
+function voiceChannel(id: string, { name, position, category, listeners = 0, deafened = 0, ...flags }: VoiceOptions): ApiVoiceChannel {
+  const people = Array.from({ length: listeners }, (_, index) => member(`p${index}`, { deaf: index < deafened }));
   return {
     type: ChannelType.GuildVoice,
     id,
@@ -42,7 +53,7 @@ function voiceChannel(id: string, { name, position, category, listeners = 0, ...
     speakable: true,
     full: false,
     ...flags,
-    members: { filter: (predicate) => ({ size: members.filter(predicate).length }) },
+    members: new Map([...people, member("bot", { bot: true })].map((item) => [item.id, item])),
   };
 }
 
@@ -294,6 +305,54 @@ describe("reads", () => {
     expect((await call("/api/v1/nope")).status).toBe(404);
     expect((await call("/api/v1/guilds", { method: "POST" })).status).toBe(405);
     expect((await call(`/api/v1/guilds/${GUILD}/skip`)).status).toBe(405);
+  });
+});
+
+const setMusicChannel = (ctx: ApiContext, options: Partial<VoiceOptions>): void => {
+  const cache = ctx.client.guilds.cache.get(GUILD)?.channels.cache as Map<string, ApiChannel>;
+  cache.set(VOICE, voiceChannel(VOICE, { name: "Music", position: 0, ...options }));
+};
+
+describe("live", () => {
+  test("shows one room per server with a current track, with the people in the channel but no bots", async () => {
+    const { call, ctx } = await setup();
+    setMusicChannel(ctx, { listeners: 2, deafened: 1 });
+    const { body } = await call("/api/v1/live");
+    const { player } = (await call(`/api/v1/guilds/${GUILD}/player`)).body;
+    expect<unknown>(body).toEqual({
+      rooms: [
+        {
+          guildId: GUILD,
+          guildName: "Test guild",
+          channelId: VOICE,
+          channelName: "Music",
+          player: { ...player, positionMs: expect.any(Number) as number },
+          listeners: [
+            { id: "p0", name: "Name p0", avatarUrl: "https://cdn.discordapp.com/p0.webp?size=64", deaf: true },
+            { id: "p1", name: "Name p1", avatarUrl: "https://cdn.discordapp.com/p1.webp?size=64", deaf: false },
+          ],
+        },
+      ],
+    });
+  });
+
+  test("a paused player keeps its room, and one without a track has none", async () => {
+    const { act, call, player } = await setup();
+    await act("pause");
+    expect<unknown>((await call("/api/v1/live")).body).toMatchObject({ rooms: [{ guildId: GUILD, player: { paused: true, track: { title: "One" } } }] });
+    player.queue.current = null;
+    expect<unknown>((await call("/api/v1/live")).body).toEqual({ rooms: [] });
+  });
+
+  test("a room in a channel the bot does not know has no channel name and no listeners", async () => {
+    const { call, ctx } = await setup();
+    (ctx.client.guilds.cache.get(GUILD)?.channels.cache as Map<string, ApiChannel>).delete(VOICE);
+    expect<unknown>((await call("/api/v1/live")).body).toMatchObject({ rooms: [{ channelId: VOICE, channelName: null, listeners: [] }] });
+  });
+
+  test("needs the token", async () => {
+    const { call } = await setup();
+    expect((await call("/api/v1/live", { token: null })).status).toBe(401);
   });
 });
 
@@ -697,6 +756,7 @@ describe("OpenAPI document", () => {
         "GET /guilds/{id}/history",
         "GET /guilds/{id}/player",
         "GET /guilds/{id}/queue",
+        "GET /live",
         "GET /openapi.json",
         "GET /status",
         ...["autoplay", "back", "clear", "jump", "loop", "pause", "play", "resume", "shuffle", "skip", "stop", "volume"].map((action) => `POST /guilds/{id}/${action}`),

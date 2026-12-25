@@ -25,7 +25,7 @@ import {
   shuffle,
   skip,
 } from "../player/actions.ts";
-import type { ApiContext, ApiGuild, ApiVoiceChannel } from "./context.ts";
+import type { ApiContext, ApiGuild, ApiMember, ApiVoiceChannel } from "./context.ts";
 import { type BodySchema, objectSchema } from "./schema.ts";
 
 // A playlist queued over the API stops here.
@@ -93,7 +93,8 @@ function canPlayIn(channel: ApiVoiceChannel, botChannelId?: string | null): bool
   return channel.speakable && (channel.id === botChannelId || channel.joinable);
 }
 
-const listeners = (channel: ApiVoiceChannel): number => channel.members.filter((member) => !member.user.bot).size;
+const people = (channel: ApiVoiceChannel): ApiMember[] => [...channel.members.values()].filter((member) => !member.user.bot);
+const listeners = (channel: ApiVoiceChannel): number => people(channel).length;
 
 function channelsView(ctx: ApiContext, guildId: string): object {
   const botChannelId = playerOf(ctx, guildId)?.voiceChannelId;
@@ -141,6 +142,32 @@ function playerView(ctx: ApiContext, player: Player): object {
     track: track ? trackView(track) : null,
     queueLength: player.queue.tracks.length,
   };
+}
+
+function voiceChannelOf(guild: ApiGuild, channelId: string | null): ApiVoiceChannel | undefined {
+  const channel = channelId === null ? undefined : guild.channels.cache.get(channelId);
+  return channel?.type === ChannelType.GuildVoice ? channel : undefined;
+}
+
+function roomView(ctx: ApiContext, guild: ApiGuild): object[] {
+  const player = playerOf(ctx, guild.id);
+  if (!player?.queue.current) return [];
+  const channel = voiceChannelOf(guild, player.voiceChannelId);
+  return [
+    {
+      guildId: guild.id,
+      guildName: guild.name,
+      channelId: player.voiceChannelId,
+      channelName: channel?.name ?? null,
+      player: playerView(ctx, player),
+      listeners: (channel ? people(channel) : []).map((member) => ({
+        id: member.id,
+        name: member.displayName,
+        avatarUrl: member.displayAvatarURL({ size: 64, forceStatic: true }),
+        deaf: member.voice.deaf === true,
+      })),
+    },
+  ];
 }
 
 async function status(ctx: ApiContext): Promise<unknown> {
@@ -305,6 +332,9 @@ export const ROUTES: readonly Route[] = [
   })),
   read("/guilds/{id}/history", "Lists recently played tracks, newest first", (ctx, { guildId }) => ({
     tracks: ctx.history.list(guildId, { limit: HISTORY_LIMIT, offset: 0 }),
+  })),
+  read("/live", "Lists what every server is playing right now, and who is listening", (ctx) => ({
+    rooms: [...ctx.client.guilds.cache.values()].flatMap((guild) => roomView(ctx, guild)),
   })),
   read("/status", "Bot and Lavalink diagnostics", status),
   {

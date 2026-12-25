@@ -6,6 +6,15 @@ import type { Lavalink } from "../lavalink/manager.ts";
 import type { PotRefresher } from "../lavalink/potRefresher.ts";
 import type { GuildSettingsStore } from "../settings/store.ts";
 
+// What the API reads from somebody in a voice channel. discord.js sets voice.deaf when either they or the server deafened them.
+export interface ApiMember {
+  id: string;
+  displayName: string;
+  user: { bot: boolean };
+  voice: { deaf: boolean | null };
+  displayAvatarURL(options: { size: 64; forceStatic: true }): string;
+}
+
 // What the API reads from a voice channel. discord.js works out viewable, joinable, speakable and full from the bot's permissions.
 export interface ApiVoiceChannel {
   type: ChannelType.GuildVoice;
@@ -17,7 +26,7 @@ export interface ApiVoiceChannel {
   joinable: boolean;
   speakable: boolean;
   full: boolean;
-  members: { filter(predicate: (member: { user: { bot: boolean } }) => boolean): { size: number } };
+  members: ReadonlyMap<string, ApiMember>;
 }
 
 export type ApiChannel = ApiVoiceChannel | { type: Exclude<ChannelType, ChannelType.GuildVoice>; id: string };
