@@ -9,7 +9,7 @@ import {
   SlashCommandBuilder,
 } from "discord.js";
 import { escapeTruncated, markdownLink, type Translate, truncateText } from "../discord/text.ts";
-import type { HistoryStore, PlayedTrack } from "../history/store.ts";
+import { HISTORY_LIMIT, type HistoryStore, type PlayedTrack } from "../history/store.ts";
 import type { Command } from "./index.ts";
 
 const COLOR = 0x0099ff;
@@ -57,7 +57,7 @@ function navRow(page: number, totalPages: number): ActionRowBuilder<ButtonBuilde
 
 // The page is clamped to the history as it is now, so a stale button never points past the end.
 export function historyMessage(history: Pick<HistoryStore, "list" | "count">, guildId: string, page: number, t: Translate): HistoryMessage {
-  const total = history.count(guildId);
+  const total = Math.min(history.count(guildId), HISTORY_LIMIT);
   if (total === 0) return { content: t("HISTORY_EMPTY"), embeds: [], components: [], allowedMentions: NO_MENTIONS };
   const totalPages = Math.ceil(total / PAGE_SIZE);
   const current = Math.min(Math.max(1, page), totalPages);

@@ -111,6 +111,15 @@ describe("historyMessage", () => {
   });
 });
 
+describe("historyMessage of a long history", () => {
+  test("shows only the last 50 of a longer history", () => {
+    const message = historyMessage(storeWith(numbered(60)), GUILD, 99, t);
+    const embed = message.embeds[0]?.toJSON();
+    expect(embed?.footer?.text).toBe("Page 5/5 • 50 saved");
+    expect(embed?.description?.split("\n").at(-1)).toStartWith("50. [Song 11]");
+  });
+});
+
 describe("historyCommand", () => {
   test("is a guild-only /history", () => {
     const data = historyCommand.data.toJSON();

@@ -30,6 +30,7 @@ import { type BodySchema, objectSchema } from "./schema.ts";
 
 // A playlist queued over the API stops here.
 const PLAYLIST_CAP = 100;
+const STATS_PERIOD_MS = 30 * 24 * 60 * 60 * 1000;
 
 export class ApiError extends Error {
   constructor(
@@ -96,17 +97,58 @@ function canPlayIn(channel: ApiVoiceChannel, botChannelId?: string | null): bool
 const people = (channel: Pick<ApiVoiceChannel, "members">): ApiMember[] => [...channel.members.values()].filter((member) => !member.user.bot);
 const listeners = (channel: ApiVoiceChannel): number => people(channel).length;
 
+function personView(member: ApiMember): { id: string; name: string; avatarUrl: string } {
+  return { id: member.id, name: member.displayName, avatarUrl: member.displayAvatarURL({ size: 64, forceStatic: true }) };
+}
+
+const peopleView = (channel: Pick<ApiVoiceChannel, "members">): object[] =>
+  people(channel).map((member) => ({ ...personView(member), deaf: member.voice.deaf === true }));
+
+function channelView(channel: ApiVoiceChannel, botChannelId?: string | null): object {
+  return {
+    id: channel.id,
+    name: channel.name,
+    listeners: listeners(channel),
+    full: channel.full,
+    joinable: canPlayIn(channel, botChannelId),
+  };
+}
+
 function channelsView(ctx: ApiContext, guildId: string): object {
   const botChannelId = playerOf(ctx, guildId)?.voiceChannelId;
+  return { channels: voiceChannels(guildOf(ctx, guildId)).map((channel) => channelView(channel, botChannelId)) };
+}
+
+function serverView(ctx: ApiContext, guild: ApiGuild): object {
+  const playerChannelId = playerOf(ctx, guild.id)?.voiceChannelId ?? null;
   return {
-    channels: voiceChannels(guildOf(ctx, guildId)).map((channel) => ({
-      id: channel.id,
-      name: channel.name,
-      listeners: listeners(channel),
-      full: channel.full,
-      joinable: canPlayIn(channel, botChannelId),
-    })),
+    guildId: guild.id,
+    guildName: guild.name,
+    iconUrl: guild.iconURL({ size: 64 }),
+    members: guild.memberCount,
+    playerChannelId,
+    channels: voiceChannels(guild).map((channel) => ({ ...channelView(channel, playerChannelId), people: peopleView(channel) })),
   };
+}
+
+const statsSince = (): number => Date.now() - STATS_PERIOD_MS;
+
+function allStats(ctx: ApiContext): object {
+  const since = statsSince();
+  return { since, ...ctx.history.stats(since), requesters: [] };
+}
+
+async function guildStats(ctx: ApiContext, guildId: string): Promise<object> {
+  const { members } = guildOf(ctx, guildId);
+  const since = statsSince();
+  const stats = ctx.history.stats(since, guildId);
+  const requesters = await Promise.all(
+    stats.requesters.map(async ({ id, plays }) => {
+      const known = await members.fetch(id).then(personView, () => ({ id, name: null, avatarUrl: null }));
+      return { ...known, plays };
+    }),
+  );
+  return { since, ...stats, requesters };
 }
 
 function outcome(ctx: ApiContext, result: ActionResult): { ok: true; code: MessageKey; message: string } {
@@ -165,12 +207,7 @@ function roomView(ctx: ApiContext, guild: ApiGuild): object[] {
       channelId: player.voiceChannelId,
       channelName: channel?.name ?? null,
       player: playerView(ctx, player),
-      listeners: (channel ? people(channel) : []).map((member) => ({
-        id: member.id,
-        name: member.displayName,
-        avatarUrl: member.displayAvatarURL({ size: 64, forceStatic: true }),
-        deaf: member.voice.deaf === true,
-      })),
+      listeners: channel ? peopleView(channel) : [],
     },
   ];
 }
@@ -337,6 +374,13 @@ export const ROUTES: readonly Route[] = [
   })),
   read("/guilds/{id}/history", "Lists recently played tracks, newest first", (ctx, { guildId }) => ({
     tracks: ctx.history.list(guildId, { limit: HISTORY_LIMIT, offset: 0 }),
+  })),
+  read("/guilds/{id}/stats", "Adds up the guild's last 30 days: plays, hours, and the top tracks, artists, people and sources", (ctx, { guildId }) =>
+    guildStats(ctx, guildId),
+  ),
+  read("/stats", "Adds up the last 30 days of every guild together, naming nobody", allStats),
+  read("/channels", "Lists every server with its voice channels and the people in them", (ctx) => ({
+    servers: [...ctx.client.guilds.cache.values()].map((guild) => serverView(ctx, guild)),
   })),
   read("/live", "Lists what every server is playing right now, and who is listening", (ctx) => ({
     rooms: [...ctx.client.guilds.cache.values()].flatMap((guild) => roomView(ctx, guild)),

@@ -36,15 +36,18 @@ export type ApiChannel = ApiVoiceChannel | ApiStageChannel | { type: Exclude<Cha
 export interface ApiGuild {
   id: string;
   name: string;
+  memberCount: number;
   iconURL(options: { size: 64 }): string | null;
   channels: { cache: ReadonlyMap<string, ApiChannel> };
+  // Rejects for somebody who is not in the guild.
+  members: { fetch(id: string): Promise<ApiMember> };
 }
 
 // What the API reads from the bot. The bot's empty-channel timer needs t, emptyChannelDestroyMs and the player message calls.
 export type ApiContext = Pick<BotContext, "state" | "lifecycle" | "t"> & {
   config: Pick<BotContext["config"], "token" | "defaultLanguage" | "defaultVolume" | "emptyChannelDestroyMs" | "lavalink" | "publicNodeHostAllowlist">;
   lavalink: Pick<Lavalink, "manager" | "isAvailable">;
-  history: Pick<HistoryStore, "list">;
+  history: Pick<HistoryStore, "list" | "stats">;
   settings: Pick<GuildSettingsStore, "get">;
   potRefresher: Pick<PotRefresher, "status">;
   playerMessages: Pick<PlayerMessages, "has" | "update" | "send" | "sendToPlayerChannel" | "delete">;

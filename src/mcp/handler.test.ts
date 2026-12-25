@@ -5,6 +5,8 @@ import { handleMcp, mcpTools, type McpApi } from "./handler.ts";
 const MCP_URL = "https://bot.example/mcp";
 const GUILD_ID = "123456789012345678";
 
+const VERSIONS = ["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+
 type Method = "GET" | "POST";
 
 interface ApiCall {
@@ -34,7 +36,7 @@ interface JsonRpcReply {
   jsonrpc?: unknown;
   id?: unknown;
   result?: unknown;
-  error?: { code?: unknown; message?: unknown };
+  error?: { code?: unknown; message?: unknown; data?: unknown };
 }
 
 function postRequest(body: unknown, headers: Record<string, string> = {}): Request {
@@ -93,12 +95,16 @@ describe("MCP transport", () => {
   test("accepts supported protocol version headers and rejects unsupported ones", async () => {
     const { api } = stubApi();
     const ping = rpcRequest(1, "ping");
-    for (const version of ["2025-06-18", "2025-03-26", "2024-11-05"]) {
+    for (const version of ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]) {
       expect((await callRpc(api, ping, { "mcp-protocol-version": version })).status).toBe(200);
     }
     const bad = await callRpc(api, ping, { "mcp-protocol-version": "2099-01-01" });
     expect(bad.status).toBe(400);
-    expect(bad.json?.error?.code).toBe(-32600);
+    expect(bad.json?.error).toEqual({
+      code: -32022,
+      message: "Unsupported protocol version",
+      data: { supported: VERSIONS, requested: "2099-01-01" },
+    });
   });
 
 });
@@ -135,7 +141,7 @@ describe("MCP JSON-RPC parsing", () => {
 describe("MCP lifecycle", () => {
   test("initialize echoes supported protocol versions with server info", async () => {
     const { api, calls } = stubApi();
-    for (const version of ["2025-06-18", "2025-03-26", "2024-11-05"]) {
+    for (const version of ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]) {
       const request = rpcRequest("init-1", "initialize", {
         protocolVersion: version,
         capabilities: {},
@@ -159,9 +165,9 @@ describe("MCP lifecycle", () => {
   test("initialize replies with the latest supported version otherwise", async () => {
     const { api } = stubApi();
     const unknown = await callRpc(api, rpcRequest(1, "initialize", { protocolVersion: "1999-01-01" }));
-    expect(unknown.json).toMatchObject({ id: 1, result: { protocolVersion: "2025-06-18" } });
+    expect(unknown.json).toMatchObject({ id: 1, result: { protocolVersion: "2025-11-25" } });
     const missing = await callRpc(api, rpcRequest(2, "initialize", {}));
-    expect(missing.json).toMatchObject({ id: 2, result: { protocolVersion: "2025-06-18" } });
+    expect(missing.json).toMatchObject({ id: 2, result: { protocolVersion: "2025-11-25" } });
     const result = missing.json?.result as { instructions?: unknown };
     expect(typeof result.instructions).toBe("string");
     expect(result.instructions).not.toBe("");
@@ -193,7 +199,9 @@ describe("MCP lifecycle", () => {
 
 interface ToolShape {
   name: string;
+  title: string;
   description: string;
+  annotations: Record<string, boolean>;
   inputSchema: {
     type: string;
     properties: Record<string, Record<string, unknown>>;
@@ -221,6 +229,9 @@ const TOOL_NAMES = [
   "clear_queue",
   "set_autoplay",
   "jump_to",
+  "get_stats",
+  "get_live",
+  "list_servers_channels",
 ];
 
 interface MappingCase {
@@ -252,6 +263,16 @@ async function expectInvalidParams(payload: unknown): Promise<void> {
   expect(calls).toEqual([]);
 }
 
+// The model sees a tool error and can correct its arguments; a protocol error may never reach it.
+async function expectInvalidArguments(payload: unknown): Promise<void> {
+  const { api, calls } = stubApi();
+  const reply = await callRpc(api, payload);
+  expect(reply.status).toBe(200);
+  expect(reply.json?.error).toBeUndefined();
+  expect(reply.json?.result).toMatchObject({ isError: true, content: [{ type: "text", text: expect.stringMatching(/^INVALID_ARGUMENTS: ./) as string }] });
+  expect(calls).toEqual([]);
+}
+
 describe("MCP tool listing", () => {
   test("tools/list exposes every stable tool with schemas", async () => {
     const { api, calls } = stubApi();
@@ -272,11 +293,49 @@ describe("MCP tool listing", () => {
   });
 });
 
+describe("MCP tool annotations", () => {
+  const marked = (hint: string, value: boolean): string[] =>
+    mcpTools()
+      .filter((tool) => Object.entries(tool.annotations).some(([name, set]) => name === hint && set === value))
+      .map((tool) => tool.name);
+
+  test("every tool has a title and says what it does to the bot", async () => {
+    const { api } = stubApi();
+    const { tools } = (await callRpc(api, rpcRequest(1, "tools/list"))).json?.result as { tools: ToolShape[] };
+    expect(new Set(tools.map((tool) => tool.title)).size).toBe(TOOL_NAMES.length);
+    for (const tool of tools) {
+      expect(tool.title).toMatch(/^[A-Z]/);
+      expect(Object.keys(tool.annotations).sort()).toEqual(["destructiveHint", "idempotentHint", "openWorldHint", "readOnlyHint"]);
+    }
+  });
+
+  test("reads are read-only, what loses or reorders music is destructive, and only play reaches outside", () => {
+    expect(marked("readOnlyHint", true)).toEqual([
+      "list_guilds",
+      "get_status",
+      "get_live",
+      "list_servers_channels",
+      "get_stats",
+      "list_channels",
+      "get_player",
+      "get_queue",
+      "get_history",
+    ]);
+    expect(marked("destructiveHint", true)).toEqual(["skip", "back", "stop", "shuffle", "clear_queue", "jump_to"]);
+    expect(marked("idempotentHint", false)).toEqual(["play", "skip", "back", "shuffle", "jump_to"]);
+    expect(marked("openWorldHint", true)).toEqual(["play"]);
+  });
+});
+
 describe("MCP read tools", () => {
   test("maps read tools to their exact API routes", async () => {
     const cases: MappingCase[] = [
       { tool: "list_guilds", args: {}, method: "GET", path: "/guilds" },
       { tool: "get_status", args: {}, method: "GET", path: "/status" },
+      { tool: "get_live", args: {}, method: "GET", path: "/live" },
+      { tool: "list_servers_channels", args: {}, method: "GET", path: "/channels" },
+      { tool: "get_stats", args: {}, method: "GET", path: "/stats" },
+      { tool: "get_stats", args: { guild_id: GUILD_ID }, method: "GET", path: `/guilds/${GUILD_ID}/stats` },
       { tool: "list_channels", args: { guild_id: GUILD_ID }, method: "GET", path: `/guilds/${GUILD_ID}/channels` },
       { tool: "get_player", args: { guild_id: GUILD_ID }, method: "GET", path: `/guilds/${GUILD_ID}/player` },
       { tool: "get_queue", args: { guild_id: GUILD_ID }, method: "GET", path: `/guilds/${GUILD_ID}/queue` },
@@ -346,18 +405,19 @@ describe("MCP tool validation", () => {
     }
   });
 
-  test("rejects invalid guild_id values with -32602", async () => {
+  test("rejects invalid guild_id values with a tool error", async () => {
     for (const guildId of ["", 123, null, true]) {
-      await expectInvalidParams(toolCall("get_player", { guild_id: guildId }));
+      await expectInvalidArguments(toolCall("get_player", { guild_id: guildId }));
     }
-    await expectInvalidParams(toolCall("get_player", {}));
+    await expectInvalidArguments(toolCall("get_player", {}));
   });
 
-  test("rejects malformed tool arguments with -32602", async () => {
+  test("rejects arguments that are not an object with -32602", async () => {
+    for (const args of [null, [], "x"]) await expectInvalidParams(toolCall("list_guilds", args));
+  });
+
+  test("rejects malformed tool arguments with a tool error", async () => {
     const cases: [string, unknown][] = [
-      ["list_guilds", null],
-      ["list_guilds", []],
-      ["list_guilds", "x"],
       ["list_guilds", { extra: 1 }],
       ["play", { guild_id: GUILD_ID }],
       ["play", { guild_id: GUILD_ID, query: "" }],
@@ -378,7 +438,7 @@ describe("MCP tool validation", () => {
       ["jump_to", { guild_id: GUILD_ID, index: 1.5 }],
       ["jump_to", { guild_id: GUILD_ID, index: "1" }],
     ];
-    for (const [name, args] of cases) await expectInvalidParams(toolCall(name, args));
+    for (const [name, args] of cases) await expectInvalidArguments(toolCall(name, args));
   });
 });
 
@@ -429,5 +489,105 @@ describe("MCP tool results", () => {
       content: [{ type: "text", text: "INTERNAL: boom" }],
       isError: true,
     });
+  });
+});
+
+const CURRENT = "2026-07-28";
+const META = {
+  "io.modelcontextprotocol/protocolVersion": CURRENT,
+  "io.modelcontextprotocol/clientCapabilities": {},
+  "io.modelcontextprotocol/clientInfo": { name: "test", version: "1" },
+};
+const SERVER_META = { "io.modelcontextprotocol/serverInfo": { name: "beatdock", version: pkg.version } };
+
+// A request of the current revision: no handshake, the version in the body and in the headers.
+function currentRpc(api: McpApi, method: string, params: Record<string, unknown> = {}, headers: Record<string, string> = {}) {
+  const name = typeof params.name === "string" ? { "mcp-name": params.name } : undefined;
+  const standard = { "mcp-protocol-version": CURRENT, "mcp-method": method, ...name };
+  return callRpc(api, rpcRequest(1, method, { _meta: META, ...params }), { ...standard, ...headers });
+}
+
+describe("MCP revision 2026-07-28", () => {
+  test("server/discover names the versions, the capabilities and the server", async () => {
+    const reply = await currentRpc(stubApi().api, "server/discover");
+    expect(reply.status).toBe(200);
+    expect(reply.json?.result).toEqual({
+      resultType: "complete",
+      supportedVersions: VERSIONS,
+      capabilities: { tools: { listChanged: false } },
+      instructions: expect.any(String) as string,
+      ttlMs: 3_600_000,
+      cacheScope: "public",
+      _meta: SERVER_META,
+    });
+  });
+
+  test("tools/list may be cached, and a tool call has a complete result", async () => {
+    const { api, calls } = stubApi();
+    const list = await currentRpc(api, "tools/list");
+    expect(list.json?.result).toMatchObject({ resultType: "complete", ttlMs: 3_600_000, cacheScope: "public", _meta: SERVER_META });
+    const call = await currentRpc(api, "tools/call", { name: "get_player", arguments: { guild_id: GUILD_ID } });
+    expect(call.json?.result).toEqual({
+      resultType: "complete",
+      content: [{ type: "text", text: '{"ok":true}' }],
+      structuredContent: { ok: true },
+      isError: false,
+      _meta: SERVER_META,
+    });
+    expect(calls).toHaveLength(1);
+  });
+
+  test("the handshake and ping are gone: unknown methods are a 404", async () => {
+    for (const method of ["initialize", "ping", "resources/list"]) {
+      const reply = await currentRpc(stubApi().api, method);
+      expect([method, reply.status, reply.json?.error?.code]).toEqual([method, 404, -32601]);
+    }
+  });
+
+  test("older revisions keep results without the new fields, and have no server/discover", async () => {
+    const { api } = stubApi();
+    const list = await callRpc(api, rpcRequest(1, "tools/list"), { "mcp-protocol-version": "2025-11-25" });
+    expect(Object.keys(list.json?.result as object)).toEqual(["tools"]);
+    expect((await callRpc(api, rpcRequest(1, "server/discover"))).json?.error?.code).toBe(-32601);
+  });
+});
+
+describe("MCP revision 2026-07-28 validation", () => {
+  test("a request without its version or client capabilities is refused", async () => {
+    const { api, calls } = stubApi();
+    for (const missing of ["io.modelcontextprotocol/protocolVersion", "io.modelcontextprotocol/clientCapabilities"]) {
+      const meta = Object.fromEntries(Object.entries(META).filter(([key]) => key !== missing));
+      const reply = await currentRpc(api, "tools/call", { name: "list_guilds", _meta: meta });
+      expect([missing, reply.status, reply.json?.error?.code]).toEqual([missing, 400, -32602]);
+    }
+    expect(calls).toEqual([]);
+  });
+
+  test("headers that are missing or contradict the body are refused before acting", async () => {
+    const { api, calls } = stubApi();
+    const call = { name: "stop", arguments: { guild_id: GUILD_ID } };
+    const replies = [
+      await currentRpc(api, "tools/call", call, { "mcp-name": "get_player" }),
+      await currentRpc(api, "tools/call", call, { "mcp-method": "tools/list" }),
+      await currentRpc(api, "tools/call", call, { "mcp-protocol-version": "2025-11-25" }),
+      await callRpc(api, rpcRequest(1, "tools/call", { _meta: META, ...call })),
+      await callRpc(api, rpcRequest(1, "tools/call", { _meta: META, ...call }), { "mcp-protocol-version": CURRENT, "mcp-method": "tools/call" }),
+    ];
+    for (const reply of replies) expect([reply.status, reply.json?.id, reply.json?.error?.code]).toEqual([400, 1, -32020]);
+    expect(calls).toEqual([]);
+  });
+
+  test("a base64 tool name in the header is decoded", async () => {
+    const { api, calls } = stubApi();
+    const header = `=?base64?${Buffer.from("list_guilds").toString("base64")}?=`;
+    expect((await currentRpc(api, "tools/call", { name: "list_guilds" }, { "mcp-name": header })).status).toBe(200);
+    expect(calls).toHaveLength(1);
+  });
+
+  test("a version the server does not know is refused with the ones it does", async () => {
+    const future = { ...META, "io.modelcontextprotocol/protocolVersion": "2099-01-01" };
+    const reply = await currentRpc(stubApi().api, "tools/list", { _meta: future }, { "mcp-protocol-version": "2099-01-01" });
+    expect(reply.status).toBe(400);
+    expect(reply.json).toMatchObject({ id: 1, error: { code: -32022, data: { supported: VERSIONS, requested: "2099-01-01" } } });
   });
 });

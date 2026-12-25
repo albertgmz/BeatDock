@@ -203,8 +203,8 @@ curl -H "Authorization: Bearer $API_TOKEN" -d '{"query":"daft punk","channelId":
 
 | Method | Path (under `/api/v1`) | Body |
 |---|---|---|
-| GET | `/guilds`, `/live`, `/status`, `/openapi.json` | |
-| GET | `/guilds/{id}/channels`, `/player`, `/queue`, `/history` | |
+| GET | `/guilds`, `/channels`, `/live`, `/stats`, `/status`, `/openapi.json` | |
+| GET | `/guilds/{id}/channels`, `/player`, `/queue`, `/history`, `/stats` | |
 | POST | `/guilds/{id}/pause`, `/resume`, `/skip`, `/back`, `/stop`, `/shuffle`, `/clear` | |
 | POST | `/guilds/{id}/play` | `{"query": "...", "next": false, "channelId": "..."}` (only `query` is required) |
 | POST | `/guilds/{id}/loop` | `{"mode": "off" \| "track" \| "queue"}` |
@@ -217,6 +217,10 @@ curl -H "Authorization: Bearer $API_TOKEN" -d '{"query":"daft punk","channelId":
 `/guilds` includes each server's `iconUrl` and the `voiceChannelId` the bot is in, `/channels` lists the voice channels the bot can see with `listeners`, `full` and `joinable`, and tracks in `/player` and `/queue` have an `artworkUrl`. `iconUrl`, `voiceChannelId` and `artworkUrl` can be `null`.
 
 `/live` lists one room per server with a current track, playing or paused: the track, its position, the voice channel and the `listeners` in it, each with `id`, `name`, `avatarUrl` and `deaf`. Bots are left out.
+
+`/channels` lists every server with its member count (`members`), the channel the bot is in (`playerChannelId`, or `null`) and its voice channels, as in `/guilds/{id}/channels` plus the `people` in each.
+
+`/stats` adds up the last 30 days of every server, and `/guilds/{id}/stats` of one: `plays`, `durationMs` (the length of the tracks, not the time somebody listened), the top 5 `tracks`, `artists`, `requesters` and `sources`, and the plays per hour in `hours`. Only the one for a server names who asked for the music. The bot keeps the last 5000 tracks of each server for this and deletes them when it leaves the server; `/history` shows the last 50.
 
 Errors are `{"error": {"code": "...", "message": "..."}}`. The full schema is at `/api/v1/openapi.json`.
 
@@ -269,10 +273,10 @@ Most clients take a configuration like this one. The token comes from an environ
 
 | Tools | Names |
 |---|---|
-| Read | `list_guilds`, `get_status`, `list_channels`, `get_player`, `get_queue`, `get_history` |
+| Read | `list_guilds`, `get_status`, `get_live`, `list_servers_channels`, `get_stats`, `list_channels`, `get_player`, `get_queue`, `get_history` |
 | Control | `play`, `pause`, `resume`, `skip`, `back`, `stop`, `shuffle`, `set_loop`, `set_volume`, `clear_queue`, `set_autoplay`, `jump_to` |
 
-The transport is stateless Streamable HTTP: one JSON-RPC message per `POST`, no sessions, and `GET` or `DELETE` answer 405. Supported protocol versions are `2025-06-18`, `2025-03-26` and `2024-11-05`. A request with an `Origin` header from another site is refused with 403.
+The transport is stateless Streamable HTTP: one JSON-RPC message per `POST`, no sessions, and `GET` or `DELETE` answer 405. Supported protocol versions are `2026-07-28`, which has no handshake, and `2025-11-25`, `2025-06-18`, `2025-03-26` and `2024-11-05`. Each tool says whether it only reads or can lose music, so a client can ask before it acts. A request with an `Origin` header from another site is refused with 403.
 
 [`skills/beatdock/SKILL.md`](skills/beatdock/SKILL.md) is an agent skill that explains the tools, common tasks and when to ask before acting. To use it, copy the `skills/beatdock` folder into your agent client's skills folder and configure the MCP server as above.
 

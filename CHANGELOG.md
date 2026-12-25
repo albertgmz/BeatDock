@@ -20,11 +20,18 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). This project us
   `skills/beatdock`
 - Web API: `GET /guilds/{id}/channels` lists voice channels, and `play` takes a `channelId` to join
   one when the bot is not in voice
+- Web API: `GET /stats` and `GET /guilds/{id}/stats` add up the last 30 days: plays, plays per hour, and
+  the top tracks, artists, people and sources
+- Web API: `GET /channels` lists every server with its voice channels and the people in them
+- MCP: protocol revisions `2026-07-28` and `2025-11-25`, the tools `get_live`, `get_stats` and
+  `list_servers_channels`, and a title and annotations for every tool
 - Web API: `clear`, `autoplay` and `jump` actions
 - Web API: `iconUrl` and `voiceChannelId` for each guild, `artworkUrl` for each track in the player
   and the queue
 
 ### Changed
+- The bot keeps the last 5000 tracks of each server instead of 50, for the statistics. `/history` still
+  shows the last 50
 - Lavalink `youtube-plugin` pinned to upstream snapshot `da1f4715`. Update `application.yml` together
   with the image. If you added an `oauth` block for the plugin, its format changed: see the
   [youtube-source README](https://github.com/lavalink-devs/youtube-source#lavalink)

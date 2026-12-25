@@ -3,7 +3,7 @@ import { type Channel, ChannelType, type ClientUser } from "discord.js";
 import pkg from "../../package.json";
 import { openDatabase } from "../db.ts";
 import { clearEmptyChannelTimer, hasEmptyChannelTimer } from "../events/voiceStateUpdate.ts";
-import { openHistoryStore } from "../history/store.ts";
+import { openHistoryStore, type PlayedTrack } from "../history/store.ts";
 import { fakeTrack } from "../testing/fakeLavalink.ts";
 import { GUILD, type PlayerHarness, startPlayerHarness, VOICE, waitUntil } from "../testing/playerHarness.ts";
 import type { ApiChannel, ApiGuild, ApiMember, ApiVoiceChannel } from "./context.ts";
@@ -127,8 +127,12 @@ function fakePlayerMessages(updates: string[], sent: string[]): ApiContext["play
 
 function fakeClient(): ApiContext["client"] {
   const music = channelMap([voiceChannel(VOICE, { name: "Music", position: 0, listeners: 1 }), voiceChannel(OTHER_VOICE, { name: "Other", position: 1 })]);
-  const guild = { id: GUILD, name: "Test guild", iconURL: () => ICON, channels: { cache: music } };
-  const idleGuild = { id: OTHER_GUILD, name: "Idle guild", iconURL: () => null, channels: { cache: idleChannels() } };
+  // Discord knows p0 and p1, and nobody else.
+  const members = {
+    fetch: (id: string) => (["p0", "p1"].includes(id) ? Promise.resolve(member(id)) : Promise.reject(new Error("Unknown Member"))),
+  };
+  const guild = { id: GUILD, name: "Test guild", memberCount: 12, iconURL: () => ICON, channels: { cache: music }, members };
+  const idleGuild = { id: OTHER_GUILD, name: "Idle guild", memberCount: 3, iconURL: () => null, channels: { cache: idleChannels() }, members };
   return {
     guilds: { cache: new Map<string, ApiGuild>([[GUILD, guild], [OTHER_GUILD, idleGuild]]) },
     channels: { fetch: (id) => Promise.resolve({ id, isSendable: () => true } as unknown as Channel) },
@@ -284,6 +288,16 @@ describe("reads", () => {
     expect<unknown>((await call(`/api/v1/guilds/${OTHER_GUILD}/queue`)).body).toEqual({ tracks: [] });
   });
 
+  test("lists only the last 50 tracks of a longer history", async () => {
+    const { call, history } = await setup();
+    for (let i = 1; i <= 60; i++) {
+      history.record({ guildId: GUILD, title: `Song ${i}`, author: "A", uri: null, source: null, durationMs: 1, requesterId: null, autoplay: false, playedAt: i });
+    }
+    const { tracks } = (await call(`/api/v1/guilds/${GUILD}/history`)).body;
+    expect(tracks).toHaveLength(50);
+    expect(tracks[0]?.title).toBe("Song 60");
+  });
+
   test("lists the guild's history", async () => {
     const { call, history } = await setup();
     history.record({ guildId: GUILD, title: "Old", author: "A", uri: null, source: "youtube", durationMs: 1, requesterId: null, autoplay: false, playedAt: 5 });
@@ -376,6 +390,101 @@ describe("live", () => {
   test("needs the token", async () => {
     const { call } = await setup();
     expect((await call("/api/v1/live", { token: null })).status).toBe(401);
+  });
+});
+
+const person = (id: string, deaf = false) => ({ id, name: `Name ${id}`, avatarUrl: `https://cdn.discordapp.com/${id}.webp?size=64`, deaf });
+
+describe("channels of every server", () => {
+  test("lists each server with the voice channels the bot can see, in Discord's order, and the people in them but no bots", async () => {
+    const { call, ctx } = await setup();
+    setMusicChannel(ctx, { listeners: 2, deafened: 1, joinable: false, full: true });
+    expect<unknown>((await call("/api/v1/channels")).body).toEqual({
+      servers: [
+        {
+          guildId: GUILD,
+          guildName: "Test guild",
+          iconUrl: ICON,
+          members: 12,
+          playerChannelId: VOICE,
+          channels: [
+            { id: VOICE, name: "Music", listeners: 2, full: true, joinable: true, people: [person("p0", true), person("p1")] },
+            { id: OTHER_VOICE, name: "Other", listeners: 0, full: false, joinable: true, people: [] },
+          ],
+        },
+        {
+          guildId: OTHER_GUILD,
+          guildName: "Idle guild",
+          iconUrl: null,
+          members: 3,
+          playerChannelId: null,
+          channels: [
+            { id: LOUNGE, name: "Lounge", listeners: 0, full: false, joinable: true, people: [] },
+            { id: GENERAL, name: "General", listeners: 3, full: false, joinable: true, people: [person("p0"), person("p1"), person("p2")] },
+            { id: FULL, name: "Full", listeners: 2, full: true, joinable: false, people: [person("p0"), person("p1")] },
+            { id: MUTED, name: "Muted", listeners: 0, full: false, joinable: false, people: [] },
+          ],
+        },
+      ],
+    });
+  });
+});
+
+describe("stats", () => {
+  const DAY = 86_400_000;
+  const played = (guildId: string, title: string, requesterId: string | null, daysAgo = 0): PlayedTrack => ({
+    guildId,
+    title,
+    author: "Artist",
+    uri: `https://x.test/${title}`,
+    source: "youtube",
+    durationMs: 1000,
+    requesterId,
+    autoplay: requesterId === null,
+    playedAt: Date.now() - daysAgo * DAY,
+  });
+
+  test("cover a guild's last 30 days, with a null name and avatar for somebody Discord does not know", async () => {
+    const { call, history } = await setup();
+    for (const entry of [played(GUILD, "A", "p0"), played(GUILD, "A", "p0", 29), played(GUILD, "B", "gone"), played(GUILD, "C", null)]) history.record(entry);
+    history.record(played(GUILD, "Old", "p1", 31));
+    history.record(played(OTHER_GUILD, "Elsewhere", "p1"));
+    const before = Date.now();
+    const { status, body } = await call(`/api/v1/guilds/${GUILD}/stats`);
+    expect(status).toBe(200);
+    const stats = body as unknown as { since: number; hours: { start: number; plays: number }[] };
+    expect(stats).toMatchObject({
+      plays: 4,
+      durationMs: 4000,
+      artists: [{ author: "Artist", plays: 4 }],
+      sources: [{ source: "youtube", plays: 4 }],
+      requesters: [
+        { id: "p0", name: "Name p0", avatarUrl: "https://cdn.discordapp.com/p0.webp?size=64", plays: 2 },
+        { id: "gone", name: null, avatarUrl: null, plays: 1 },
+      ],
+    });
+    expect(Object.keys(stats).sort()).toEqual(["artists", "durationMs", "hours", "plays", "requesters", "since", "sources", "tracks"]);
+    expect<unknown>(body.tracks[0]).toEqual({ title: "A", author: "Artist", uri: "https://x.test/A", plays: 2 });
+    expect(stats.since).toBeGreaterThanOrEqual(before - 30 * DAY);
+    expect(stats.since).toBeLessThanOrEqual(Date.now() - 30 * DAY);
+    expect(stats.hours.every((hour) => hour.start % 3_600_000 === 0)).toBe(true);
+  });
+
+  test("the global ones add up every server and name nobody", async () => {
+    const { call, history } = await setup();
+    history.record(played(GUILD, "A", "p0"));
+    history.record(played(OTHER_GUILD, "A", "p1"));
+    expect<unknown>((await call("/api/v1/stats")).body).toMatchObject({ plays: 2, tracks: [{ title: "A", plays: 2 }], requesters: [] });
+  });
+
+  test("an unknown guild is a 404", async () => {
+    const { call } = await setup();
+    expect((await call("/api/v1/guilds/123/stats")).status).toBe(404);
+  });
+
+  test("the new reads need the token", async () => {
+    const { call } = await setup();
+    for (const path of ["/stats", `/guilds/${GUILD}/stats`, "/channels"]) expect((await call(`/api/v1${path}`, { token: null })).status).toBe(401);
   });
 });
 
@@ -774,13 +883,16 @@ describe("OpenAPI document", () => {
     const operations = Object.entries(body.paths).flatMap(operationNames);
     expect(operations.sort()).toEqual(
       [
+        "GET /channels",
         "GET /guilds",
         "GET /guilds/{id}/channels",
         "GET /guilds/{id}/history",
         "GET /guilds/{id}/player",
         "GET /guilds/{id}/queue",
+        "GET /guilds/{id}/stats",
         "GET /live",
         "GET /openapi.json",
+        "GET /stats",
         "GET /status",
         ...["autoplay", "back", "clear", "jump", "loop", "pause", "play", "resume", "shuffle", "skip", "stop", "volume"].map((action) => `POST /guilds/{id}/${action}`),
       ].sort(),

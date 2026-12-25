@@ -19,6 +19,9 @@ const CSP =
 const TOOLS = [
   "list_guilds",
   "get_status",
+  "get_live",
+  "list_servers_channels",
+  "get_stats",
   "list_channels",
   "get_player",
   "get_queue",
@@ -61,7 +64,14 @@ function fakeGuild(id: string, name: string, channelId: string): ApiGuild {
     full: false,
     members: new Map(),
   };
-  return { id, name, iconURL: () => null, channels: { cache: new Map([[channelId, channel]]) } };
+  return {
+    id,
+    name,
+    memberCount: 2,
+    iconURL: () => null,
+    channels: { cache: new Map([[channelId, channel]]) },
+    members: { fetch: () => Promise.reject(new Error("Unknown Member")) },
+  };
 }
 
 function fakeContext(started: PlayerHarness): ApiContext {
@@ -245,7 +255,7 @@ describe("MCP protocol", () => {
       capabilities: { tools: {} },
       serverInfo: { name: "beatdock", version: pkg.version },
     });
-    expect((await rpc("initialize", { protocolVersion: "1999-01-01" })).result.protocolVersion).toBe("2025-06-18");
+    expect((await rpc("initialize", { protocolVersion: "1999-01-01" })).result.protocolVersion).toBe("2025-11-25");
   });
 
   test("a notification gets an empty 202", async () => {
@@ -269,11 +279,15 @@ describe("MCP protocol", () => {
       undefined,
       {},
       { name: "nope" },
+      { name: "get_player", arguments: [] },
+    ];
+    for (const params of badParams) expect((await rpc("tools/call", params)).error.code).toBe(-32602);
+    const badArguments = [
       { name: "get_player" },
       { name: "get_player", arguments: { guild_id: 5 } },
       { name: "set_volume", arguments: { guild_id: GUILD, level: 101 } },
     ];
-    for (const params of badParams) expect((await rpc("tools/call", params)).error.code).toBe(-32602);
+    for (const params of badArguments) expect((await rpc("tools/call", params)).result.isError).toBe(true);
     expect((await send("/api/v1/guilds")).status).toBe(200);
   });
 });
@@ -283,6 +297,8 @@ describe("MCP tools", () => {
     const { send, tool } = await setup();
     const reads = [
       ["list_guilds", undefined, "/guilds"],
+      ["get_live", undefined, "/live"],
+      ["list_servers_channels", undefined, "/channels"],
       ["list_channels", { guild_id: IDLE_GUILD }, `/guilds/${IDLE_GUILD}/channels`],
       ["get_queue", { guild_id: GUILD }, `/guilds/${GUILD}/queue`],
       ["get_history", { guild_id: GUILD }, `/guilds/${GUILD}/history`],
@@ -294,6 +310,9 @@ describe("MCP tools", () => {
     }
     expect((await tool("list_guilds")).structuredContent).toMatchObject({ guilds: [{ id: GUILD }, { id: IDLE_GUILD }] });
     expect((await tool("list_channels", { guild_id: IDLE_GUILD })).structuredContent).toMatchObject({ channels: [{ id: GENERAL }] });
+    // Not compared with the API: the period they cover moves with the clock.
+    expect((await tool("get_stats")).structuredContent).toMatchObject({ plays: 0, tracks: [] });
+    expect((await tool("get_stats", { guild_id: GUILD })).structuredContent).toMatchObject({ plays: 0, requesters: [] });
     expect((await tool("get_player", { guild_id: GUILD })).structuredContent).toMatchObject({ player: { track: { title: "One" } } });
   });
 
