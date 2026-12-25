@@ -164,7 +164,7 @@ function startFollowing() {
     (receive) => {
       hear = receive;
       return {
-        command: (func, ...args) => log.push([func, ...args]),
+        command: (func, ...args) => void log.push([func, ...args]),
         close: () => {
           isOpen = answered = false;
           log.push(["close"]);
