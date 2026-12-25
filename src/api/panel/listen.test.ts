@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { decide, embedUrl, type Following, isAddress, readMessage, type Target, videoIdOf } from "./listen.js";
+import { createFollower, decide, embedUrl, type Following, isAddress, type PlayerMessage, readMessage, type Target, verdict, videoIdOf } from "./listen.js";
+import type { GuildView, PlayerView } from "./shared.js";
 
 const ID = "dQw4w9WgXcQ";
 const NOW = 100_000;
@@ -148,4 +149,110 @@ describe("decide", () => {
 test("isAddress tells an IP address from a name", () => {
   for (const host of ["127.0.0.1", "192.168.1.20", "[::1]"]) expect(isAddress(host)).toBe(true);
   for (const host of ["localhost", "panel.example.com", "10.example.com"]) expect(isAddress(host)).toBe(false);
+});
+
+const info = (videoId: string, state: number, time: number): PlayerMessage => ({ kind: "info", videoId, state, time });
+
+// The follower over a player that only writes down what it is told.
+function startFollowing() {
+  const log: unknown[][] = [];
+  const failed: string[] = [];
+  let isOpen = false;
+  let answered = false;
+  let hear: (message: PlayerMessage) => void = () => undefined;
+  const follower = createFollower(
+    (receive) => {
+      hear = receive;
+      return {
+        command: (func, ...args) => log.push([func, ...args]),
+        close: () => {
+          isOpen = answered = false;
+          log.push(["close"]);
+        },
+        answered: () => answered,
+        open: (src) => {
+          isOpen = true;
+          log.push(["open", new URL(src).pathname]);
+        },
+      };
+    },
+    "http://localhost",
+    (videoId) => failed.push(videoId),
+  );
+  const say = (message: PlayerMessage): void => {
+    // As in the page, a removed iframe is no longer heard.
+    if (!isOpen) return;
+    answered = true;
+    hear(message);
+  };
+  const follow = (videoId: string, position: number, paused = false): void => follower.follow(() => ({ videoId, position, paused }));
+  return { follower, follow, say, log, failed };
+}
+
+describe("following a server", () => {
+  const OTHER = "9bZkp7q19f0";
+
+  test("opens the player once and changes the track in the same one", () => {
+    const { follow, say, log } = startFollowing();
+    follow(ID, 10);
+    say(info(ID, 1, 10));
+    follow(OTHER, 2);
+    expect(log).toEqual([["open", `/embed/${ID}`], ["loadVideoById", OTHER, 2]]);
+  });
+
+  test("the last words of the previous video do not move the new one", () => {
+    const { follow, say, log } = startFollowing();
+    follow(ID, 200);
+    say(info(ID, 1, 200));
+    follow(OTHER, 0);
+    say(info(ID, 1, 201));
+    expect(log).toHaveLength(2);
+  });
+
+  test("passes on a pause, a resume and a jump, once each", () => {
+    const { follow, say, log } = startFollowing();
+    follow(ID, 10);
+    say(info(ID, 1, 10));
+    follow(ID, 10, true);
+    follow(ID, 10, true);
+    say(info(ID, 2, 10));
+    follow(ID, 10);
+    say(info(ID, 1, 10));
+    follow(ID, 90);
+    follow(ID, 91);
+    expect(log.slice(1)).toEqual([["pauseVideo"], ["playVideo"], ["seekTo", 90, true]]);
+  });
+
+  test("a video that fails is named, and after closing the next one gets a new player", () => {
+    const { follower, follow, say, log, failed } = startFollowing();
+    follow(ID, 0);
+    say({ kind: "error" });
+    expect(failed).toEqual([ID]);
+    follower.close();
+    say(info(ID, 1, 5));
+    follow(OTHER, 0);
+    expect(log.slice(1)).toEqual([["close"], ["open", `/embed/${OTHER}`]]);
+  });
+});
+
+describe("what a new answer means for an open player", () => {
+  const guild = { id: "1" } as GuildView;
+  const player = (extra: object): PlayerView => ({ autoplay: false, track: null, ...extra }) as PlayerView;
+  const track = (uri: string) => ({ track: { uri } });
+  const now = Date.now();
+
+  test.each([
+    ["another server is chosen", { ...guild, id: "2" }, player(track(`https://youtu.be/${ID}`)), "close"],
+    ["the server has no player, as after signing out", guild, undefined, "close"],
+    ["a YouTube track plays", guild, player(track(`https://youtu.be/${ID}`)), "follow"],
+    ["a track from elsewhere plays", guild, player(track("https://soundcloud.com/a/b")), "refuse"],
+    ["nothing plays", guild, player({}), "close"],
+    ["autoplay is choosing the next song", guild, player({ autoplay: true }), "wait"],
+  ] as const)("%s", (_name, chosen, current, expected) => {
+    expect(verdict("1", { guild: chosen, player: current, fetchedAt: now }, now)).toBe(expected);
+  });
+
+  test("autoplay that finds nothing for more than five seconds closes it", () => {
+    expect(verdict("1", { guild, player: player({ autoplay: true }), fetchedAt: now }, now - 6000)).toBe("close");
+  });
 });

@@ -168,16 +168,18 @@ function createFrame(holder: HTMLElement, receive: (message: PlayerMessage) => v
   };
 }
 
+type Connect = (receive: (message: PlayerMessage) => void) => Pick<ReturnType<typeof createFrame>, "command" | "close" | "answered" | "open">;
+
 // Keeps the player on the server's video, at its point.
-function createFollower(holder: HTMLElement, onError: (videoId: string) => void) {
+export function createFollower(connect: Connect, origin: string, onError: (videoId: string) => void) {
   let aim: (() => Target) | null = null;
   let following: Following | null = null;
-  const frame = createFrame(holder, receive);
+  const frame = connect(receive);
 
   function load({ videoId, position }: Target): void {
     following = { videoId, state: null, time: null, paused: false, correctedAt: -Infinity };
     if (frame.answered()) frame.command("loadVideoById", videoId, ...(position === null ? [] : [position]));
-    else frame.open(embedUrl(videoId, window.location.origin, position));
+    else frame.open(embedUrl(videoId, origin, position));
   }
 
   function sync(): void {
@@ -240,6 +242,7 @@ export interface ListenProps {
 
 export interface Listen {
   render(props: ListenProps): void;
+  isOpen(): boolean;
 }
 
 function renderButton(button: HTMLElement, { player }: ListenProps, open: boolean, t: Translate): void {
@@ -280,7 +283,7 @@ function createStage(t: Translate) {
 }
 
 // What a new answer means for a player that is open for a server.
-function verdict(guildId: string, { guild, player }: ListenProps, playedAt: number): "wait" | "close" | "refuse" | "follow" {
+export function verdict(guildId: string, { guild, player }: ListenProps, playedAt: number): "wait" | "close" | "refuse" | "follow" {
   if (!player || guild?.id !== guildId) return "close";
   if (player.track) return videoIdOf(player.track.uri) === null ? "refuse" : "follow";
   // Between two songs of the autoplay the server has none for a moment.
@@ -290,7 +293,7 @@ function verdict(guildId: string, { guild, player }: ListenProps, playedAt: numb
 // The player of one server at a time, and what to do when its video does not play.
 function createSession(t: Translate, refuse: () => void) {
   const [stage, button, closeButton] = [createStage(t), byId<HTMLButtonElement>("listen-btn"), byId("listen-close")];
-  const follower = createFollower(stage.holder, fail);
+  const follower = createFollower((receive) => createFrame(stage.holder, receive), window.location.origin, fail);
   let guildId: string | null = null;
   let failedId: string | null = null;
   let playedAt = 0;
@@ -368,6 +371,7 @@ export function createListen(t: Translate, refuse: () => void): Listen {
   byId("listen-close").addEventListener("click", close);
   window.addEventListener("resize", () => session.place());
   return {
+    isOpen: session.isOpen,
     render(next) {
       props = next;
       session.update(next);

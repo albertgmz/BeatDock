@@ -493,6 +493,8 @@ function handleRefreshFailure(result: FetchResult): void {
 
 async function refresh(): Promise<void> {
   if (!token || stopped) return;
+  // An answer asked for before now could undo what this one brings.
+  liveFeed.cancel();
   const guard: RefreshGuard = { seq: ++refreshSeq, epoch: sessionEpoch, startedAt: Date.now() };
   const outcome = await loadPanelData(guard);
   if (!isCurrent(guard)) return;
@@ -524,8 +526,9 @@ function receiveLive(result: FetchResult): void {
   if (changed) void refresh();
 }
 
+// "Listen here" keeps following the server from a hidden tab.
 function pollLive(): void {
-  if (document.visibilityState === "visible" && token && !stopped) void liveFeed.poll();
+  if ((document.visibilityState === "visible" || parts.listen.isOpen()) && token && !stopped) void liveFeed.poll();
 }
 
 function startPolling(): void {
