@@ -69,9 +69,11 @@ p{max-width:60ch}
 .hero .wrap{position:relative;z-index:1}
 .hero-in{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(24px,4vw,72px);align-items:center;min-height:min(780px,calc(100svh - 108px))}
 .hero h1{font-size:clamp(48px,5.6vw,88px);text-wrap:balance}
-.ask{margin-top:28px;max-width:660px;padding:28px 32px 32px;border-radius:var(--r-card);background:var(--paper);box-shadow:0 14px 20px 4px rgba(4,69,144,.08)}
-.ask h2{font-size:26px;line-height:1.2}
-.ask p{margin:12px 0 20px;max-width:none;color:var(--text2);overflow-wrap:anywhere}
+.ask{margin-top:28px;max-width:660px}
+.ask h2{font-size:18px;line-height:1.3;margin-bottom:10px}
+.ask svg{fill:currentColor}
+.ai-claude{color:#E08A6D}.ai-gemini{color:#8AB4F8}
+.ask p{margin-top:12px;max-width:none;padding:16px 20px;border-radius:20px;background:var(--paper);color:var(--text2);text-align:left;overflow-wrap:anywhere}
 .w{display:inline-block}
 .hero .ctas{justify-content:flex-start;margin-top:16px}
 .hero .fine{margin:8px 0 0 4px}
@@ -124,8 +126,7 @@ main,footer{position:relative;z-index:1}
   .cushion{display:none}
   .orb{width:clamp(48px,13vw,84px)}
   .hero h1{font-size:clamp(36px,11.2vw,84px)}
-  .ask{margin:20px auto 0;padding:24px;text-align:left}
-  .ask .btn{width:100%}
+  .ask{margin:20px auto 0}
   .hero .ctas{justify-content:center}
   .hero .fine{margin-inline:auto}
 }

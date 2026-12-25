@@ -49,6 +49,7 @@
     b.addEventListener('click', async () => {
       const ok = await copy(source ? $(source).textContent : CMD);
       if (ok) burst(b);
+      else if (source) $(source).hidden = false; // the text to select by hand
       lbl.textContent = ok ? 'Copied' : 'Select the text to copy';
       announce(ok ? 'Copied to the clipboard' : 'Could not copy. Select the text to copy it.');
       clearTimeout(b._t); b._t = setTimeout(() => lbl.textContent = orig, 2400);
