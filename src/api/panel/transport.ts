@@ -1,15 +1,10 @@
 // The bar that controls the chosen server. On small screens it is the mini player, or the controls of the Room view.
 import { byId, coverUrl, setLabel, setText, showCover } from "./dom.js";
 import { formatRoute } from "./route.js";
-import { clampVolume, formatDuration, type GuildView, type LoopMode, type PlayerView, progressOf, titleText, type Translate } from "./shared.js";
+import { clampVolume, formatDuration, type GuildView, LOOP_LABEL_KEYS, type LoopMode, type PlayerView, progressOf, titleText, type Translate } from "./shared.js";
 
 const VOLUME_DEBOUNCE_MS = 400;
 const NEXT_LOOP: Record<LoopMode, LoopMode> = { off: "track", track: "queue", queue: "off" };
-const LOOP_LABEL_KEYS: Record<LoopMode, string> = {
-  off: "PANEL_LOOP_OFF",
-  track: "PANEL_LOOP_TRACK",
-  queue: "PANEL_LOOP_QUEUE",
-};
 
 export interface TransportProps {
   guild: GuildView | undefined;

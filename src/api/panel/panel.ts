@@ -6,14 +6,18 @@ import { buildDiagnostics, formatPing } from "./diagnostics.js";
 import { byId, coverUrl, type Format, setLabel, setText, swapChildren } from "./dom.js";
 import { pauseWhenHidden, showBackdrop, startPointerEffects } from "./effects.js";
 import { agoText, renderHistory } from "./history.js";
+import { createHome, type Home } from "./home.js";
 import { createListen, type Listen } from "./listen.js";
-import { countListening, createFeed, createLiveView, type LiveView, parseLive, placeText, type Room } from "./live.js";
+import { createFeed, createLiveView, type LiveView, parseLive, placeText, type Room } from "./live.js";
+import { mountMascot } from "./mascot.js";
+import { createPlaces, parsePlaces, type Place, type Places } from "./places.js";
 import { createPlayForm, type PlayForm } from "./play.js";
 import { renderQueue } from "./queue.js";
 import { renderRoom } from "./room.js";
-import { formatRoute, parseRoute, type Route } from "./route.js";
+import { formatRoute, parseRoute, type Route, viewForServer } from "./route.js";
 import { type GuildView, isRecord, parsePlayer, type PlayerView, type TrackView } from "./shared.js";
 import { createSidebar, type Sidebar } from "./sidebar.js";
+import { createStatsCache, parseStats, renderStats, type StatsEntry, type StatsView } from "./stats.js";
 import { createTransport, type Transport } from "./transport.js";
 
 type PanelLocale = "en" | "es" | "tr" | "it" | "pt-BR";
@@ -74,6 +78,8 @@ const emptyState = () => ({
 });
 
 interface Parts {
+  home: Home;
+  places: Places;
   live: LiveView;
   sidebar: Sidebar;
   transport: Transport;
@@ -82,7 +88,7 @@ interface Parts {
 }
 
 let state = emptyState();
-let route: Route = { view: "live", guildId: null };
+let route: Route = { view: "home", guildId: null };
 let parts: Parts;
 let strings: Record<string, Record<string, string>> = {};
 let messages: Record<string, string> = {};
@@ -104,12 +110,22 @@ const format: Format = {
   t,
   formatAgo: (ts) => agoText(ts, Date.now(), locale),
   formatDate: (ts) => new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(new Date(ts)),
+  formatDay: (ts) => new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(new Date(ts)),
+  formatHour: (hour) => new Intl.DateTimeFormat(locale, { hour: "numeric" }).format(new Date(2000, 0, 1, hour)),
+  formatNumber: (value) => new Intl.NumberFormat(locale).format(value),
 };
+const ALL_SERVERS = "";
+const stats = createStatsCache(loadStats, renderNow);
 const liveFeed = createFeed((signal) => call("/api/v1/live", { signal }), receiveLive);
 
 function call(path: string, options?: RequestOptions): Promise<FetchResult> {
   if (token === null) return Promise.resolve({ ok: false, status: 401, code: "UNAUTHORIZED" });
   return request(token, path, options);
+}
+
+async function loadStats(guildId: string): Promise<StatsView | null> {
+  const result = await call(guildId === ALL_SERVERS ? "/api/v1/stats" : `/api/v1/guilds/${encodeURIComponent(guildId)}/stats`);
+  return result.ok ? parseStats(result.data) : null;
 }
 
 function t(key: string, ...args: (string | number)[]): string {
@@ -273,6 +289,10 @@ function chosenPlayer(): PlayerView | undefined {
   return state.players.get(route.guildId ?? "");
 }
 
+function chosenQueue(): TrackView[] {
+  return state.queues.get(route.guildId ?? "") ?? [];
+}
+
 function chosenRoom(): Room | undefined {
   return state.rooms?.find((room) => room.guildId === route.guildId);
 }
@@ -287,21 +307,48 @@ function renderConnection(): void {
 function renderView(): void {
   const { view } = route;
   byId("app").dataset.view = view;
-  byId("live-view").hidden = view !== "live";
+  byId("home-view").hidden = view !== "home";
   // Beside the queue on large screens; the styles leave only the queue on small ones.
   byId("room-view").hidden = view !== "room" && view !== "queue";
+  byId("stats-view").hidden = view !== "stats" && view !== "totals";
   byId("history-view").hidden = view !== "history";
+}
+
+// Where the bot is in the chosen server, or where it goes with the next song.
+function channelText(): string {
+  const [room, player] = [chosenRoom(), chosenPlayer()];
+  if (player) return room?.channelName ?? state.channels?.find((channel) => channel.id === player.voiceChannelId)?.name ?? "";
+  const next = parts.play.channel();
+  if (next) return t("PANEL_PLACE_NEXT", next.name);
+  return t(state.channels ? "PANEL_VOICE_NONE" : "PANEL_VOICE_LOADING");
+}
+
+// The views that ask for statistics, which are not asked for while nobody is signed in.
+function statsOf(guildId: string | null): StatsEntry | undefined {
+  return token === null || guildId === null ? undefined : stats.want(guildId, Date.now());
+}
+
+function renderSummaries(): void {
+  const [guild, now] = [chosenGuild(), Date.now()];
+  if (route.view === "home") {
+    parts.live.render(state.rooms, state.roomsAt);
+    parts.home.render({ rooms: state.rooms, guilds: state.guilds, guild, history: state.history, entry: statsOf(ALL_SERVERS), now });
+  }
+  if (route.view === "totals") renderStats({ route, guild, entry: statsOf(ALL_SERVERS), now }, format);
+  if (route.view === "stats") renderStats({ route, guild, entry: statsOf(route.guildId), now }, format);
 }
 
 // What changes every second.
 function renderNow(): void {
   const [guild, player, room] = [chosenGuild(), chosenPlayer(), chosenRoom()];
-  parts.sidebar.render({ route, guilds: state.guilds, players: state.players, listening: countListening(state.rooms) });
-  parts.live.render(state.rooms, state.roomsAt);
-  renderRoom({ guild, player, room, loaded: state.lastUpdated !== null }, t);
-  parts.transport.render({ guild, player, fetchedAt: state.playersAt, place: room ? placeText(room) : guild?.name ?? "" });
   parts.play.render({ guildId: guild?.id ?? null, needsChannel: !player, channels: state.channels });
+  parts.sidebar.render({ route, guilds: state.guilds, players: state.players, place: channelText() });
+  renderSummaries();
+  renderRoom({ guild, player, room, queue: chosenQueue(), elapsedMs: Date.now() - state.playersAt, loaded: state.lastUpdated !== null }, t);
+  parts.transport.render({ guild, player, fetchedAt: state.playersAt, place: room ? placeText(room) : guild?.name ?? "" });
+  parts.places.render();
   byId("app").dataset.idle = String(!player?.track);
+  byId("app").dataset.quiet = String(state.rooms?.length === 0);
   showBackdrop(byId("backdrop"), coverUrl(player?.track));
 }
 
@@ -322,7 +369,7 @@ function renderAll(): void {
   renderNow();
   renderView();
   renderConnection();
-  renderQueue({ guildId: route.guildId, tracks: state.queues.get(route.guildId ?? "") ?? [] }, t, (guildId, index) => {
+  renderQueue({ guildId: route.guildId, tracks: chosenQueue() }, t, (guildId, index) => {
     void performAction(guildId, "jump", { index });
   });
   renderHistory(chosenGuild(), state.history, format);
@@ -596,6 +643,7 @@ function endSession(nextNotice: Notice | null): void {
   clearStoredToken();
   stopPolling();
   state = emptyState();
+  stats.clear();
   parts.play.reset();
   parts.transport.reset();
   for (const dialog of document.querySelectorAll("dialog")) dialog.close();
@@ -700,6 +748,7 @@ function bindDialogs(): void {
 
 function bindStaticEvents(): void {
   bindDialogs();
+  byId("home-find").addEventListener("click", () => byId("query-input").focus());
   byId("sign-in-form").addEventListener("submit", handleSignIn);
   byId("clear-btn").addEventListener("click", () => {
     if (route.guildId !== null) void performAction(route.guildId, "clear");
@@ -725,16 +774,35 @@ function bindStaticEvents(): void {
   }, 1000);
 }
 
+function receivePlaces(result: FetchResult): Place[] | null {
+  const places = result.ok ? parsePlaces(result.data) : null;
+  if (!places) handleRefreshFailure(result.ok ? malformedResult() : result);
+  return places;
+}
+
+// Takes the place of the open panel in the history.
+function choosePlace(guildId: string, channelId: string | null): void {
+  if (channelId !== null) parts.play.choose(guildId, channelId);
+  const next: Route = { view: viewForServer(route.view), guildId };
+  window.history.replaceState(null, "", formatRoute(next));
+  showRoute(next);
+}
+
 function createParts(): Parts {
   return {
-    live: createLiveView(t),
-    sidebar: createSidebar(t, (guildId) => {
-      window.location.hash = formatRoute({ view: route.view, guildId });
+    home: createHome(format),
+    places: createPlaces({
+      t,
+      load: (signal) => call("/api/v1/channels", { signal }),
+      receive: receivePlaces,
+      now: () => ({ guildId: route.guildId, chosenId: parts.play.channel()?.id ?? null, players: state.players }),
+      choose: choosePlace,
     }),
+    live: createLiveView(t),
+    sidebar: createSidebar(t),
     transport: createTransport(t, performAction),
     listen: createListen(t, () => setNotice("info", noticeKey("PANEL_LISTEN_ONLY_YOUTUBE"))),
     play: createPlayForm({
-      t,
       onIncomplete: () => setNotice("error", noticeKey("PANEL_PLAY_REQUIRED")),
       onPlay: async (guildId, body) => {
         setNotice("info", noticeKey("PANEL_WORKING"));
@@ -759,6 +827,7 @@ function bootstrap(): void {
   applyStaticI18n();
   route = parseRoute(window.location.hash) ?? route;
   renderAll();
+  mountMascot(byId("gate-mascot"));
   startPointerEffects();
   pauseWhenHidden();
   if (token) {

@@ -1,7 +1,7 @@
-// The ways around the panel: the sidebar, and on small screens the server picker and the tabs.
+// The ways around the panel: the sidebar, the button with the chosen server, and on small screens the tabs.
 import { byId, type Card, coverUrl, initial, setText, showCover, syncCards } from "./dom.js";
-import { buildEqualiser, countTo, followMark, moveMark } from "./effects.js";
-import { formatRoute, type Route, type ViewName } from "./route.js";
+import { buildEqualiser, followMark, moveMark } from "./effects.js";
+import { formatRoute, type Route, viewForServer, type ViewName } from "./route.js";
 import { element, type GuildView, type PlayerView, safeUrl, titleText, type Translate } from "./shared.js";
 
 export interface SidebarProps {
@@ -9,13 +9,15 @@ export interface SidebarProps {
   route: Route;
   guilds: GuildView[];
   players: ReadonlyMap<string, PlayerView>;
-  listening: number | null;
+  // Its channel, in words.
+  place: string;
 }
 
 interface RowEntry {
   key: string;
   guild: GuildView;
   player: PlayerView | undefined;
+  view: ViewName;
   current: boolean;
 }
 
@@ -23,8 +25,8 @@ export interface Sidebar {
   render(props: SidebarProps): void;
 }
 
-function setCurrent(node: HTMLElement, current: boolean): void {
-  if (current) node.setAttribute("aria-current", "page");
+function setCurrent(node: HTMLElement, current: boolean, kind = "page"): void {
+  if (current) node.setAttribute("aria-current", kind);
   else node.removeAttribute("aria-current");
 }
 
@@ -51,10 +53,10 @@ function buildRow(t: Translate): Card<RowEntry> {
   node.append(link);
   return {
     node,
-    update({ guild, player, current }) {
-      link.href = formatRoute({ view: "room", guildId: guild.id });
+    update({ guild, player, view, current }) {
+      link.href = formatRoute({ view, guildId: guild.id });
       link.dataset.paused = String(player?.paused === true || player?.waiting === true);
-      setCurrent(link, current);
+      setCurrent(link, current, "true");
       showGuildCover(cover, guild, player);
       setText(name, guild.name);
       setText(sub, trackText(player, t));
@@ -63,42 +65,33 @@ function buildRow(t: Translate): Card<RowEntry> {
   };
 }
 
-function renderPicker({ guilds, players, route }: SidebarProps): void {
-  const picker = byId<HTMLSelectElement>("server-picker");
+function renderPlace({ guilds, players, route, place }: SidebarProps): void {
   const guild = guilds.find((item) => item.id === route.guildId);
-  setText(byId("picker-name"), guild?.name ?? "");
-  if (guild) showGuildCover(byId("picker-cover"), guild, players.get(guild.id));
-  // A list that is open closes when its options change.
-  const look = JSON.stringify(guilds.map(({ id, name }) => [id, name]));
-  if (picker.dataset.look !== look) {
-    picker.dataset.look = look;
-    picker.replaceChildren(...guilds.map(({ id, name }) => new Option(name, id)));
-  }
-  if (guild && picker.value !== guild.id) picker.value = guild.id;
+  byId("place-btn").hidden = !guild;
+  if (!guild) return;
+  setText(byId("place-name"), guild.name);
+  setText(byId("place-channel"), place);
+  showGuildCover(byId("place-cover"), guild, players.get(guild.id));
 }
 
-export function createSidebar(t: Translate, onPick: (guildId: string) => void): Sidebar {
+export function createSidebar(t: Translate): Sidebar {
   const list = byId("server-list");
   const marked = [byId("main-nav"), byId("server-scroll"), byId("tabs")];
   const links = [...document.querySelectorAll<HTMLAnchorElement>("a[data-view]")];
   const rows = new Map<string, Card<RowEntry>>();
   marked.forEach(followMark);
-  byId<HTMLSelectElement>("server-picker").addEventListener("change", (event) => {
-    if (event.currentTarget instanceof HTMLSelectElement) onPick(event.currentTarget.value);
-  });
   return {
     render(props) {
-      const { route, guilds, players, listening } = props;
+      const { route, guilds, players } = props;
       for (const link of links) {
         const view = link.dataset.view as ViewName;
         link.href = formatRoute({ view, guildId: route.guildId });
-        setCurrent(link, view === route.view);
+        setCurrent(link, view === (route.view === "totals" ? "stats" : route.view));
       }
-      const inRoom = route.view === "room" || route.view === "queue";
-      const entries = guilds.map((guild) => ({ key: guild.id, guild, player: players.get(guild.id), current: inRoom && guild.id === route.guildId }));
+      const view = viewForServer(route.view);
+      const entries = guilds.map((guild) => ({ key: guild.id, guild, player: players.get(guild.id), view, current: guild.id === route.guildId }));
       syncCards(list, rows, entries, () => buildRow(t));
-      countTo(byId("live-count"), listening, String);
-      renderPicker(props);
+      renderPlace(props);
       marked.forEach(moveMark);
     },
   };

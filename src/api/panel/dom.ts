@@ -8,6 +8,9 @@ export interface Format {
   t: Translate;
   formatDate: (ts: number) => string;
   formatAgo: (ts: number) => string;
+  formatDay: (ts: number) => string;
+  formatHour: (hour: number) => string;
+  formatNumber: (value: number) => string;
 }
 
 export function byId<T extends HTMLElement>(id: string): T {

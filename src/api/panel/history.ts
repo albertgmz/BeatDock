@@ -4,7 +4,7 @@ import { buildCover, byId, type Format, setText, swapChildren, trackLink } from 
 import { videoIdOf } from "./listen.js";
 import { authorText, element, type GuildView, safeUrl, titleText } from "./shared.js";
 
-const SOURCE_NAMES: Record<string, string> = { youtube: "YouTube", soundcloud: "SoundCloud" };
+export const SOURCE_NAMES: Record<string, string> = { youtube: "YouTube", soundcloud: "SoundCloud", spotify: "Spotify" };
 const AGO_UNITS = [["day", 86_400_000], ["hour", 3_600_000], ["minute", 60_000]] as const;
 
 // The history keeps no picture, but YouTube's follow from the link.
@@ -31,7 +31,7 @@ function buildMeta(entry: HistoryEntry, { t, formatAgo, formatDate }: Format): H
   return meta;
 }
 
-function buildItem(entry: HistoryEntry, index: number, format: Format): HTMLLIElement {
+export function buildHistoryRow(entry: HistoryEntry, focusKey: string, format: Format): HTMLLIElement {
   const { t } = format;
   const text = titleText(entry.title, t);
   const url = safeUrl(entry.uri, false);
@@ -39,7 +39,7 @@ function buildItem(entry: HistoryEntry, index: number, format: Format): HTMLLIEl
   title.dir = "auto";
   if (url !== null) {
     const link = trackLink(url, text);
-    link.dataset.focusKey = `history:${index}`;
+    link.dataset.focusKey = focusKey;
     title.append(link);
   }
   const author = element("span", "clip", authorText(entry.author, t));
@@ -55,6 +55,6 @@ function buildItem(entry: HistoryEntry, index: number, format: Format): HTMLLIEl
 export function renderHistory(guild: GuildView | undefined, entries: HistoryEntry[] | null, format: Format): void {
   const { t } = format;
   setText(byId("history-context"), guild ? t("PANEL_HISTORY_FOR", guild.name) : "");
-  swapChildren(byId("history-list"), (entries ?? []).map((entry, index) => buildItem(entry, index, format)));
+  swapChildren(byId("history-list"), (entries ?? []).map((entry, index) => buildHistoryRow(entry, `history:${index}`, format)));
   byId("history-empty").hidden = entries?.length !== 0;
 }

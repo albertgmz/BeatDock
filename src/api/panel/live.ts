@@ -1,6 +1,6 @@
-// The Live view: what every server is playing right now, and who is listening.
+// The wall of Home: what every server is playing right now, and who is listening.
 import { byId, type Card, coverUrl, setText, showCover, showFaces, showTitle, syncCards } from "./dom.js";
-import { buildEqualiser, countTo, tilt } from "./effects.js";
+import { buildEqualiser, tilt } from "./effects.js";
 import { formatRoute } from "./route.js";
 import {
   authorText,
@@ -33,7 +33,7 @@ export interface Room {
   listeners: Listener[];
 }
 
-function parseListener(value: unknown): Listener[] {
+export function parseListener(value: unknown): Listener[] {
   if (!isRecord(value) || typeof value.id !== "string" || typeof value.name !== "string") return [];
   const avatarUrl = typeof value.avatarUrl === "string" ? safeUrl(value.avatarUrl, true) : null;
   return [{ id: value.id, name: value.name, avatarUrl, deaf: value.deaf === true }];
@@ -198,13 +198,12 @@ export function countListening(rooms: Room[] | null): number | null {
 }
 
 export interface LiveView {
-  // rooms is null until the first answer, so nothing is called quiet too early.
   render(rooms: Room[] | null, fetchedAt: number): void;
   tick(now: number): void;
 }
 
 export function createLiveView(t: Translate): LiveView {
-  const [title, wall, empty] = [byId("live-title"), byId("wall"), byId("live-empty")];
+  const [block, wall] = [byId("wall-block"), byId("wall")];
   const tiles = new Map<string, Tile>();
   return {
     render(rooms, fetchedAt) {
@@ -212,10 +211,8 @@ export function createLiveView(t: Translate): LiveView {
       const hadFocus = wall.contains(active);
       const entries = (rooms ?? []).map((room) => ({ key: room.guildId, room, fetchedAt }));
       syncCards(wall, tiles, entries, () => buildTile(t));
-      countTo(title, countListening(rooms), (count) => t(count === 1 ? "PANEL_LIVE_TITLE_ONE" : "PANEL_LIVE_TITLE", count));
-      wall.hidden = entries.length === 0;
-      empty.hidden = rooms?.length !== 0;
-      if (hadFocus && !active?.isConnected) title.focus({ preventScroll: true });
+      block.hidden = entries.length === 0;
+      if (hadFocus && !active?.isConnected) byId("home-line").focus({ preventScroll: true });
     },
     tick(now) {
       for (const tile of tiles.values()) tile.tick(now);

@@ -8,7 +8,7 @@ import { LOCALES, type Locale } from "../i18n.ts";
 import { type PanelFile, panelFiles, panelResponse, renderPage } from "./webPanel.ts";
 
 const RAW: Record<Locale, Record<string, string>> = { en, es, tr, it, "pt-BR": ptBR };
-const MODULES = ["panel", "api", "data", "diagnostics", "dom", "effects", "history", "listen", "live", "play", "queue", "room", "route", "shared", "sidebar", "transport"];
+const MODULES = ["panel", "api", "data", "diagnostics", "dom", "effects", "history", "home", "listen", "live", "mascot", "places", "play", "pose", "queue", "room", "route", "shared", "sidebar", "stats", "transport"];
 const STRINGS_BLOCK = /<script id="panel-strings" type="application\/json">([\s\S]*?)<\/script>/;
 const CSP =
   "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https:; connect-src 'self'; frame-src https://www.youtube-nocookie.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";

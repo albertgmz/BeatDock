@@ -78,7 +78,7 @@ export function parseGuilds(data: unknown): GuildView[] | null {
   return guilds;
 }
 
-function parseChannel(value: unknown): ChannelView | null {
+export function parseChannel(value: unknown): ChannelView | null {
   if (!isRecord(value) || typeof value.id !== "string" || typeof value.name !== "string") return null;
   return {
     id: value.id,

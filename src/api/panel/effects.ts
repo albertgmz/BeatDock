@@ -8,7 +8,7 @@ const TILT_DEG = 9;
 const SPARKS = 9;
 const BACKDROP_MS = 900;
 
-const calm = (): boolean => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+export const calm = (): boolean => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function buildEqualiser(): HTMLElement {
   const bars = element("span", "eq");

@@ -1,5 +1,10 @@
 // What the panel's scripts share: the API's player and server views, checked parsing, and small DOM builders.
 export type LoopMode = "off" | "track" | "queue";
+export const LOOP_LABEL_KEYS: Record<LoopMode, string> = {
+  off: "PANEL_LOOP_OFF",
+  track: "PANEL_LOOP_TRACK",
+  queue: "PANEL_LOOP_QUEUE",
+};
 export type Translate = (key: string, ...args: (string | number)[]) => string;
 
 export interface TrackView {

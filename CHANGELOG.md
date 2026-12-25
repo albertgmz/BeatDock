@@ -8,9 +8,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). This project us
 
 ### Added
 - Web control panel, served by the bot at `/` on the web API port when `API_TOKEN` is set
-- Control panel laid out like a music app, on desktop and phones: a sidebar with your servers, a Live
-  view of what plays and who is listening, a view per server, the queue, the history and a player
-  bar, with motion that respects the reduced motion setting
+- Control panel laid out like a music app, on desktop and phones: a Home with a
+  3D mascot, what plays in every server and the key numbers, a player with the facts of the track,
+  the queue, the history and a player bar, with motion that respects the reduced motion setting
+- Control panel: statistics of the last 30 days, for one server or all of them
+- Control panel: the server name opens every server with its voice channels, to see who is where and
+  choose where the next song plays
 - Control panel: "Listen here" plays the current YouTube video in your browser, in step with the bot.
   The YouTube player loads only when the button is pressed
 - Control panel: a message when the bot is alone in its channel, where Lavalink holds the track until

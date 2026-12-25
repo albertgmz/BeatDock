@@ -12,7 +12,8 @@
   </head>
   <body>
     <svg class="sprite" aria-hidden="true">
-      <symbol id="i-live" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 19.1a10 10 0 0 1 0-14.2M19.1 4.9a10 10 0 0 1 0 14.2"/></symbol>
+      <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8M5.5 9v11h13V9M10 20v-6h4v6"/></symbol>
+      <symbol id="i-stats" viewBox="0 0 24 24"><path d="M5 20v-7M12 20V4M19 20v-11"/></symbol>
       <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"/></symbol>
       <symbol id="i-find" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></symbol>
       <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
@@ -35,7 +36,7 @@
 
     <main id="gate" class="gate" hidden>
       <div class="gate-top">
-        <span class="brand"><img class="logo" src="/logo.webp" width="40" height="40" alt="">BeatDock</span>
+        <span class="brand"><span id="gate-mascot" class="mascot3d" aria-hidden="true"><img src="/logo.webp" width="128" height="128" alt=""></span>BeatDock</span>
         <button type="button" class="icon-btn open-settings" data-i18n-label="PANEL_SETTINGS"><svg class="icon icon-settings" aria-hidden="true"><use href="#i-settings"></use></svg></button>
       </div>
       <section class="card" aria-labelledby="sign-in-title">
@@ -62,7 +63,9 @@
         <span class="brand"><img class="logo" src="/logo.webp" width="40" height="40" alt="">BeatDock</span>
         <nav id="main-nav" class="main-nav" data-i18n-aria-label="PANEL_VIEW_LABEL">
           <span class="mark" aria-hidden="true"></span>
-          <a data-view="live"><svg class="icon icon-live" aria-hidden="true"><use href="#i-live"></use></svg><span data-i18n="PANEL_VIEW_LIVE"></span><span id="live-count" class="live-count"></span></a>
+          <a data-view="home"><svg class="icon icon-home" aria-hidden="true"><use href="#i-home"></use></svg><span data-i18n="PANEL_VIEW_HOME"></span></a>
+          <a data-view="room"><svg class="icon icon-play" aria-hidden="true"><use href="#i-play"></use></svg><span data-i18n="PANEL_VIEW_ROOM"></span></a>
+          <a data-view="stats"><svg class="icon icon-stats" aria-hidden="true"><use href="#i-stats"></use></svg><span data-i18n="PANEL_VIEW_STATS"></span></a>
           <a data-view="history"><svg class="icon icon-history" aria-hidden="true"><use href="#i-history"></use></svg><span data-i18n="PANEL_HISTORY_TITLE"></span></a>
         </nav>
         <h2 id="servers-title" data-i18n="PANEL_GUILDS_TITLE"></h2>
@@ -76,42 +79,59 @@
         </div>
       </aside>
 
-      <header class="phone-top">
-        <span class="brand"><img class="logo" src="/logo.webp" width="40" height="40" alt="">BeatDock</span>
-        <div class="picker">
-          <span id="picker-cover" class="cover" aria-hidden="true"></span>
-          <span id="picker-name" class="clip" aria-hidden="true"></span>
-          <svg class="icon icon-down" aria-hidden="true"><use href="#i-down"></use></svg>
-          <select id="server-picker" data-i18n-aria-label="PANEL_GUILD_LABEL"></select>
-        </div>
-        <button type="button" class="icon-btn open-settings" data-i18n-label="PANEL_SETTINGS"><svg class="icon icon-settings" aria-hidden="true"><use href="#i-settings"></use></svg></button>
-      </header>
-
       <main id="main-content" class="main" tabindex="-1">
-        <form id="play-form" class="play-form" autocomplete="off" data-i18n-aria-label="PANEL_PLAY_TITLE">
-          <div class="search">
-            <svg class="icon icon-find" aria-hidden="true"><use href="#i-find"></use></svg>
-            <input id="query-input" name="query" type="text" maxlength="500" data-i18n-aria-label="PANEL_QUERY_LABEL" data-i18n-placeholder="PANEL_QUERY_PLACEHOLDER" required>
-            <label class="next-toggle" data-i18n-label="PANEL_PLAY_NEXT">
-              <input id="next-input" class="sr-only" name="next" type="checkbox" data-i18n-aria-label="PANEL_PLAY_NEXT">
-              <svg class="icon icon-queue" aria-hidden="true"><use href="#i-queue"></use></svg>
-            </label>
-            <button id="play-submit" type="submit" class="btn btn-primary" data-i18n="PANEL_PLAY_BUTTON"></button>
-          </div>
-          <div id="channel-row" class="channel-row" hidden>
-            <label for="channel-select" data-i18n="PANEL_VOICE_LABEL"></label>
-            <select id="channel-select" aria-describedby="channel-hint"></select>
-            <span id="channel-hint" class="hint"></span>
-          </div>
-        </form>
+        <div class="top">
+          <button id="place-btn" type="button" class="place-btn" aria-haspopup="dialog" aria-expanded="false" hidden>
+            <span id="place-cover" class="cover" aria-hidden="true"></span>
+            <span class="track-words">
+              <strong id="place-name" class="clip" dir="auto"></strong>
+              <span id="place-channel" class="clip"></span>
+            </span>
+            <span class="sr-only" data-i18n="PANEL_PLACES_TITLE"></span>
+            <svg class="icon icon-down" aria-hidden="true"><use href="#i-down"></use></svg>
+          </button>
+          <button type="button" class="icon-btn open-settings" data-i18n-label="PANEL_SETTINGS"><svg class="icon icon-settings" aria-hidden="true"><use href="#i-settings"></use></svg></button>
+          <form id="play-form" class="play-form" autocomplete="off" data-i18n-aria-label="PANEL_PLAY_TITLE">
+            <div class="search">
+              <svg class="icon icon-find" aria-hidden="true"><use href="#i-find"></use></svg>
+              <input id="query-input" name="query" type="text" maxlength="500" data-i18n-aria-label="PANEL_QUERY_LABEL" data-i18n-placeholder="PANEL_QUERY_PLACEHOLDER" required>
+              <label class="next-toggle" data-i18n-label="PANEL_PLAY_NEXT">
+                <input id="next-input" class="sr-only" name="next" type="checkbox" data-i18n-aria-label="PANEL_PLAY_NEXT">
+                <svg class="icon icon-queue" aria-hidden="true"><use href="#i-queue"></use></svg>
+              </label>
+              <button id="play-submit" type="submit" class="btn btn-primary" data-i18n="PANEL_PLAY_BUTTON"></button>
+            </div>
+          </form>
+        </div>
 
-        <section id="live-view" class="view" aria-labelledby="live-title">
-          <h1 id="live-title" tabindex="-1"></h1>
-          <ul id="wall" class="wall"></ul>
-          <div id="live-empty" class="empty" hidden>
-            <img class="mascot" src="/logo.webp" width="128" height="128" alt="">
-            <p class="empty-title" data-i18n="PANEL_NO_PLAYERS"></p>
-            <p data-i18n="PANEL_LIVE_EMPTY_HINT"></p>
+        <section id="home-view" class="view" aria-labelledby="home-line">
+          <div class="welcome">
+            <span id="home-mascot" class="mascot3d" aria-hidden="true"><img src="/logo.webp" width="128" height="128" alt=""></span>
+            <div class="welcome-words">
+              <h1 id="home-line" tabindex="-1" dir="auto"></h1>
+              <button id="home-find" type="button" class="btn btn-primary" hidden><svg class="icon icon-find" aria-hidden="true"><use href="#i-find"></use></svg><span data-i18n="PANEL_HOME_FIND"></span></button>
+              <dl class="numbers">
+                <div><dt data-i18n="PANEL_NUMBER_LISTENING"></dt><dd id="home-listening">–</dd></div>
+                <div><dt data-i18n="PANEL_NUMBER_TODAY"></dt><dd id="home-today">–</dd></div>
+                <div><dt data-i18n="PANEL_NUMBER_PLAYS"></dt><dd id="home-plays">–</dd></div>
+                <div><dt data-i18n="PANEL_NUMBER_HOURS"></dt><dd id="home-hours">–</dd></div>
+                <div><dt data-i18n="PANEL_GUILDS_TITLE"></dt><dd id="home-servers">–</dd></div>
+              </dl>
+            </div>
+          </div>
+          <section id="wall-block" aria-labelledby="wall-title" hidden>
+            <h2 id="wall-title" data-i18n="PANEL_NOW_PLAYING"></h2>
+            <ul id="wall" class="wall"></ul>
+          </section>
+          <div class="pair">
+            <section id="home-tracks-block" aria-labelledby="home-tracks-title" hidden>
+              <h2 id="home-tracks-title" data-i18n="PANEL_STATS_TRACKS"></h2>
+              <ol id="home-tracks" class="ranks"></ol>
+            </section>
+            <section id="home-history-block" aria-labelledby="home-history-title" hidden>
+              <h2 id="home-history-title"></h2>
+              <ol id="home-history" class="history-list"></ol>
+            </section>
           </div>
         </section>
 
@@ -133,11 +153,63 @@
               <span id="room-count"></span>
               <ul id="room-names" class="names"></ul>
             </div>
+            <dl id="room-facts" class="facts"></dl>
           </div>
           <div id="room-empty" class="empty" hidden>
             <img class="mascot" src="/logo.webp" width="128" height="128" alt="">
             <h1 id="room-empty-title" class="empty-title"></h1>
             <p id="room-empty-hint"></p>
+          </div>
+        </section>
+
+        <section id="stats-view" class="view" aria-labelledby="stats-title" hidden>
+          <div class="stats-head">
+            <h1 id="stats-title" data-i18n="PANEL_VIEW_STATS"></h1>
+            <nav class="scope" data-i18n-aria-label="PANEL_GUILDS_TITLE">
+              <a id="stats-one" class="clip"></a>
+              <a id="stats-all" class="clip" data-i18n="PANEL_STATS_ALL"></a>
+            </nav>
+          </div>
+          <div id="stats-body" hidden>
+            <dl class="numbers">
+              <div><dt data-i18n="PANEL_NUMBER_TODAY"></dt><dd id="stats-today">–</dd></div>
+              <div><dt data-i18n="PANEL_NUMBER_PLAYS"></dt><dd id="stats-plays">–</dd></div>
+              <div><dt data-i18n="PANEL_NUMBER_HOURS"></dt><dd id="stats-hours">–</dd></div>
+            </dl>
+            <div class="pair">
+              <section aria-labelledby="days-title">
+                <h2 id="days-title" data-i18n="PANEL_STATS_DAYS"></h2>
+                <p id="days-peak" class="hint"></p>
+                <div id="days-chart" class="chart" role="img"></div>
+                <div id="days-axis" class="axis" aria-hidden="true"></div>
+              </section>
+              <section aria-labelledby="hours-title">
+                <h2 id="hours-title" data-i18n="PANEL_STATS_BY_HOUR"></h2>
+                <p id="hours-peak" class="hint"></p>
+                <div id="hours-chart" class="chart" role="img"></div>
+                <div id="hours-axis" class="axis" aria-hidden="true"></div>
+              </section>
+              <section aria-labelledby="stats-tracks-title">
+                <h2 id="stats-tracks-title" data-i18n="PANEL_STATS_TRACKS"></h2>
+                <ol id="stats-tracks" class="ranks"></ol>
+              </section>
+              <section aria-labelledby="stats-artists-title">
+                <h2 id="stats-artists-title" data-i18n="PANEL_STATS_ARTISTS"></h2>
+                <ol id="stats-artists" class="ranks"></ol>
+              </section>
+              <section id="stats-people-block" aria-labelledby="stats-people-title">
+                <h2 id="stats-people-title" data-i18n="PANEL_STATS_PEOPLE"></h2>
+                <ol id="stats-people" class="ranks"></ol>
+              </section>
+              <section aria-labelledby="stats-sources-title">
+                <h2 id="stats-sources-title" data-i18n="PANEL_STATS_SOURCES"></h2>
+                <ol id="stats-sources" class="ranks"></ol>
+              </section>
+            </div>
+          </div>
+          <div id="stats-empty" class="empty">
+            <img class="mascot" src="/logo.webp" width="128" height="128" alt="">
+            <p id="stats-empty-text" class="empty-title"></p>
           </div>
         </section>
 
@@ -206,9 +278,10 @@
 
       <nav id="tabs" class="tabs" data-i18n-aria-label="PANEL_VIEW_LABEL">
         <span class="mark" aria-hidden="true"></span>
-        <a data-view="live"><svg class="icon icon-live" aria-hidden="true"><use href="#i-live"></use></svg><span data-i18n="PANEL_VIEW_LIVE"></span></a>
+        <a data-view="home"><svg class="icon icon-home" aria-hidden="true"><use href="#i-home"></use></svg><span data-i18n="PANEL_VIEW_HOME"></span></a>
         <a data-view="room"><svg class="icon icon-play" aria-hidden="true"><use href="#i-play"></use></svg><span data-i18n="PANEL_VIEW_ROOM"></span></a>
         <a data-view="queue"><svg class="icon icon-queue" aria-hidden="true"><use href="#i-queue"></use></svg><span data-i18n="PANEL_VIEW_QUEUE"></span></a>
+        <a data-view="stats"><svg class="icon icon-stats" aria-hidden="true"><use href="#i-stats"></use></svg><span data-i18n="PANEL_VIEW_STATS"></span></a>
         <a data-view="history"><svg class="icon icon-history" aria-hidden="true"><use href="#i-history"></use></svg><span data-i18n="PANEL_HISTORY_TITLE"></span></a>
       </nav>
     </div>
@@ -217,6 +290,17 @@
       <span id="notice-text"></span>
       <button id="notice-close" type="button" class="icon-btn" data-i18n-label="PANEL_CLOSE"><svg class="icon icon-close" aria-hidden="true"><use href="#i-close"></use></svg></button>
     </div>
+
+    <dialog id="places" class="places" aria-labelledby="places-title">
+      <div class="places-body">
+        <div class="dialog-head">
+          <h2 id="places-title" data-i18n="PANEL_PLACES_TITLE"></h2>
+          <button id="places-close" type="button" class="icon-btn" data-i18n-label="PANEL_CLOSE"><svg class="icon icon-close" aria-hidden="true"><use href="#i-close"></use></svg></button>
+        </div>
+        <p id="places-status" class="hint" role="status"></p>
+        <ul id="places-list" class="places-list"></ul>
+      </div>
+    </dialog>
 
     <dialog id="settings" aria-labelledby="settings-title">
       <div class="dialog-body">
