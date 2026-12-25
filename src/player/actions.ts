@@ -197,15 +197,11 @@ export function togglePause(player: Player | undefined, ctx: ActionContext): Pro
 
 export async function skip(player: Player | undefined, ctx: ActionContext): Promise<ActionResult> {
   if (!player) return NOTHING_PLAYING;
+  const hasNext = player.queue.tracks.length > 0;
+  if (!hasNext && !ctx.state.isAutoplay(player.guildId)) return fail("QUEUE_EMPTY");
   await wakeTrack(player);
-  if (player.queue.tracks.length > 0) {
-    await player.skip();
-  } else if (ctx.state.isAutoplay(player.guildId)) {
-    // Ends the last track without throwing so the library hands over to autoplay.
-    await player.skip(0, false);
-  } else {
-    return fail("QUEUE_EMPTY");
-  }
+  // Without a next track, ends the last one without throwing so the library hands over to autoplay.
+  await (hasNext ? player.skip() : player.skip(0, false));
   return done(player, ctx, "SONG_SKIPPED");
 }
 

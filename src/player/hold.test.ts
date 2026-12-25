@@ -66,6 +66,15 @@ describe("a held track", () => {
     expect(player.queue.tracks).toHaveLength(1);
   });
 
+  test("stays paused and held when there is nothing to skip to", async () => {
+    const { ctx, player, playing } = await dropped();
+    await player.queue.splice(0, 2);
+    await player.pause();
+    expect(await skip(player, ctx)).toMatchObject({ ok: false, key: "QUEUE_EMPTY" });
+    expect(playing()).toBeUndefined();
+    expect(player.paused).toBe(true);
+  });
+
   test("can be left for a later one", async () => {
     const { ctx, player, playing } = await dropped();
     expect(await jumpTo(player, ctx, 1)).toMatchObject({ ok: true });
