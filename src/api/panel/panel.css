@@ -2395,8 +2395,8 @@ dialog::backdrop {
   }
 
   .welcome h1 {
-    -webkit-line-clamp: 3;
-    font-size: 23px;
+    -webkit-line-clamp: 6;
+    font-size: 20px;
   }
 
   .mascot3d {
@@ -2517,13 +2517,13 @@ dialog::backdrop {
   }
 
   .hero {
-    --size: clamp(110px, min(100cqw, 100cqh - 172px), 520px);
+    --size: clamp(110px, min(100cqw, 100cqh - 206px), 520px);
     grid-template-columns: minmax(0, 1fr);
     gap: 14px;
   }
 
   .hero:has(h1[data-long="true"]) {
-    --size: clamp(80px, min(100cqw, 100cqh - 192px), 520px);
+    --size: clamp(80px, min(100cqw, 100cqh - 226px), 520px);
   }
 
   .record {
