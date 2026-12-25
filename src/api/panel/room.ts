@@ -1,9 +1,7 @@
 // One server: its record, its track and the people listening to it.
-import { byId, coverUrl, setText, showCover, showFaces, showTitle } from "./dom.js";
+import { buildFace, byId, coverUrl, setText, showCover, showTitle } from "./dom.js";
 import { hearing, type Listener, type Room } from "./live.js";
 import { authorText, element, type GuildView, type PlayerView, safeUrl, type Translate } from "./shared.js";
-
-const MAX_FACES = 8;
 
 export interface RoomProps {
   guild: GuildView | undefined;
@@ -23,8 +21,11 @@ export function peopleText(room: Room, t: Translate): string {
   ].map((sentence) => `${sentence}.`).join(" ");
 }
 
-function buildName(listener: Listener, t: Translate): HTMLLIElement {
-  const item = element("li", undefined, listener.name);
+function buildPerson(listener: Listener, t: Translate): HTMLLIElement {
+  const face = buildFace(listener);
+  face.ariaHidden = "true";
+  const item = element("li", "person");
+  item.append(face, element("span", undefined, listener.name));
   if (listener.deaf) item.append(element("span", "chip", t("PANEL_DEAFENED")));
   return item;
 }
@@ -32,13 +33,12 @@ function buildName(listener: Listener, t: Translate): HTMLLIElement {
 function showPeople(room: Room | undefined, t: Translate): void {
   byId("room-people").hidden = !room;
   if (!room) return;
-  showFaces(byId("room-faces"), room.listeners.slice(0, MAX_FACES));
   setText(byId("room-count"), peopleText(room, t));
   const names = byId("room-names");
-  const look = JSON.stringify([t("PANEL_DEAFENED"), ...room.listeners.map(({ name, deaf }) => [name, deaf])]);
+  const look = JSON.stringify([t("PANEL_DEAFENED"), ...room.listeners]);
   if (names.dataset.look === look) return;
   names.dataset.look = look;
-  names.replaceChildren(...room.listeners.map((listener) => buildName(listener, t)));
+  names.replaceChildren(...room.listeners.map((listener) => buildPerson(listener, t)));
 }
 
 function showNothing(props: RoomProps, t: Translate): void {

@@ -351,6 +351,15 @@ a.track-title:hover .word,
   color: var(--text);
 }
 
+.mascot {
+  width: 128px;
+  height: 128px;
+  margin-bottom: 26px;
+  border-radius: 34px;
+  box-shadow: 0 20px 60px color-mix(in srgb, #8b5cf6 38%, transparent);
+  animation: float 5s ease-in-out infinite alternate;
+}
+
 .empty-title {
   margin-bottom: 8px;
   font-size: 28px;
@@ -467,6 +476,29 @@ input:disabled {
   font-weight: 400;
 }
 
+:is(input, select):hover:not(:disabled) {
+  border-color: var(--muted);
+}
+
+.field input {
+  min-height: 50px;
+}
+
+.field input::placeholder {
+  color: var(--muted);
+  opacity: 0.85;
+}
+
+/* The arrow is drawn, so every system shows the same one. */
+:is(.field, .channel-row) select {
+  padding-right: 36px;
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(-45deg, transparent 50%, currentColor 50%);
+  background-position: right 19px center, right 14px center;
+  background-repeat: no-repeat;
+  background-size: 5px 5px;
+}
+
 .checkbox {
   display: flex;
   align-items: center;
@@ -475,9 +507,29 @@ input:disabled {
 }
 
 .checkbox input {
-  width: 20px;
-  height: 20px;
-  accent-color: var(--accent);
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  appearance: none;
+  border: 2px solid var(--muted);
+  border-radius: 7px;
+}
+
+.checkbox input:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.checkbox input:checked::after {
+  content: "";
+  width: 6px;
+  height: 11px;
+  margin-top: -3px;
+  border: solid var(--on-accent);
+  border-width: 0 2.5px 2.5px 0;
+  transform: rotate(45deg);
 }
 
 .skip-link {
@@ -514,17 +566,64 @@ input:disabled {
 .gate {
   display: grid;
   align-content: center;
-  gap: 18px;
-  width: min(100%, 460px);
+  gap: 26px;
+  width: min(100%, 440px);
   min-height: 100dvh;
   margin: 0 auto;
   padding: 24px 18px;
 }
 
-.gate-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+/* Slow light in the panel's blues, behind the form. */
+.gate::before {
+  content: "";
+  position: fixed;
+  inset: -30%;
+  z-index: -1;
+  background:
+    radial-gradient(38% 34% at 34% 36%, color-mix(in srgb, var(--accent) 34%, transparent), transparent 70%),
+    radial-gradient(34% 32% at 68% 62%, color-mix(in srgb, #8b5cf6 30%, transparent), transparent 70%),
+    radial-gradient(26% 24% at 62% 28%, color-mix(in srgb, #14b8a6 20%, transparent), transparent 70%);
+  pointer-events: none;
+  animation: drift 22s ease-in-out infinite alternate;
+}
+
+.gate .brand {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  font-size: 30px;
+  letter-spacing: -0.03em;
+}
+
+.gate .logo {
+  width: 116px;
+  height: 116px;
+  border-radius: 32px;
+  box-shadow: 0 24px 70px color-mix(in srgb, #8b5cf6 46%, transparent);
+  animation: float 5s ease-in-out infinite alternate;
+}
+
+@keyframes float {
+  to {
+    transform: translateY(-9px) rotate(2deg);
+  }
+}
+
+.gate .open-settings {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  width: 44px;
+  height: 44px;
+}
+
+.gate .btn-primary {
+  min-height: 50px;
+}
+
+.gate .card {
+  background: color-mix(in srgb, var(--surface) 74%, transparent);
+  backdrop-filter: blur(24px);
 }
 
 .card {
@@ -823,7 +922,14 @@ input:disabled {
 }
 
 .view > .empty {
-  margin: auto 0;
+  display: grid;
+  justify-items: center;
+  margin: auto;
+  text-align: center;
+}
+
+.view > .empty[hidden] {
+  display: none;
 }
 
 /* The wall. */
@@ -1012,8 +1118,13 @@ li:first-child > .tile .tile-title[data-long="true"] {
 }
 
 /* One server. */
+#room-view {
+  container-type: size;
+}
+
+/* The record takes the room that the words leave. */
 .hero {
-  --size: min(310px, 38vh);
+  --size: clamp(170px, min(100cqw / 1.46, 100cqh - 216px), 480px);
   display: grid;
   gap: 26px;
   margin: auto 0;
@@ -1101,17 +1212,46 @@ li:first-child > .tile .tile-title[data-long="true"] {
   display: flex;
   flex-basis: 100%;
   flex-wrap: wrap;
-  gap: 6px 14px;
+  gap: 8px;
   color: var(--text);
-  font-size: 13.5px;
+  font-size: 14px;
+  font-weight: 600;
 }
 
-.names .chip {
-  margin-left: 6px;
+.person {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  max-width: 240px;
+  padding: 4px 14px 4px 4px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
 }
 
-[data-paused="true"] :is(.vinyl, .eq b) {
+.person > span:nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.person .avatar {
+  width: 30px;
+  height: 30px;
+  border: 0;
+}
+
+.person:has(.chip) {
+  padding-right: 5px;
+}
+
+[data-paused="true"] .vinyl {
   animation-play-state: paused;
+}
+
+[data-paused="true"] .eq b {
+  animation: none;
+  transform: scaleY(0.25);
 }
 
 /* History and queue. */
@@ -1139,14 +1279,24 @@ li:first-child > .tile .tile-title[data-long="true"] {
   align-items: center;
 }
 
+.history-row {
+  transition: background-color 0.2s;
+}
+
+.history-row:hover {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+
 .history-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
+  display: grid;
+  gap: 2px;
   color: var(--muted);
   font-size: 13px;
+  text-align: right;
+}
+
+.history-meta time {
+  color: var(--text);
 }
 
 .queue {
@@ -1155,7 +1305,11 @@ li:first-child > .tile .tile-title[data-long="true"] {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  padding: 22px 12px 0 0;
+  margin: 14px 14px 14px 0;
+  padding: 8px 8px 0;
+  overflow: hidden;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--surface) 58%, transparent);
 }
 
 .queue-head {
@@ -1179,7 +1333,7 @@ li:first-child > .tile .tile-title[data-long="true"] {
 
 .queue-list {
   overflow-x: hidden;
-  padding: 0 0 12px 6px;
+  padding: 0 0 8px;
 }
 
 .track-row {
@@ -1190,7 +1344,7 @@ li:first-child > .tile .tile-title[data-long="true"] {
 
 .track-row:hover {
   background: color-mix(in srgb, var(--text) 8%, transparent);
-  transform: translateX(-5px);
+  transform: translateX(3px);
 }
 
 .track-row:focus-visible {
@@ -1309,6 +1463,10 @@ li:first-child > .tile .tile-title[data-long="true"] {
   margin-top: 4px;
 }
 
+.time .chip {
+  margin-top: 4px;
+}
+
 .time-row {
   display: flex;
   flex: 1;
@@ -1368,7 +1526,7 @@ progress::-moz-progress-bar {
 }
 
 #volume-input {
-  width: 84px;
+  width: 110px;
   height: 24px;
   margin: 0;
   appearance: none;
@@ -1453,8 +1611,33 @@ dialog {
   width: min(400px, calc(100vw - 24px));
 }
 
+dialog[open] {
+  animation: rise 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
 dialog::backdrop {
   background: rgba(4, 8, 18, 0.6);
+  backdrop-filter: blur(8px);
+}
+
+/* The title and the buttons stay while the rest scrolls. */
+#settings :is(.dialog-head, .dialog-foot) {
+  position: sticky;
+  z-index: 1;
+  margin: 0 -22px;
+  padding: 14px 22px;
+  background: var(--surface);
+}
+
+#settings .dialog-head {
+  top: 0;
+  margin-top: -22px;
+}
+
+#settings .dialog-foot {
+  bottom: 0;
+  margin-bottom: -22px;
+  border-top: 1px solid var(--border);
 }
 
 .dialog-body {
@@ -1494,20 +1677,27 @@ dialog::backdrop {
 
 .diag-card {
   min-width: 0;
-  padding: 14px;
+  padding: 14px 16px 6px;
   border-radius: 14px;
   background: var(--surface-2);
 }
 
 .diag-card h3 {
-  margin-bottom: 8px;
-  font-size: 14px;
+  margin-bottom: 4px;
+  font-size: 15px;
 }
 
 .diag-list {
   display: grid;
-  gap: 5px;
-  font-size: 13.5px;
+  font-size: 14px;
+}
+
+.diag-list > li {
+  padding: 8px 0;
+}
+
+.diag-list > li + li {
+  border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
 }
 
 .diag-row {
@@ -1533,15 +1723,6 @@ dialog::backdrop {
 
 /* Narrow desktops: the side columns leave little room in the middle. */
 @media (max-width: 1279px) {
-  .history-row {
-    grid-template-columns: 50px minmax(0, 1fr);
-  }
-
-  .history-meta {
-    grid-column: 2;
-    justify-content: flex-start;
-  }
-
   .queue-head h2 {
     font-size: 16px;
   }
@@ -1632,11 +1813,6 @@ dialog::backdrop {
     flex: 1;
   }
 
-  /* The controls follow the record, and the space stays under them. */
-  [data-view="room"] .main {
-    flex: 0 1 auto;
-  }
-
   [data-view="queue"] .main {
     flex: none;
   }
@@ -1676,10 +1852,6 @@ dialog::backdrop {
 
   .view > h1 {
     font-size: 30px;
-  }
-
-  .view > .empty {
-    margin: 24px 0;
   }
 
   .wall {
@@ -1723,43 +1895,79 @@ dialog::backdrop {
     margin-top: 9px;
   }
 
+  /* A phone's player: the cover as wide as the screen lets it, then the words. */
+  #room-view {
+    padding: 4px 24px 0;
+  }
+
   .hero {
-    --size: min(236px, 30vh, 62vw);
+    --size: clamp(110px, min(100cqw, 100cqh - 172px), 520px);
+    grid-template-columns: minmax(0, 1fr);
     gap: 14px;
-    margin: 0;
-    padding-top: 12px;
   }
 
-  .hero-words {
-    margin-top: 8px;
+  .hero:has(h1[data-long="true"]) {
+    --size: clamp(80px, min(100cqw, 100cqh - 192px), 520px);
   }
 
-  .hero h1 {
-    font-size: 33px;
-    letter-spacing: -0.03em;
+  .record {
+    width: var(--size);
+    margin: 0 auto 8px;
+  }
+
+  .record > .cover {
+    transition: transform 0.5s cubic-bezier(0.3, 1.3, 0.5, 1);
+  }
+
+  [data-paused="true"] .record > .cover {
+    transform: scale(0.88);
+  }
+
+  .vinyl {
+    display: none;
+  }
+
+  .hero h1,
+  .hero h1[data-long="true"] {
+    font-size: 25px;
+    letter-spacing: -0.02em;
   }
 
   .hero h1[data-long="true"] {
-    font-size: 24px;
+    font-size: 20px;
   }
 
   .hero a.track-title {
     display: block;
-    padding: 5px 0;
+    min-height: 44px;
+    padding: 9px 0;
   }
 
   .hero-by {
-    margin-top: 5px;
-    font-size: 16px;
+    margin-top: 0;
+    font-size: 16.5px;
   }
 
   .people {
-    gap: 8px 10px;
+    display: block;
     font-size: 14px;
   }
 
+  .names {
+    flex-wrap: nowrap;
+    margin: 9px -24px 0;
+    padding: 0 24px;
+    overflow: auto hidden;
+    scrollbar-width: none;
+  }
+
   .history-row {
-    padding: 8px 0;
+    padding: 6px 0;
+  }
+
+  /* The whole touch height, without spreading the two lines. */
+  .history-row strong:has(a) {
+    margin: -8px 0;
   }
 
   .history-row strong a {
@@ -1768,7 +1976,10 @@ dialog::backdrop {
 
   .queue {
     flex: 1;
+    margin: 0;
     padding: 0 10px;
+    border-radius: 0;
+    background: none;
   }
 
   .queue-head {
@@ -1846,11 +2057,22 @@ dialog::backdrop {
   /* In Room: every control. */
   [data-view="room"] .transport {
     display: block;
-    margin: 4px 0 auto;
-    padding: 0 18px 10px;
+    margin: 0;
+    padding: 14px 24px 10px;
     border-radius: 0;
     background: none;
     backdrop-filter: none;
+  }
+
+  /* A small phone leaves the height to the words. */
+  @media (max-height: 640px) {
+    .mascot {
+      display: none;
+    }
+
+    .hero {
+      --size: clamp(80px, min(100cqw, 100cqh - 172px), 520px);
+    }
   }
 
   [data-view="room"] .now {
@@ -1862,25 +2084,58 @@ dialog::backdrop {
     flex-direction: column-reverse;
   }
 
+  /* The track's own words already say it. */
+  [data-view="room"] #bar-live {
+    display: none;
+  }
+
+  /* The times go under the ends of the bar. */
+  [data-view="room"] .time-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7px 0;
+  }
+
+  [data-view="room"] progress {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    width: 100%;
+  }
+
+  [data-view="room"] .num:first-child {
+    text-align: left;
+  }
+
+  [data-view="room"] .num:last-child {
+    text-align: right;
+  }
+
+  /* The outer icons line up with the ends of the bar. */
   [data-view="room"] .controls {
     justify-content: space-between;
-    margin-top: 6px;
+    margin: 2px -13px 0;
   }
 
   [data-view="room"] .controls .icon-btn {
-    width: 50px;
-    height: 50px;
+    width: 48px;
+    height: 48px;
+  }
+
+  [data-view="room"] :is(#back-btn, #skip-btn) .icon {
+    width: 32px;
+    height: 32px;
   }
 
   [data-view="room"] .controls .go {
-    width: 66px;
-    height: 66px;
+    width: 72px;
+    height: 72px;
     color: var(--on-accent);
+    box-shadow: 0 10px 34px color-mix(in srgb, var(--accent) 42%, transparent);
   }
 
   [data-view="room"] .go .icon {
-    width: 26px;
-    height: 26px;
+    width: 36px;
+    height: 36px;
   }
 
   [data-view="room"] .controls #loop-btn:not([data-loop="off"]) {
@@ -1888,7 +2143,7 @@ dialog::backdrop {
   }
 
   .extras {
-    margin-top: 8px;
+    margin: 8px -13px 0;
   }
 
   .extras .icon-btn {
@@ -1902,12 +2157,14 @@ dialog::backdrop {
   }
 
   .volume {
+    flex: 1;
     padding: 0 10px;
     color: var(--text);
   }
 
   #volume-input {
-    width: 110px;
+    flex: 1;
+    width: 0;
     height: 44px;
   }
 
@@ -1940,6 +2197,24 @@ dialog::backdrop {
   .notice {
     top: 12px;
     bottom: auto;
+  }
+
+  dialog {
+    width: 100%;
+    max-width: none;
+    max-height: calc(100dvh - 40px);
+    margin: auto 0 0;
+    border-width: 1px 0 0;
+    border-radius: 24px 24px 0 0;
+  }
+
+  #settings .btn {
+    flex: 1;
+    white-space: nowrap;
+  }
+
+  #last-updated {
+    flex-basis: 100%;
   }
 }
 

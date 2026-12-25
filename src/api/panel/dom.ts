@@ -7,6 +7,7 @@ import { element, picture, safeUrl, titleText, type TrackView, type Translate } 
 export interface Format {
   t: Translate;
   formatDate: (ts: number) => string;
+  formatAgo: (ts: number) => string;
 }
 
 export function byId<T extends HTMLElement>(id: string): T {
@@ -95,7 +96,7 @@ export function initial(name: string): string {
   return name.trim().charAt(0).toUpperCase() || "♪";
 }
 
-function buildFace(listener: Listener): HTMLElement {
+export function buildFace(listener: Listener): HTMLElement {
   const face = element("span", listener.deaf ? "avatar deafened" : "avatar", initial(listener.name));
   face.append(picture(listener.avatarUrl) ?? "");
   return face;

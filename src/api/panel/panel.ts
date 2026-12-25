@@ -5,7 +5,7 @@ import { type ChannelView, type HistoryEntry, parseChannels, parseGuilds, parseH
 import { buildDiagnostics, formatPing } from "./diagnostics.js";
 import { byId, coverUrl, type Format, setLabel, setText, swapChildren } from "./dom.js";
 import { pauseWhenHidden, showBackdrop, startPointerEffects } from "./effects.js";
-import { renderHistory } from "./history.js";
+import { agoText, renderHistory } from "./history.js";
 import { countListening, createFeed, createLiveView, type LiveView, parseLive, placeText, type Room } from "./live.js";
 import { createPlayForm, type PlayForm } from "./play.js";
 import { renderQueue } from "./queue.js";
@@ -100,6 +100,7 @@ let signInBusy = false;
 
 const format: Format = {
   t,
+  formatAgo: (ts) => agoText(ts, Date.now(), locale),
   formatDate: (ts) => new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(new Date(ts)),
 };
 const liveFeed = createFeed((signal) => call("/api/v1/live", { signal }), receiveLive);

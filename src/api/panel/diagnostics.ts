@@ -26,6 +26,12 @@ function diagRow(label: string, value: string): HTMLLIElement {
   return row;
 }
 
+// "Mode: own server" becomes a row; a sentence stays one line.
+function diagFact(text: string): HTMLLIElement {
+  const [label, value, ...rest] = text.split(": ");
+  return label && value && rest.length === 0 ? diagRow(label, value) : diagLine(text);
+}
+
 function diagLine(text: string): HTMLLIElement {
   return element("li", "diag-line", text);
 }
@@ -43,8 +49,8 @@ function buildBotDiag(status: StatusView, t: Translate): HTMLElement {
     diagRow(t("PANEL_STAT_UPTIME"), formatUptime(status.uptimeMs)),
     diagRow(t("PANEL_STAT_PING"), formatPing(status.pingMs, t)),
     diagLine(t("PANEL_DIAG_BUN", status.bunVersion)),
-    diagLine(t("PANEL_DIAG_MEMORY", formatMegabytes(status.rssBytes), formatMegabytes(status.heapUsedBytes))),
-    diagLine(t("PANEL_DIAG_LOOP_LAG", Math.round(status.loopLagMs))),
+    diagFact(t("PANEL_DIAG_MEMORY", formatMegabytes(status.rssBytes), formatMegabytes(status.heapUsedBytes))),
+    diagFact(t("PANEL_DIAG_LOOP_LAG", Math.round(status.loopLagMs))),
   ]);
 }
 
@@ -65,10 +71,10 @@ function statsDiagRows(stats: LavalinkStats | "pending" | null, t: Translate): N
 function buildLavalinkDiag(lavalink: LavalinkView, t: Translate): HTMLElement {
   const mode = t(lavalink.mode === "local" ? "PANEL_DIAG_MODE_LOCAL" : "PANEL_DIAG_MODE_PUBLIC");
   const rows: Node[] = [
-    diagLine(t("PANEL_DIAG_MODE", mode)),
-    diagLine(t("PANEL_DIAG_NODE", lavalink.address ?? t("PANEL_DIAG_NODE_HIDDEN"))),
-    diagLine(t("PANEL_DIAG_CONNECTED", t(lavalink.connected ? "PANEL_DIAG_YES" : "PANEL_DIAG_NO"))),
-    diagLine(t("PANEL_DIAG_VERSION", lavalink.version ?? t("PANEL_DIAG_UNKNOWN"))),
+    diagFact(t("PANEL_DIAG_MODE", mode)),
+    diagFact(t("PANEL_DIAG_NODE", lavalink.address ?? t("PANEL_DIAG_NODE_HIDDEN"))),
+    diagFact(t("PANEL_DIAG_CONNECTED", t(lavalink.connected ? "PANEL_DIAG_YES" : "PANEL_DIAG_NO"))),
+    diagFact(t("PANEL_DIAG_VERSION", lavalink.version ?? t("PANEL_DIAG_UNKNOWN"))),
     ...statsDiagRows(lavalink.stats, t),
   ];
   return diagCard(t("PANEL_DIAG_LAVALINK"), rows);
@@ -77,7 +83,7 @@ function buildLavalinkDiag(lavalink: LavalinkView, t: Translate): HTMLElement {
 function buildPotDiag(pot: PotStatus | undefined, { t, formatDate }: Format): HTMLElement | null {
   if (!pot) return null;
   const rows: Node[] = [
-    diagLine(pot.lastSuccessAt === null ? t("PANEL_DIAG_POTOKEN_NEVER") : t("PANEL_DIAG_POTOKEN_LAST", formatDate(pot.lastSuccessAt))),
+    diagFact(pot.lastSuccessAt === null ? t("PANEL_DIAG_POTOKEN_NEVER") : t("PANEL_DIAG_POTOKEN_LAST", formatDate(pot.lastSuccessAt))),
   ];
   if (pot.lastError) rows.push(diagLine(t("PANEL_DIAG_POTOKEN_ERROR", formatDate(pot.lastError.at), pot.lastError.message)));
   return diagCard(t("PANEL_DIAG_POTOKEN"), rows);
