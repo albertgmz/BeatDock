@@ -1,14 +1,64 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { type Channel, ChannelType, type ClientUser } from "discord.js";
 import pkg from "../../package.json";
 import { openDatabase } from "../db.ts";
+import { clearEmptyChannelTimer, hasEmptyChannelTimer } from "../events/voiceStateUpdate.ts";
 import { openHistoryStore } from "../history/store.ts";
 import { fakeTrack } from "../testing/fakeLavalink.ts";
 import { GUILD, type PlayerHarness, startPlayerHarness, VOICE, waitUntil } from "../testing/playerHarness.ts";
+import type { ApiChannel, ApiGuild, ApiVoiceChannel } from "./context.ts";
 import { type ApiContext, type ApiServer, startApi } from "./server.ts";
 
 const TOKEN = "t".repeat(32);
 const OTHER_GUILD = "999999999999999999";
 const PLAYLIST_URL = "http://93.184.216.34/playlist";
+const ICON = "https://cdn.discordapp.com/icons/111111111111111111/a.png";
+const OTHER_VOICE = "222222222222222223";
+const LOUNGE = "555555555555555551";
+const GENERAL = "555555555555555552";
+const FULL = "555555555555555553";
+const MUTED = "555555555555555554";
+const HIDDEN = "555555555555555555";
+const TEXT = "555555555555555556";
+
+interface VoiceOptions extends Partial<Pick<ApiVoiceChannel, "viewable" | "joinable" | "speakable" | "full">> {
+  name: string;
+  position: number;
+  category?: number;
+  listeners?: number;
+}
+
+// A voice channel with `listeners` people in it, plus one bot that must not count.
+function voiceChannel(id: string, { name, position, category, listeners = 0, ...flags }: VoiceOptions): ApiVoiceChannel {
+  const members = [...Array.from({ length: listeners }, () => ({ user: { bot: false } })), { user: { bot: true } }];
+  return {
+    type: ChannelType.GuildVoice,
+    id,
+    name,
+    rawPosition: position,
+    parent: category === undefined ? null : { rawPosition: category },
+    viewable: true,
+    joinable: true,
+    speakable: true,
+    full: false,
+    ...flags,
+    members: { filter: (predicate) => ({ size: members.filter(predicate).length }) },
+  };
+}
+
+const channelMap = (channels: ApiChannel[]): Map<string, ApiChannel> => new Map(channels.map((channel) => [channel.id, channel]));
+
+// The idle guild's channels, deliberately out of order: the uncategorized Lounge comes first in Discord.
+function idleChannels(): Map<string, ApiChannel> {
+  return channelMap([
+    voiceChannel(GENERAL, { name: "General", position: 0, category: 1, listeners: 3 }),
+    { type: ChannelType.GuildText, id: TEXT },
+    voiceChannel(FULL, { name: "Full", position: 1, category: 1, listeners: 2, joinable: false, full: true }),
+    voiceChannel(MUTED, { name: "Muted", position: 2, category: 1, speakable: false }),
+    voiceChannel(HIDDEN, { name: "Hidden", position: 3, category: 1, viewable: false, joinable: false }),
+    voiceChannel(LOUNGE, { name: "Lounge", position: 5 }),
+  ]);
+}
 
 let harness: PlayerHarness | undefined;
 let api: ApiServer | undefined;
@@ -18,6 +68,8 @@ afterEach(async () => {
   await harness?.close();
   api = undefined;
   harness = undefined;
+  // The empty-channel timers live in their module, across tests.
+  for (const guildId of [GUILD, OTHER_GUILD]) clearEmptyChannelTimer(guildId);
 });
 
 // Only the fields these tests read.
@@ -31,6 +83,7 @@ interface ApiBody {
   code: string;
   tracks: { title: string }[];
   player: { track: object };
+  channels: object[];
   openapi: string;
   components: { securitySchemes: { bearer: unknown } };
   paths: Record<string, Record<string, Operation>>;
@@ -42,33 +95,60 @@ interface SetupOptions {
   now?: () => number;
 }
 
+// Only the guild with a player has a player message; a new one is posted in the channel it names.
+function fakePlayerMessages(updates: string[], sent: string[]): ApiContext["playerMessages"] {
+  return {
+    has: (guildId) => guildId === GUILD,
+    update: (guildId) => {
+      updates.push(guildId);
+      return Promise.resolve();
+    },
+    send: (channel) => {
+      sent.push(channel.id);
+      return Promise.resolve(undefined);
+    },
+    sendToPlayerChannel: () => Promise.resolve(),
+    delete: () => Promise.resolve(),
+  };
+}
+
+function fakeClient(): ApiContext["client"] {
+  const music = channelMap([voiceChannel(VOICE, { name: "Music", position: 0, listeners: 1 }), voiceChannel(OTHER_VOICE, { name: "Other", position: 1 })]);
+  const guild = { id: GUILD, name: "Test guild", iconURL: () => ICON, channels: { cache: music } };
+  const idleGuild = { id: OTHER_GUILD, name: "Idle guild", iconURL: () => null, channels: { cache: idleChannels() } };
+  return {
+    guilds: { cache: new Map<string, ApiGuild>([[GUILD, guild], [OTHER_GUILD, idleGuild]]) },
+    channels: { fetch: (id) => Promise.resolve({ id, isSendable: () => true } as unknown as Channel) },
+    user: { id: "123456789012345678" } as unknown as ClientUser,
+    uptime: 5000,
+    ws: { ping: 20 },
+  };
+}
+
 async function setup({ titles = ["One", "Two", "Three"], available = true, now }: SetupOptions = {}) {
   const started = await startPlayerHarness(titles);
   harness = started;
   const db = openDatabase(":memory:");
   const history = openHistoryStore(db);
   const messageUpdates: string[] = [];
-  const guild = { id: GUILD, name: "Test guild" };
-  const emptyGuild = { id: OTHER_GUILD, name: "Idle guild" };
+  const messagesSent: string[] = [];
+  const gateway: unknown[] = [];
+  started.ctx.lavalink.manager.options.sendToShard = (_guildId, payload) => void gateway.push(payload);
   const ctx: ApiContext = {
     ...started.ctx,
     lavalink: { manager: started.ctx.lavalink.manager, isAvailable: () => available },
-    config: { token: "discord-token-secret", defaultLanguage: "en", lavalink: { mode: "local", host: "lavalink", port: 2333, password: "youshallnotpass" }, publicNodeHostAllowlist: [] },
+    config: {
+      token: "discord-token-secret",
+      defaultLanguage: "en",
+      defaultVolume: 80,
+      emptyChannelDestroyMs: 60_000,
+      lavalink: { mode: "local", host: "lavalink", port: 2333, password: "youshallnotpass" },
+      publicNodeHostAllowlist: [],
+    },
     history,
     potRefresher: { status: () => undefined },
-    playerMessages: {
-      has: () => true,
-      update: (guildId: string) => {
-        messageUpdates.push(guildId);
-        return Promise.resolve();
-      },
-    },
-    client: {
-      guilds: { cache: new Map([[GUILD, guild], [OTHER_GUILD, emptyGuild]]) },
-      user: { id: "123456789012345678" },
-      uptime: 5000,
-      ws: { ping: 20 },
-    },
+    playerMessages: fakePlayerMessages(messageUpdates, messagesSent),
+    client: fakeClient(),
   };
   const server = startApi(ctx, { token: TOKEN, host: "127.0.0.1", port: 0 }, now);
   if (!server) throw new Error("API did not start");
@@ -83,7 +163,7 @@ async function setup({ titles = ["One", "Two", "Three"], available = true, now }
     return { status: response.status, headers: response.headers, body: (await response.json().catch(() => ({}))) as ApiBody };
   };
   const act = (action: string, body?: unknown) => call(`/api/v1/guilds/${GUILD}/${action}`, { method: "POST", body });
-  return { ...started, ctx, call, act, history, messageUpdates, server };
+  return { ...started, ctx, call, act, history, messageUpdates, messagesSent, gateway, server };
 }
 
 describe("authentication", () => {
@@ -129,23 +209,60 @@ describe("startApi", () => {
 });
 
 describe("reads", () => {
-  test("lists guilds", async () => {
+  test("lists guilds, with their icon and the bot's voice channel", async () => {
     const { call } = await setup();
     expect<unknown>((await call("/api/v1/guilds")).body).toEqual({
       guilds: [
-        { id: GUILD, name: "Test guild", playing: true },
-        { id: OTHER_GUILD, name: "Idle guild", playing: false },
+        { id: GUILD, name: "Test guild", iconUrl: ICON, playing: true, voiceChannelId: VOICE },
+        { id: OTHER_GUILD, name: "Idle guild", iconUrl: null, playing: false, voiceChannelId: null },
+      ],
+    });
+  });
+});
+
+describe("voice channels", () => {
+  test("lists the voice channels the bot can see, in Discord's order, with who listens and where it can play", async () => {
+    const { call } = await setup();
+    expect<unknown>((await call(`/api/v1/guilds/${OTHER_GUILD}/channels`)).body).toEqual({
+      channels: [
+        { id: LOUNGE, name: "Lounge", listeners: 0, full: false, joinable: true },
+        { id: GENERAL, name: "General", listeners: 3, full: false, joinable: true },
+        { id: FULL, name: "Full", listeners: 2, full: true, joinable: false },
+        { id: MUTED, name: "Muted", listeners: 0, full: false, joinable: false },
       ],
     });
   });
 
+  test("the bot's own channel stays playable when it fills up", async () => {
+    const { call, ctx } = await setup();
+    const cache = ctx.client.guilds.cache.get(GUILD)?.channels.cache as Map<string, ApiChannel>;
+    cache.set(VOICE, voiceChannel(VOICE, { name: "Music", position: 0, listeners: 9, joinable: false, full: true }));
+    expect<unknown>((await call(`/api/v1/guilds/${GUILD}/channels`)).body).toEqual({
+      channels: [
+        { id: VOICE, name: "Music", listeners: 9, full: true, joinable: true },
+        { id: OTHER_VOICE, name: "Other", listeners: 0, full: false, joinable: true },
+      ],
+    });
+  });
+});
+
+describe("reads", () => {
   test("shows the player and the queue", async () => {
     const { call } = await setup();
     const { player } = (await call(`/api/v1/guilds/${GUILD}/player`)).body;
     expect(player).toMatchObject({ voiceChannelId: VOICE, playing: true, paused: false, loop: "off", autoplay: false, queueLength: 2 });
-    expect(player.track).toMatchObject({ title: "One", author: "Fake Artist", durationMs: 180000 });
+    expect(player.track).toMatchObject({ title: "One", author: "Fake Artist", artworkUrl: null, durationMs: 180000 });
     const queue = (await call(`/api/v1/guilds/${GUILD}/queue`)).body;
     expect(queue.tracks.map((track) => track.title)).toEqual(["Two", "Three"]);
+  });
+
+  test("tracks carry their artwork", async () => {
+    const { call, player } = await setup();
+    const [next] = player.queue.tracks;
+    if (!next) throw new Error("no queued track");
+    next.info.artworkUrl = "https://i.ytimg.com/two.jpg";
+    const { tracks } = (await call(`/api/v1/guilds/${GUILD}/queue`)).body;
+    expect(tracks).toMatchObject([{ artworkUrl: "https://i.ytimg.com/two.jpg" }, { artworkUrl: null }]);
   });
 
   test("a guild without a player has a null player and an empty queue", async () => {
@@ -258,6 +375,15 @@ describe("actions", () => {
       ["play", { query: "" }],
       ["play", { query: "a".repeat(501) }],
       ["play", { query: "a", next: "yes" }],
+      ["play", { query: "a", channelId: "" }],
+      ["play", { query: "a", channelId: 5 }],
+      ["play", { query: "a", channelId: "1".repeat(33) }],
+      ["autoplay", undefined],
+      ["autoplay", { enabled: "yes" }],
+      ["jump", {}],
+      ["jump", { index: -1 }],
+      ["jump", { index: 0.5 }],
+      ["jump", { index: 1_000_001 }],
       ["play", "not json"],
       ["play", "[]"],
     ];
@@ -310,6 +436,249 @@ describe("play", () => {
   });
 });
 
+const playIdle = (call: Awaited<ReturnType<typeof setup>>["call"], body: object) =>
+  call(`/api/v1/guilds/${OTHER_GUILD}/play`, { method: "POST", body });
+
+describe("play in a voice channel", () => {
+  test("a bot outside voice joins the named channel, plays, and posts the player message in that channel's chat", async () => {
+    const { call, ctx, gateway, messagesSent } = await setup();
+    const response = await playIdle(call, { query: "Two", channelId: GENERAL });
+    expect(response.body).toMatchObject({ ok: true, code: "SONG_ADDED", queued: 1 });
+    const player = ctx.lavalink.manager.getPlayer(OTHER_GUILD);
+    expect(player).toMatchObject({ voiceChannelId: GENERAL, textChannelId: GENERAL, volume: 80 });
+    expect(player?.queue.current?.info.title).toBe("Two");
+    expect(gateway).toEqual([{ op: 4, d: { guild_id: OTHER_GUILD, channel_id: GENERAL, self_mute: false, self_deaf: true } }]);
+    expect(messagesSent).toEqual([GENERAL]);
+  });
+
+  test("nothing found: the bot never joins and no player is left behind", async () => {
+    const { call, ctx, gateway } = await setup();
+    const response = await playIdle(call, { query: "zzz", channelId: GENERAL });
+    expect([response.status, response.body.error.code]).toEqual([409, "NO_RESULTS"]);
+    expect(ctx.lavalink.manager.getPlayer(OTHER_GUILD)).toBeUndefined();
+    expect(gateway).toEqual([]);
+  });
+
+  test("refuses a channel it cannot see, use or speak in, and joins nothing", async () => {
+    const { call, ctx, gateway } = await setup();
+    const cases: [string, number, string][] = [
+      ["123", 404, "UNKNOWN_CHANNEL"],
+      [TEXT, 404, "UNKNOWN_CHANNEL"],
+      [HIDDEN, 404, "UNKNOWN_CHANNEL"],
+      [VOICE, 404, "UNKNOWN_CHANNEL"],
+      [FULL, 409, "CHANNEL_NOT_JOINABLE"],
+      [MUTED, 409, "CHANNEL_NOT_JOINABLE"],
+    ];
+    for (const [channelId, status, code] of cases) {
+      const response = await playIdle(call, { query: "Two", channelId });
+      expect([channelId, response.status, response.body.error.code]).toEqual([channelId, status, code]);
+    }
+    expect(ctx.lavalink.manager.getPlayer(OTHER_GUILD)).toBeUndefined();
+    expect(gateway).toEqual([]);
+  });
+
+  test("a bot already in voice is never moved: its own channel adds, another one is refused", async () => {
+    const { act, player } = await setup();
+    const elsewhere = await act("play", { query: "Two", channelId: OTHER_VOICE });
+    expect([elsewhere.status, elsewhere.body.error.code]).toEqual([409, "OTHER_VOICE_CHANNEL"]);
+    expect(player.voiceChannelId).toBe(VOICE);
+    expect((await act("play", { query: "Two", channelId: VOICE })).body).toMatchObject({ ok: true, code: "SONG_ADDED" });
+    expect(player.queue.tracks).toHaveLength(3);
+  });
+
+  test("without Lavalink nothing is created", async () => {
+    const { call, ctx } = await setup({ available: false });
+    const response = await playIdle(call, { query: "Two", channelId: GENERAL });
+    expect([response.status, response.body.error.code]).toEqual([503, "LAVALINK_UNAVAILABLE"]);
+    expect(ctx.lavalink.manager.getPlayer(OTHER_GUILD)).toBeUndefined();
+  });
+});
+
+describe("play side effects", () => {
+  test("an empty channel starts the empty-channel timer, as when everyone leaves", async () => {
+    const { call } = await setup();
+    expect((await playIdle(call, { query: "Two", channelId: LOUNGE })).status).toBe(200);
+    expect(hasEmptyChannelTimer(OTHER_GUILD)).toBe(true);
+  });
+
+  test("a channel with people in it, or a 24/7 guild, starts no timer", async () => {
+    const { call, ctx } = await setup();
+    expect((await playIdle(call, { query: "Two", channelId: GENERAL })).status).toBe(200);
+    expect(hasEmptyChannelTimer(OTHER_GUILD)).toBe(false);
+    await ctx.lavalink.manager.getPlayer(OTHER_GUILD)?.destroy();
+    ctx.settings.get = () => ({ alwaysOn: true, voiceChannelId: null, textChannelId: null });
+    expect((await playIdle(call, { query: "Two", channelId: LOUNGE })).status).toBe(200);
+    expect(hasEmptyChannelTimer(OTHER_GUILD)).toBe(false);
+  });
+
+  test("a player without a player message gets one in its text channel, as with /play", async () => {
+    const { act, ctx, messagesSent } = await setup();
+    ctx.playerMessages.has = () => false;
+    expect((await act("play", { query: "Two" })).status).toBe(200);
+    expect(messagesSent).toEqual(["333333333333333333"]);
+  });
+
+  test("playback stopped during the search answers PLAYER_GONE and brings no player back", async () => {
+    const { act, ctx, player } = await setup();
+    const release = holdSearch(player.node);
+    const pending = act("play", { query: "Two" });
+    await release.searching;
+    await player.destroy();
+    release.resume();
+    const response = await pending;
+    expect([response.status, response.body.error.code]).toEqual([409, "PLAYER_GONE"]);
+    expect(ctx.lavalink.manager.getPlayer(GUILD)).toBeUndefined();
+  });
+});
+
+describe("play in a voice channel when Lavalink fails", () => {
+  const idlePlayer = (ctx: ApiContext) => ctx.lavalink.manager.getPlayer(OTHER_GUILD);
+  const failOn = (method: string, path: string) => (request: { method: string; path: string }) =>
+    request.method === method && request.path.includes(path) ? 500 : undefined;
+  const leave = { op: 4, d: { guild_id: OTHER_GUILD, channel_id: null, self_mute: false, self_deaf: false } };
+
+  test("a failed search is reported and the bot never joins", async () => {
+    const { call, ctx, player, gateway } = await setup();
+    player.node.search = () => Promise.reject(new Error("socket hang up"));
+    const response = await playIdle(call, { query: "Two", channelId: GENERAL });
+    expect([response.status, response.body.error.code]).toEqual([502, "LAVALINK_ERROR"]);
+    expect(idlePlayer(ctx)).toBeUndefined();
+    expect(gateway).toEqual([]);
+  });
+
+  test("a track Lavalink refuses to start makes the bot leave, posts nothing, and a retry works", async () => {
+    const { call, ctx, fake, gateway, messagesSent } = await setup();
+    // Leaving fails too: the request still answers its own error.
+    fake.failWith = ({ method }) => (method === "PATCH" ? 500 : method === "DELETE" ? 404 : undefined);
+    const response = await playIdle(call, { query: "Two", channelId: LOUNGE });
+    expect([response.status, response.body.error.code]).toEqual([502, "LAVALINK_ERROR"]);
+    expect(idlePlayer(ctx)).toBeUndefined();
+    expect(gateway.at(-1)).toEqual(leave);
+    expect(messagesSent).toEqual([]);
+    expect(hasEmptyChannelTimer(OTHER_GUILD)).toBe(false);
+
+    fake.failWith = undefined;
+    expect((await playIdle(call, { query: "Two", channelId: LOUNGE })).status).toBe(200);
+    expect(idlePlayer(ctx)?.queue.current?.info.title).toBe("Two");
+  });
+
+  test("a player the bot already had stays, ready for the next request", async () => {
+    const { call, ctx, fake } = await setup();
+    const player = ctx.lavalink.manager.createPlayer({ guildId: OTHER_GUILD, voiceChannelId: GENERAL, textChannelId: TEXT });
+    fake.failWith = failOn("PATCH", OTHER_GUILD);
+    const response = await playIdle(call, { query: "Two" });
+    expect([response.status, response.body.error.code]).toEqual([502, "LAVALINK_ERROR"]);
+    expect(idlePlayer(ctx)).toBe(player);
+
+    fake.failWith = undefined;
+    expect((await playIdle(call, { query: "Three" })).status).toBe(200);
+    expect(player.queue.current?.info.title).toBe("Three");
+    expect(player.queue.tracks).toEqual([]);
+  });
+});
+
+// Holds the node's next search until resume(); later ones run at once.
+function holdSearch(node: PlayerHarness["player"]["node"]): { searching: Promise<void>; resume: () => void } {
+  const search = node.search.bind(node);
+  const started = Promise.withResolvers<void>();
+  const gate = Promise.withResolvers<void>();
+  node.search = async (...args: Parameters<typeof search>) => {
+    node.search = search;
+    started.resolve();
+    await gate.promise;
+    return search(...args);
+  };
+  return { searching: started.promise, resume: gate.resolve };
+}
+
+describe("concurrent plays in a guild without a player", () => {
+  test("a request that finds nothing leaves alone the player another one started meanwhile", async () => {
+    const { call, ctx, player } = await setup();
+    const held = holdSearch(player.node);
+    const nothing = playIdle(call, { query: "zzz", channelId: GENERAL });
+    await held.searching;
+    expect((await playIdle(call, { query: "Two", channelId: GENERAL })).status).toBe(200);
+    held.resume();
+    expect((await nothing).body.error.code).toBe("NO_RESULTS");
+    expect(ctx.lavalink.manager.getPlayer(OTHER_GUILD)?.queue.current?.info.title).toBe("Two");
+  });
+
+  test("a request that finds a track queues it in the player started meanwhile, or is refused in another channel", async () => {
+    const { call, ctx, player } = await setup();
+    const held = holdSearch(player.node);
+    const elsewhere = playIdle(call, { query: "One", channelId: LOUNGE });
+    await held.searching;
+    const heldToo = holdSearch(player.node);
+    const same = playIdle(call, { query: "Three", channelId: GENERAL });
+    await heldToo.searching;
+    expect((await playIdle(call, { query: "Two", channelId: GENERAL })).status).toBe(200);
+    held.resume();
+    heldToo.resume();
+    expect((await elsewhere).body.error.code).toBe("OTHER_VOICE_CHANNEL");
+    expect((await same).status).toBe(200);
+    const started = ctx.lavalink.manager.getPlayer(OTHER_GUILD);
+    expect(started?.voiceChannelId).toBe(GENERAL);
+    expect(started?.queue.tracks.map((track) => track.info.title)).toEqual(["Three"]);
+  });
+
+  test("when the first start is refused, the other request still gets its own player and plays", async () => {
+    const { call, ctx, fake } = await setup();
+    let refused = false;
+    fake.failWith = ({ method, path }) => {
+      if (refused || method !== "PATCH" || !path.includes(OTHER_GUILD)) return undefined;
+      refused = true;
+      return 500;
+    };
+    const responses = await Promise.all([
+      playIdle(call, { query: "Two", channelId: GENERAL }),
+      playIdle(call, { query: "Two", channelId: GENERAL }),
+    ]);
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 502]);
+    const player = ctx.lavalink.manager.getPlayer(OTHER_GUILD);
+    expect(player?.queue.current?.info.title).toBe("Two");
+    expect(player?.queue.tracks).toEqual([]);
+  });
+});
+
+describe("queue actions", () => {
+  test("clear empties the queue, then refuses an empty one", async () => {
+    const { act, player } = await setup();
+    expect((await act("clear")).body).toMatchObject({ ok: true, code: "QUEUE_CLEARED" });
+    expect(player.queue.tracks).toEqual([]);
+    expect(player.queue.current?.info.title).toBe("One");
+    const again = await act("clear");
+    expect([again.status, again.body.error.code]).toEqual([409, "QUEUE_EMPTY"]);
+  });
+
+  test("autoplay turns on and off, and owns the queue while on", async () => {
+    const { act, ctx } = await setup();
+    expect((await act("autoplay", { enabled: true })).body.code).toBe("AUTOPLAY_ENABLED");
+    expect(ctx.state.isAutoplay(GUILD)).toBe(true);
+    const refused = await act("clear");
+    expect([refused.status, refused.body.error.code]).toEqual([409, "AUTOPLAY_BLOCKS_ACTION"]);
+    expect((await act("autoplay", { enabled: false })).body.code).toBe("AUTOPLAY_DISABLED");
+    expect(ctx.state.isAutoplay(GUILD)).toBe(false);
+  });
+
+  test("jump plays the queued track at a zero-based index, refusing one past the end", async () => {
+    const { act, player } = await setup();
+    const outside = await act("jump", { index: 2 });
+    expect([outside.status, outside.body.error.code]).toEqual([409, "QUEUE_JUMP_INVALID"]);
+    expect((await act("jump", { index: 1 })).body.code).toBe("QUEUE_JUMPED");
+    await waitUntil(() => player.queue.current?.info.title === "Three");
+    expect(player.queue.tracks).toEqual([]);
+  });
+
+  test("without a player they are refused", async () => {
+    const { call } = await setup();
+    const cases: [string, object | undefined][] = [["clear", undefined], ["autoplay", { enabled: true }], ["jump", { index: 0 }]];
+    for (const [action, body] of cases) {
+      const response = await call(`/api/v1/guilds/${OTHER_GUILD}/${action}`, { method: "POST", body });
+      expect([action, response.status, response.body.error.code]).toEqual([action, 409, "NOTHING_PLAYING"]);
+    }
+  });
+});
+
 const operationNames = ([path, methods]: [string, object]): string[] =>
   Object.keys(methods).map((method) => `${method.toUpperCase()} ${path.replace("/api/v1", "")}`);
 
@@ -324,12 +693,13 @@ describe("OpenAPI document", () => {
     expect(operations.sort()).toEqual(
       [
         "GET /guilds",
+        "GET /guilds/{id}/channels",
         "GET /guilds/{id}/history",
         "GET /guilds/{id}/player",
         "GET /guilds/{id}/queue",
         "GET /openapi.json",
         "GET /status",
-        ...["back", "loop", "pause", "play", "resume", "shuffle", "skip", "stop", "volume"].map((action) => `POST /guilds/{id}/${action}`),
+        ...["autoplay", "back", "clear", "jump", "loop", "pause", "play", "resume", "shuffle", "skip", "stop", "volume"].map((action) => `POST /guilds/{id}/${action}`),
       ].sort(),
     );
     const volume = body.paths["/api/v1/guilds/{id}/volume"]?.post;

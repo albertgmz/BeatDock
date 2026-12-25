@@ -1,15 +1,31 @@
 // Every endpoint: its path, the schema of its body and what it does. Playback rules live in player/actions.ts.
+import { ChannelType } from "discord.js";
 import type { Player, Track, UnresolvedTrack } from "lavalink-client";
 import { collectStatus, scrub, statusSecrets } from "../commands/status.ts";
 import { stopPlayback } from "../commands/playbackContext.ts";
-import { searchTracks } from "../discord/guildPlayer.ts";
+import { createGuildPlayer, searchTracks, showPlayer, type TrackSearch } from "../discord/guildPlayer.ts";
 import { requesterId } from "../discord/playerMessage.ts";
+import { startEmptyChannelTimer } from "../events/voiceStateUpdate.ts";
 import { checkPlaybackQuery } from "../guards/query.ts";
 import { HISTORY_LIMIT } from "../history/store.ts";
 import { type MessageKey, translate } from "../i18n.ts";
 import { logger } from "../logger.ts";
-import { type ActionResult, type Args, back, enqueue, pause, resume, setLoop, setVolume, shuffle, skip } from "../player/actions.ts";
-import type { ApiContext } from "./context.ts";
+import {
+  type ActionResult,
+  type Args,
+  back,
+  clear,
+  enqueue,
+  jumpTo,
+  pause,
+  resume,
+  setAutoplay,
+  setLoop,
+  setVolume,
+  shuffle,
+  skip,
+} from "../player/actions.ts";
+import type { ApiContext, ApiGuild, ApiVoiceChannel } from "./context.ts";
 import { type BodySchema, objectSchema } from "./schema.ts";
 
 // A playlist queued over the API stops here.
@@ -48,6 +64,50 @@ function playerOf(ctx: ApiContext, guildId: string): Player | undefined {
   return ctx.lavalink.manager.getPlayer(guildId);
 }
 
+function guildOf(ctx: ApiContext, guildId: string): ApiGuild {
+  const guild = ctx.client.guilds.cache.get(guildId);
+  if (!guild) throw new ApiError(404, "UNKNOWN_GUILD", "The bot is not in that guild");
+  return guild;
+}
+
+function guildView(ctx: ApiContext, guild: ApiGuild): object {
+  const player = playerOf(ctx, guild.id);
+  return {
+    id: guild.id,
+    name: guild.name,
+    iconUrl: guild.iconURL({ size: 64 }),
+    playing: player?.playing ?? false,
+    voiceChannelId: player?.voiceChannelId ?? null,
+  };
+}
+
+// The voice channels the bot can see, in Discord's order: by category, then by position.
+function voiceChannels(guild: ApiGuild): ApiVoiceChannel[] {
+  return [...guild.channels.cache.values()]
+    .filter((channel): channel is ApiVoiceChannel => channel.type === ChannelType.GuildVoice && channel.viewable)
+    .sort((a, b) => (a.parent?.rawPosition ?? -1) - (b.parent?.rawPosition ?? -1) || a.rawPosition - b.rawPosition);
+}
+
+// Joinable is false in a full channel even for the bot inside it, which can still play there.
+function canPlayIn(channel: ApiVoiceChannel, botChannelId?: string | null): boolean {
+  return channel.speakable && (channel.id === botChannelId || channel.joinable);
+}
+
+const listeners = (channel: ApiVoiceChannel): number => channel.members.filter((member) => !member.user.bot).size;
+
+function channelsView(ctx: ApiContext, guildId: string): object {
+  const botChannelId = playerOf(ctx, guildId)?.voiceChannelId;
+  return {
+    channels: voiceChannels(guildOf(ctx, guildId)).map((channel) => ({
+      id: channel.id,
+      name: channel.name,
+      listeners: listeners(channel),
+      full: channel.full,
+      joinable: canPlayIn(channel, botChannelId),
+    })),
+  };
+}
+
 function outcome(ctx: ApiContext, result: ActionResult): { ok: true; code: MessageKey; message: string } {
   const text = message(ctx, result.key, result.args);
   if (!result.ok) throw new ApiError(409, result.key, text);
@@ -60,6 +120,7 @@ function trackView(track: Track | UnresolvedTrack): object {
     title: info.title,
     author: info.author ?? null,
     uri: info.uri ?? null,
+    artworkUrl: info.artworkUrl ?? null,
     source: info.sourceName ?? null,
     durationMs: info.isStream ? 0 : (info.duration ?? 0),
     isStream: info.isStream ?? false,
@@ -89,12 +150,23 @@ async function status(ctx: ApiContext): Promise<unknown> {
   return JSON.parse(JSON.stringify(snapshot, clean));
 }
 
-async function search(player: Player, query: string, ctx: ApiContext): ReturnType<typeof searchTracks> {
+const requester = (ctx: ApiContext): { id: string } => ({ id: ctx.client.user?.id ?? "" });
+
+function lavalinkError(what: string, error: unknown): ApiError {
+  logger.error(`API: Lavalink could not ${what}:`, error);
+  return new ApiError(502, "LAVALINK_ERROR", `Lavalink could not ${what}`);
+}
+
+// Asks the node, not a player: a guild without one gets it only once there is something to play.
+async function search(ctx: ApiContext, guildId: string, query: string): Promise<TrackSearch> {
+  const { manager } = ctx.lavalink;
   try {
-    return await searchTracks(player, query, { id: ctx.client.user?.id ?? "" });
+    const node = playerOf(ctx, guildId)?.node ?? manager.nodeManager.leastUsedNodes()[0];
+    if (!node) throw new Error("no Lavalink node is connected");
+    const found = await searchTracks({ LavalinkManager: manager, search: node.search.bind(node) }, query, requester(ctx));
+    return { ...found, tracks: found.tracks.slice(0, PLAYLIST_CAP) };
   } catch (error) {
-    logger.error("API search failed:", error);
-    throw new ApiError(502, "LAVALINK_ERROR", "Lavalink could not run the search");
+    throw lavalinkError("run the search", error);
   }
 }
 
@@ -102,23 +174,96 @@ function requireLavalink(ctx: ApiContext): void {
   if (!ctx.lavalink.isAvailable()) throw new ApiError(503, "LAVALINK_UNAVAILABLE", message(ctx, "LAVALINK_UNAVAILABLE"));
 }
 
-// The API cannot pick a voice channel, so it only adds to a player the guild already has.
+interface PlayRequest {
+  found: TrackSearch;
+  next: boolean;
+}
+
+type Queued = ActionResult<{ tracks: Track[] }>;
+type PlayTarget = { player: Player } | { join: ApiVoiceChannel };
+
+// Where a play request goes: the guild's player, or the voice channel to join for a new one. Like /play, it never moves the bot.
+function playTarget(ctx: ApiContext, guildId: string, channelId: string | undefined): PlayTarget {
+  const player = playerOf(ctx, guildId);
+  if (player) {
+    if (channelId !== undefined && channelId !== player.voiceChannelId) {
+      throw new ApiError(409, "OTHER_VOICE_CHANNEL", "The bot is in another voice channel of this guild; stop it there first");
+    }
+    return { player };
+  }
+  if (channelId === undefined) throw new ApiError(409, "NO_PLAYER", "The bot is not in a voice channel of this guild; pass channelId or use /play first");
+  const channel = voiceChannels(guildOf(ctx, guildId)).find((candidate) => candidate.id === channelId);
+  if (!channel) throw new ApiError(404, "UNKNOWN_CHANNEL", "The bot sees no voice channel with that id in this guild");
+  if (!canPlayIn(channel)) throw new ApiError(409, "CHANNEL_NOT_JOINABLE", "The bot cannot join or speak in that voice channel");
+  return { join: channel };
+}
+
+const playerGone = (): ApiError => new ApiError(409, "PLAYER_GONE", "Playback was stopped while the request was running");
+
+async function queueTracks(ctx: ApiContext, player: Player, { found, next }: PlayRequest): Promise<Queued> {
+  let result: Queued;
+  try {
+    if (!player.connected) await player.connect();
+    result = await enqueue(player, found, { next, requester: requester(ctx) });
+  } catch (error) {
+    throw lavalinkError("start playback", error);
+  }
+  if (playerOf(ctx, player.guildId) !== player) throw playerGone();
+  return result;
+}
+
+// Leaves voice after a failed start, unless another request (a /play in Discord) already queued tracks in the player.
+// Leaving can fail too (Lavalink gone); the request's own error is the one to report.
+async function leave(ctx: ApiContext, player: Player): Promise<void> {
+  if (playerOf(ctx, player.guildId) !== player || player.queue.current || player.queue.tracks.length > 0) return;
+  await player.destroy().catch((error: unknown) => logger.warn(`API: could not leave voice in guild ${player.guildId}:`, error));
+}
+
+// Joins under way, by guild. Other plays wait for them, so they never use a player that a failed start is about to destroy.
+const joining = new Map<string, Promise<void>>();
+
+async function joinSettled(guildId: string): Promise<void> {
+  while (joining.has(guildId)) await joining.get(guildId);
+}
+
+// The voice channel's own chat gets the player message, for whoever listens there. In an empty channel the bot's
+// empty-channel timer starts, as when everyone leaves: nothing else would end playback there.
+async function joinAndQueue(ctx: ApiContext, guildId: string, channel: ApiVoiceChannel, request: PlayRequest): Promise<Queued> {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  joining.set(guildId, promise);
+  try {
+    const player = createGuildPlayer(ctx, { guildId, voiceChannelId: channel.id, textChannelId: channel.id });
+    const result = await queueTracks(ctx, player, request).catch(async (error: unknown) => {
+      await leave(ctx, player);
+      throw error;
+    });
+    if (listeners(channel) === 0) startEmptyChannelTimer(ctx, guildId);
+    return result;
+  } finally {
+    joining.delete(guildId);
+    resolve();
+  }
+}
+
 async function play(ctx: ApiContext, { guildId, body }: RouteInput): Promise<unknown> {
   const check = await checkPlaybackQuery(body.query as string);
   if (!check.ok) throw new ApiError(400, check.reason, message(ctx, check.reason));
-  const player = playerOf(ctx, guildId);
-  if (!player) throw new ApiError(409, "NO_PLAYER", "The bot is not in a voice channel of this guild; use /play first");
+  const channelId = body.channelId as string | undefined;
+  await joinSettled(guildId);
+  const before = playTarget(ctx, guildId, channelId);
   requireLavalink(ctx);
-  if (!player.connected) await player.connect();
-  const found = await search(player, check.query, ctx);
-  const result = await enqueue(
-    player,
-    { ...found, tracks: found.tracks.slice(0, PLAYLIST_CAP) },
-    { next: body.next === true, requester: { id: ctx.client.user?.id ?? "" } },
-  );
-  const reply = outcome(ctx, result);
-  if (ctx.playerMessages.has(guildId)) await ctx.playerMessages.update(guildId);
-  return { ...reply, queued: result.ok ? result.tracks.length : 0 };
+  const found = await search(ctx, guildId, check.query);
+  await joinSettled(guildId);
+  if ("player" in before && playerOf(ctx, guildId) !== before.player) throw playerGone();
+  if (found.tracks.length === 0) return outcome(ctx, { ok: false, key: "NO_RESULTS" });
+  // Resolved again: another request may have started a player during the search.
+  const target = playTarget(ctx, guildId, channelId);
+  const request = { found, next: body.next === true };
+  const result = "player" in target ? await queueTracks(ctx, target.player, request) : await joinAndQueue(ctx, guildId, target.join, request);
+  const player = playerOf(ctx, guildId);
+  // As /play does: refreshes the player message, or posts one if the player has none (an idle 24/7 player).
+  if (player?.textChannelId) await showPlayer(ctx, player, player.textChannelId);
+  return { ...outcome(ctx, result), queued: result.ok ? result.tracks.length : 0 };
 }
 
 function read(path: string, summary: string, handle: Route["handle"]): Route {
@@ -146,8 +291,11 @@ const stop: Action = (player, ctx) =>
 
 export const ROUTES: readonly Route[] = [
   read("/guilds", "Lists the guilds the bot is in", (ctx) => ({
-    guilds: [...ctx.client.guilds.cache.values()].map(({ id, name }) => ({ id, name, playing: playerOf(ctx, id)?.playing ?? false })),
+    guilds: [...ctx.client.guilds.cache.values()].map((guild) => guildView(ctx, guild)),
   })),
+  read("/guilds/{id}/channels", "Lists the voice channels the bot can see, and whether it can play in each", (ctx, { guildId }) =>
+    channelsView(ctx, guildId),
+  ),
   read("/guilds/{id}/player", "Shows what is playing", (ctx, { guildId }) => {
     const player = playerOf(ctx, guildId);
     return { player: player ? playerView(ctx, player) : null };
@@ -162,8 +310,15 @@ export const ROUTES: readonly Route[] = [
   {
     method: "POST",
     path: "/guilds/{id}/play",
-    summary: "Queues a song or playlist (the bot must already be in voice)",
-    body: objectSchema({ query: { type: "string", minLength: 1, maxLength: 500 }, next: { type: "boolean" } }, ["query"]),
+    summary: "Queues a song or playlist; with channelId, a bot that is not in voice joins that channel first",
+    body: objectSchema(
+      {
+        query: { type: "string", minLength: 1, maxLength: 500 },
+        next: { type: "boolean" },
+        channelId: { type: "string", minLength: 1, maxLength: 32 },
+      },
+      ["query"],
+    ),
     handle: play,
   },
   action("pause", "Pauses playback", pause),
@@ -172,6 +327,19 @@ export const ROUTES: readonly Route[] = [
   action("back", "Plays the previous track", back),
   action("stop", "Stops playback and clears the queue", stop),
   action("shuffle", "Shuffles the queue", shuffle),
+  action("clear", "Clears the queue; the current track keeps playing", clear),
+  action(
+    "autoplay",
+    "Turns autoplay on or off",
+    (player, ctx, body) => setAutoplay(player, ctx, body.enabled as boolean),
+    objectSchema({ enabled: { type: "boolean" } }, ["enabled"]),
+  ),
+  action(
+    "jump",
+    "Skips to a queued track, by its zero-based index in the queue",
+    (player, ctx, body) => jumpTo(player, ctx, body.index as number),
+    objectSchema({ index: { type: "integer", minimum: 0, maximum: 1_000_000 } }, ["index"]),
+  ),
   action(
     "loop",
     "Sets the loop mode",

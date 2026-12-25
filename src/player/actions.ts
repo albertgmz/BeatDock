@@ -13,6 +13,7 @@ import {
   type UnresolvedTrack,
 } from "lavalink-client";
 import type { MessageKey } from "../i18n.ts";
+import { assertPlayerResponse } from "../lavalink/recovery.ts";
 import type { PlayerLifecycle } from "./lifecycle.ts";
 import type { PlayerState } from "./state.ts";
 
@@ -106,6 +107,34 @@ function toBatch(input: EnqueueInput): Batch | undefined {
   return first && { tracks: [first], title: first.info.title || null, playlist: false };
 }
 
+// play() only hands back Lavalink's answer, which says whether it took the track, when it is given the track.
+async function playTrack(player: Player, options: { clientTrack: QueueTrack; paused?: boolean }): Promise<void> {
+  assertPlayerResponse(await player.play({ ...options, position: 0 }));
+}
+
+// A paused track stays paused; a player without a track starts even if it was paused while idle.
+const needsStart = (player: Player): boolean => !player.queue.current || (!player.playing && !player.paused);
+
+// Starts an idle player. When that fails the request's own tracks are dropped, so a retry does not queue them twice;
+// tracks from other requests stay for the next start.
+async function start(player: Player, batch: readonly QueueTrack[]): Promise<void> {
+  // No await before play(): a concurrent request must not find the player still idle.
+  const track = player.queue.current ?? player.queue.tracks.shift();
+  if (!track) return;
+  try {
+    await playTrack(player, { clientTrack: track, paused: false });
+  } catch (error) {
+    if (player.queue.current === track) {
+      player.queue.current = batch.includes(track) ? null : (track as Track);
+      // lavalink-client marks the player as playing before Lavalink answers.
+      player.playing = false;
+    }
+    const others = player.queue.tracks.filter((queued) => !batch.includes(queued));
+    await player.queue.splice(0, player.queue.tracks.length, others);
+    throw error;
+  }
+}
+
 export async function enqueue(
   player: Player,
   input: EnqueueInput,
@@ -115,7 +144,7 @@ export async function enqueue(
   if (!batch) return fail("NO_RESULTS");
   for (const track of batch.tracks) track.requester = requester;
   await player.queue.add(batch.tracks, next ? 0 : undefined);
-  if (!player.playing) await player.play();
+  if (needsStart(player)) await start(player, batch.tracks);
   const key = ENQUEUE_KEYS[batch.playlist ? "playlist" : "track"][next ? "next" : "queued"];
   return { ok: true, key, args: [batch.title], tracks: batch.tracks };
 }
@@ -182,11 +211,19 @@ export async function back(player: Player | undefined, ctx: ActionContext): Prom
   if (!player) return NOTHING_PLAYING;
   const previous = await player.queue.shiftPrevious();
   if (!previous) return fail("NO_PREVIOUS_SONG");
-  // The current track goes back in front so a skip returns to it.
-  if (player.queue.current) await player.queue.add(player.queue.current, 0);
+  const { current } = player.queue;
   // Flagged so the library does not push it onto the history again when it ends.
   previous.pluginInfo.clientData = { previousTrack: true, ...previous.pluginInfo.clientData };
-  await player.play({ clientTrack: previous });
+  try {
+    await playTrack(player, { clientTrack: previous });
+  } catch (error) {
+    // Lavalink is still on the current track.
+    player.queue.current = current;
+    player.queue.previous.unshift(previous);
+    throw error;
+  }
+  // The replaced track goes back in front so a skip returns to it.
+  if (current) await player.queue.add(current, 0);
   return { ...done(player, ctx, "PLAYING_PREVIOUS", [previous.info.title || null]), track: previous };
 }
 

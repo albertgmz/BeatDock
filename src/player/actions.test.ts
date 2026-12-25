@@ -292,6 +292,66 @@ describe("enqueue", () => {
   });
 });
 
+describe("enqueue on a paused or failing player", () => {
+  const rejectPatches = (status: number) => ({ method }: { method: string }) => (method === "PATCH" ? status : undefined);
+
+  test("adding to a paused player keeps the paused track and its position", async () => {
+    const h = await startPlayer(["Song A", "Song B"], { started: false });
+    // The fake's own TrackStartEvent clears a pause that lands before it.
+    await waitUntil(() => h.player.playing);
+    await h.player.seek(42_000);
+    await h.player.pause();
+    const before = h.patches().length;
+
+    expect(await enqueue(h.player, await search(h, "Song A"), { requester })).toMatchObject({ ok: true, key: "SONG_ADDED" });
+    expect(h.player.queue.tracks.map((t) => t.info.title)).toEqual(["Song B", "Song A"]);
+    expect(h.patches()).toHaveLength(before);
+    expect(h.player.paused).toBe(true);
+    expect(h.player.lastPosition).toBe(42_000);
+  });
+
+  test("an idle player paused while idle, as 24/7 allows, starts unpaused", async () => {
+    const h = await startPlayer(["Song A"], { idle: true });
+    await h.player.pause();
+
+    await enqueue(h.player, await search(h, "Song A"), { requester });
+    expect(h.player.queue.current?.info.title).toBe("Song A");
+    expect(h.patches().at(-1)).toMatchObject({ paused: false });
+    expect(h.player.paused).toBe(false);
+    expect(h.playingTitle()).toBe("Song A");
+  });
+
+  test.each([400, 500])("a start Lavalink answers with %i fails, queues nothing, and the next request plays", async (status) => {
+    const h = await startPlayer(["Song A", "Song B"], { idle: true });
+    h.fake.failWith = rejectPatches(status);
+    const rejected = enqueue(h.player, asPlaylist(await search(h, "Song"), "Mix"), { requester });
+    await expect(rejected).rejects.toThrow("Rejected by the test");
+    expect(h.player).toMatchObject({ playing: false, queue: { current: null, tracks: [] } });
+
+    h.fake.failWith = undefined;
+    expect(await enqueue(h.player, await search(h, "Song B"), { requester })).toMatchObject({ ok: true, key: "SONG_ADDED" });
+    expect(h.playingTitle()).toBe("Song B");
+    expect(h.player.queue.tracks).toEqual([]);
+  });
+
+  test("a failed start keeps a track another request queued meanwhile, and the next request plays it first", async () => {
+    const h = await startPlayer(["Song A", "Song B", "Song C"], { idle: true });
+    const [a, b, c] = [await search(h, "Song A"), await search(h, "Song B"), await search(h, "Song C")];
+    h.fake.failWith = rejectPatches(500);
+    const first = enqueue(h.player, a, { requester });
+    const second = enqueue(h.player, b, { requester });
+    await expect(first).rejects.toThrow("Rejected by the test");
+    expect(await second).toMatchObject({ ok: true });
+    // Failing on someone else's track must not lose it either.
+    await expect(enqueue(h.player, c, { requester })).rejects.toThrow("Rejected by the test");
+
+    h.fake.failWith = undefined;
+    await enqueue(h.player, c, { requester });
+    expect(h.playingTitle()).toBe("Song B");
+    expect(h.player.queue.tracks.map((t) => t.info.title)).toEqual(["Song C"]);
+  });
+});
+
 describe("pause and resume", () => {
   test("togglePause pauses, then resumes, and tells Lavalink each time", async () => {
     const h = await startPlayer(["Song A"]);
@@ -375,6 +435,19 @@ describe("back", () => {
     expect(h.player.queue.current?.pluginInfo.clientData?.previousTrack).toBe(true);
     expect(h.player.queue.tracks.map((t) => t.info.title)).toEqual(["Song B", "Song C"]);
     expect(h.player.queue.previous).toEqual([]);
+  });
+
+  test("a previous track Lavalink rejects leaves the current one, the queue and the history as they were", async () => {
+    const h = await startPlayer(["Song A", "Song B", "Song C"]);
+    await skip(h.player, h.ctx);
+    await finishSkip(h);
+    await startTrack(h.fake, h.player.LavalinkManager);
+    h.fake.failWith = ({ method }) => (method === "PATCH" ? 500 : undefined);
+
+    await expect(back(h.player, h.ctx)).rejects.toThrow("Rejected by the test");
+    expect(h.player.queue.current?.info.title).toBe("Song B");
+    expect(h.player.queue.tracks.map((t) => t.info.title)).toEqual(["Song C"]);
+    expect(h.player.queue.previous.map((t) => t.info.title)).toEqual(["Song A"]);
   });
 
   test("an untitled previous track comes back as a null title for the caller to translate", async () => {

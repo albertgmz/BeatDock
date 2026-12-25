@@ -1,4 +1,4 @@
-import type { ClientUser } from "discord.js";
+import type { Channel, ChannelType, Client } from "discord.js";
 import type { BotContext } from "../discord/context.ts";
 import type { PlayerMessages } from "../discord/playerMessage.ts";
 import type { HistoryStore } from "../history/store.ts";
@@ -6,17 +6,41 @@ import type { Lavalink } from "../lavalink/manager.ts";
 import type { PotRefresher } from "../lavalink/potRefresher.ts";
 import type { GuildSettingsStore } from "../settings/store.ts";
 
-// What the API reads from the bot.
-export type ApiContext = Pick<BotContext, "state" | "lifecycle"> & {
-  config: Pick<BotContext["config"], "token" | "defaultLanguage" | "lavalink" | "publicNodeHostAllowlist">;
+// What the API reads from a voice channel. discord.js works out viewable, joinable, speakable and full from the bot's permissions.
+export interface ApiVoiceChannel {
+  type: ChannelType.GuildVoice;
+  id: string;
+  name: string;
+  rawPosition: number;
+  parent: { rawPosition: number } | null;
+  viewable: boolean;
+  joinable: boolean;
+  speakable: boolean;
+  full: boolean;
+  members: { filter(predicate: (member: { user: { bot: boolean } }) => boolean): { size: number } };
+}
+
+export type ApiChannel = ApiVoiceChannel | { type: Exclude<ChannelType, ChannelType.GuildVoice>; id: string };
+
+export interface ApiGuild {
+  id: string;
+  name: string;
+  iconURL(options: { size: 64 }): string | null;
+  channels: { cache: ReadonlyMap<string, ApiChannel> };
+}
+
+// What the API reads from the bot. The bot's empty-channel timer needs t, emptyChannelDestroyMs and the player message calls.
+export type ApiContext = Pick<BotContext, "state" | "lifecycle" | "t"> & {
+  config: Pick<BotContext["config"], "token" | "defaultLanguage" | "defaultVolume" | "emptyChannelDestroyMs" | "lavalink" | "publicNodeHostAllowlist">;
   lavalink: Pick<Lavalink, "manager" | "isAvailable">;
   history: Pick<HistoryStore, "list">;
   settings: Pick<GuildSettingsStore, "get">;
   potRefresher: Pick<PotRefresher, "status">;
-  playerMessages: Pick<PlayerMessages, "has" | "update">;
+  playerMessages: Pick<PlayerMessages, "has" | "update" | "send" | "sendToPlayerChannel" | "delete">;
   client: {
-    guilds: { cache: ReadonlyMap<string, { id: string; name: string }> };
-    user: Pick<ClientUser, "id"> | null;
+    guilds: { cache: ReadonlyMap<string, ApiGuild> };
+    channels: { fetch(id: string): Promise<Channel | null> };
+    user: Client["user"];
     uptime: number | null;
     ws: { ping: number };
   };
