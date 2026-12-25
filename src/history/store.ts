@@ -27,8 +27,8 @@ export interface HistoryStore {
   record(entry: PlayedTrack): void;
   list(guildId: string, page: { limit: number; offset: number }): PlayedTrack[];
   count(guildId: string): number;
-  // The plays since that moment, of one guild or of all of them.
-  stats(since: number, guildId?: string): PlayStats;
+  // The plays since that moment, of one guild or of all of them. The bot asks for what the API queues: it is not a requester.
+  stats(since: number, guildId?: string, botId?: string): PlayStats;
   // The bot left the guild: its requesters' IDs go with it.
   remove(guildId: string): void;
 }

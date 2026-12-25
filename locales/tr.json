@@ -215,6 +215,7 @@
     "PANEL_PLACE_CHOSEN": "Sonraki şarkı burada",
     "PANEL_PLACE_MEMBERS": "Üye: {0}",
     "PANEL_PLACE_STAYS": "Bot, sen durdurana kadar {0} kanalında kalır.",
+    "PANEL_PLACE_STAYS_ELSEWHERE": "Bot, bu listede olmayan bir kanalda. Sen durdurana kadar orada kalır.",
     "PANEL_VIEW_ROOM": "Oynatıcı",
     "PANEL_VIEW_QUEUE": "Sıra",
     "PANEL_LISTENING_COUNT": "{0} kişi dinliyor",

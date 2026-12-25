@@ -9,13 +9,14 @@ export interface PlayStats {
   durationMs: number;
   tracks: { title: string; author: string; uri: string | null; plays: number }[];
   artists: { author: string; plays: number }[];
+  // Empty for all guilds together.
   requesters: { id: string; plays: number }[];
   sources: { source: string; plays: number }[];
   // One entry per hour with plays, in epoch ms, oldest first.
   hours: { start: number; plays: number }[];
 }
 
-type Params = { since: number; guildId: string };
+type Params = { since: number; guildId: string; botId: string };
 
 // `scope` is the SQL condition that picks the plays to count.
 function statsQuery(db: Database, scope: string): (params: Params) => PlayStats {
@@ -30,7 +31,7 @@ function statsQuery(db: Database, scope: string): (params: Params) => PlayStats 
   );
   const artists = db.query<PlayStats["artists"][number], [Params]>(`SELECT author, COUNT(*) AS plays ${plays} GROUP BY author ${top}`);
   const requesters = db.query<PlayStats["requesters"][number], [Params]>(
-    `SELECT requester_id AS id, COUNT(*) AS plays ${plays} AND requester_id IS NOT NULL GROUP BY requester_id ${top}`,
+    `SELECT requester_id AS id, COUNT(*) AS plays ${plays} AND requester_id IS NOT NULL AND requester_id <> $botId GROUP BY requester_id ${top}`,
   );
   const sources = db.query<PlayStats["sources"][number], [Params]>(
     `SELECT source, COUNT(*) AS plays ${plays} AND source IS NOT NULL GROUP BY source ${top}`,
@@ -42,14 +43,14 @@ function statsQuery(db: Database, scope: string): (params: Params) => PlayStats 
     ...(totals.get(params) ?? { plays: 0, durationMs: 0 }),
     tracks: tracks.all(params),
     artists: artists.all(params),
-    requesters: requesters.all(params),
+    requesters: params.guildId === "" ? [] : requesters.all(params),
     sources: sources.all(params),
     hours: hours.all(params),
   });
 }
 
-export function openStats(db: Database): (since: number, guildId?: string) => PlayStats {
+export function openStats(db: Database): (since: number, guildId?: string, botId?: string) => PlayStats {
   const ofGuild = statsQuery(db, "guild_id = $guildId");
   const ofAll = statsQuery(db, "TRUE");
-  return (since, guildId) => (guildId === undefined ? ofAll({ since, guildId: "" }) : ofGuild({ since, guildId }));
+  return (since, guildId = "", botId = "") => (guildId === "" ? ofAll : ofGuild)({ since, guildId, botId });
 }

@@ -215,6 +215,7 @@
     "PANEL_PLACE_CHOSEN": "Próxima música aqui",
     "PANEL_PLACE_MEMBERS": "Membros: {0}",
     "PANEL_PLACE_STAYS": "O bot fica em {0} até você parar.",
+    "PANEL_PLACE_STAYS_ELSEWHERE": "O bot está em um canal que não aparece nesta lista. Ele fica lá até você parar.",
     "PANEL_VIEW_ROOM": "Player",
     "PANEL_VIEW_QUEUE": "Fila",
     "PANEL_LISTENING_COUNT": "{0} ouvindo",

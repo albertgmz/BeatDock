@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { channelState, parsePlaces } from "./places.js";
+import { channelState, noteOf, parsePlaces } from "./places.js";
 
 const CHANNEL = { id: "20", name: "Lounge", listeners: 1, full: false, joinable: true, people: [{ id: "1", name: "Ana", avatarUrl: null, deaf: false }] };
 const SERVER = { guildId: "10", guildName: "Server", iconUrl: null, members: 5, playerChannelId: null, channels: [CHANNEL] };
@@ -31,10 +31,23 @@ describe("channelState", () => {
     expect(channelState(placeOf(), channel(), "20")).toBe("chosen");
     expect(channelState(placeOf(), channel(), null)).toBe("open");
     expect(channelState(placeOf(), channel({ joinable: false, full: true }), null)).toBe("full");
+    // With Move Members the bot gets into a full channel.
+    expect(channelState(placeOf(), channel({ full: true }), null)).toBe("open");
     expect(channelState(placeOf(), channel({ joinable: false }), "20")).toBe("closed");
   });
 
   test("while the bot has a player elsewhere, no other channel is the one for the next song", () => {
     expect(channelState(placeOf({ playerChannelId: "99" }), channel(), "20")).toBe("open");
+  });
+});
+
+describe("noteOf", () => {
+  const t = (key: string, ...args: (string | number)[]): string => [key, ...args].join(" ");
+
+  test("says why no other channel can be chosen, also when the bot's own is not in the list", () => {
+    const channels = [CHANNEL, { ...CHANNEL, id: "21", name: "Other" }];
+    expect(noteOf(placeOf({ channels }), t)).toBe("");
+    expect(noteOf(placeOf({ channels, playerChannelId: "20" }), t)).toBe("PANEL_PLACE_STAYS Lounge");
+    expect(noteOf(placeOf({ channels, playerChannelId: "99" }), t)).toBe("PANEL_PLACE_STAYS_ELSEWHERE");
   });
 });

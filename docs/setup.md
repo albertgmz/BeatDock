@@ -55,15 +55,17 @@ EOF
 
 Now ask the person to open `.env` in a text editor, replace `your_discord_bot_token` with their token and save. The three `LAVALINK_` lines stay as they are. They connect the bot to the music server that comes with it.
 
-Check that the placeholder is gone, without showing the file:
+Check that the token is there and well written, without showing the file:
 
 ```bash
-grep -c 'your_discord_bot_token' .env
+grep -cE '^TOKEN=[A-Za-z0-9._-]{50,}[[:space:]]*$' .env
 ```
 
 It only prints a count, never the token.
 
-**It worked if:** the command prints `0` (`grep` also reports exit code 1, which is normal here). If it prints `1`, the token is not saved yet.
+**It worked if:** the command prints `1`.
+
+**If it prints `0`:** the token is not saved, or the line is broken. It must be `TOKEN=` and the token right after it, with no quotes, spaces or `<>`. Do not run any `docker compose` command until it prints `1`: with a broken line, Docker can show the token in its error.
 
 ## 4. Download the two files
 
@@ -126,7 +128,7 @@ docker compose up -d --force-recreate
 | What you see | What to do |
 |---|---|
 | `docker compose ps` shows `beatdock` as restarting | Read `docker compose logs --tail 50 bot`. The line `Failed to start bot:` says why. |
-| `Failed to start bot:` and a message about the token | The person copies the token again from the Developer Portal into `.env`. Then recreate the containers. |
+| `Failed to start bot:` and a message about the token | The person copies the token again from the Developer Portal into `.env`. Repeat the check of step 3, then recreate the containers. |
 | `Failed to start bot:` and the name of a setting | That line in `.env` is missing or wrong. Fix it and recreate the containers. |
 | `No local Lavalink configured` in the log of the bot | One of the three `LAVALINK_` lines is missing in `.env`. Add them as in step 3 and recreate the containers. |
 | `beatdock-lavalink` is not healthy | Wait a minute: it needs time to start. Then read `docker compose logs --tail 50 lavalink`. |

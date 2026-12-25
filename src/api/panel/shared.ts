@@ -5,6 +5,11 @@ export const LOOP_LABEL_KEYS: Record<LoopMode, string> = {
   track: "PANEL_LOOP_TRACK",
   queue: "PANEL_LOOP_QUEUE",
 };
+// One pass, so a title that holds "{1}" or "$&" stays as it is.
+export function fillTemplate(template: string, args: readonly (string | number)[]): string {
+  return template.replace(/\{(\d+)\}/g, (slot, index) => String(args[Number(index)] ?? slot));
+}
+
 export type Translate = (key: string, ...args: (string | number)[]) => string;
 
 export interface TrackView {

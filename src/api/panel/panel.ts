@@ -15,7 +15,7 @@ import { createPlayForm, type PlayForm } from "./play.js";
 import { renderQueue } from "./queue.js";
 import { renderRoom } from "./room.js";
 import { formatRoute, parseRoute, type Route, viewForServer } from "./route.js";
-import { type GuildView, isRecord, parsePlayer, type PlayerView, type TrackView } from "./shared.js";
+import { fillTemplate, type GuildView, isRecord, parsePlayer, type PlayerView, type TrackView } from "./shared.js";
 import { createSidebar, type Sidebar } from "./sidebar.js";
 import { createStatsCache, parseStats, renderStats, type StatsEntry, type StatsView } from "./stats.js";
 import { createTransport, type Transport } from "./transport.js";
@@ -129,8 +129,7 @@ async function loadStats(guildId: string): Promise<StatsView | null> {
 }
 
 function t(key: string, ...args: (string | number)[]): string {
-  const template = messages[key] ?? strings.en?.[key] ?? key;
-  return args.reduce<string>((text, arg, index) => text.replaceAll(`{${index}}`, String(arg)), template);
+  return fillTemplate(messages[key] ?? strings.en?.[key] ?? key, args);
 }
 
 function noticeKey(key: string, ...args: (string | number)[]): NoticeText {
@@ -515,7 +514,8 @@ function applyRefresh(data: PanelData, startedAt: number): void {
   offline = false;
   if (route.guildId !== data.selectedGuildId) {
     route.guildId = data.selectedGuildId;
-    window.history.replaceState(null, "", formatRoute(route));
+    // The open channels panel keeps its mark in the state.
+    window.history.replaceState(window.history.state, "", formatRoute(route));
   }
   renderAll();
 }

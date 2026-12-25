@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { type Channel, ChannelType, type ClientUser } from "discord.js";
 import pkg from "../../package.json";
 import { openDatabase } from "../db.ts";
@@ -430,20 +430,20 @@ describe("channels of every server", () => {
   });
 });
 
-describe("stats", () => {
-  const DAY = 86_400_000;
-  const played = (guildId: string, title: string, requesterId: string | null, daysAgo = 0): PlayedTrack => ({
-    guildId,
-    title,
-    author: "Artist",
-    uri: `https://x.test/${title}`,
-    source: "youtube",
-    durationMs: 1000,
-    requesterId,
-    autoplay: requesterId === null,
-    playedAt: Date.now() - daysAgo * DAY,
-  });
+const DAY = 86_400_000;
+const played = (guildId: string, title: string, requesterId: string | null, daysAgo = 0): PlayedTrack => ({
+  guildId,
+  title,
+  author: "Artist",
+  uri: `https://x.test/${title}`,
+  source: "youtube",
+  durationMs: 1000,
+  requesterId,
+  autoplay: requesterId === null,
+  playedAt: Date.now() - daysAgo * DAY,
+});
 
+describe("stats", () => {
   test("cover a guild's last 30 days, with a null name and avatar for somebody Discord does not know", async () => {
     const { call, history } = await setup();
     for (const entry of [played(GUILD, "A", "p0"), played(GUILD, "A", "p0", 29), played(GUILD, "B", "gone"), played(GUILD, "C", null)]) history.record(entry);
@@ -485,6 +485,30 @@ describe("stats", () => {
   test("the new reads need the token", async () => {
     const { call } = await setup();
     for (const path of ["/stats", `/guilds/${GUILD}/stats`, "/channels"]) expect((await call(`/api/v1${path}`, { token: null })).status).toBe(401);
+  });
+});
+
+describe("stats of a busy bot", () => {
+  test("the bot, which asks for what the panel queues, is not in the list of people", async () => {
+    const { call, ctx, history } = await setup();
+    history.record(played(GUILD, "A", ctx.client.user?.id ?? "no bot"));
+    history.record(played(GUILD, "B", "p0"));
+    expect((await call(`/api/v1/guilds/${GUILD}/stats`)).body).toMatchObject({ plays: 2, requesters: [{ id: "p0", plays: 1 }] });
+  });
+
+  test("are added up once a minute, each server apart", async () => {
+    const { call, history } = await setup();
+    const plays = async (path: string): Promise<unknown> => ((await call(`/api/v1${path}`)).body as unknown as { plays: number }).plays;
+    history.record(played(GUILD, "A", "p0"));
+    expect([await plays("/stats"), await plays(`/guilds/${GUILD}/stats`)]).toEqual([1, 1]);
+    history.record(played(GUILD, "B", "p0"));
+    expect([await plays("/stats"), await plays(`/guilds/${GUILD}/stats`), await plays(`/guilds/${OTHER_GUILD}/stats`)]).toEqual([1, 1, 0]);
+    setSystemTime(Date.now() + 61_000);
+    try {
+      expect([await plays("/stats"), await plays(`/guilds/${GUILD}/stats`)]).toEqual([2, 2]);
+    } finally {
+      setSystemTime();
+    }
   });
 });
 

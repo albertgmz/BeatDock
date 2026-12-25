@@ -215,6 +215,7 @@
   "PANEL_PLACE_CHOSEN": "Prossimo brano qui",
   "PANEL_PLACE_MEMBERS": "Membri: {0}",
   "PANEL_PLACE_STAYS": "Il bot resta in {0} finché non lo fermi.",
+  "PANEL_PLACE_STAYS_ELSEWHERE": "Il bot è in un canale che non compare in questo elenco. Resta lì finché non lo fermi.",
   "PANEL_VIEW_ROOM": "Player",
   "PANEL_VIEW_QUEUE": "Coda",
   "PANEL_LISTENING_COUNT": "{0} in ascolto",

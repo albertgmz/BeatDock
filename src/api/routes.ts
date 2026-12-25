@@ -31,6 +31,7 @@ import { type BodySchema, objectSchema } from "./schema.ts";
 // A playlist queued over the API stops here.
 const PLAYLIST_CAP = 100;
 const STATS_PERIOD_MS = 30 * 24 * 60 * 60 * 1000;
+const STATS_FRESH_MS = 60_000;
 
 export class ApiError extends Error {
   constructor(
@@ -133,15 +134,27 @@ function serverView(ctx: ApiContext, guild: ApiGuild): object {
 
 const statsSince = (): number => Date.now() - STATS_PERIOD_MS;
 
-function allStats(ctx: ApiContext): object {
-  const since = statsSince();
-  return { since, ...ctx.history.stats(since), requesters: [] };
+// Adding up a long history holds the whole bot, so each answer serves for a minute. The key is the guild, "" for all.
+const statsAnswers = new WeakMap<ApiContext["history"], Map<string, { at: number; answer: object }>>();
+
+async function freshStats({ history }: ApiContext, key: string, load: () => object | Promise<object>): Promise<object> {
+  const answers = statsAnswers.get(history) ?? new Map<string, { at: number; answer: object }>();
+  statsAnswers.set(history, answers);
+  const known = answers.get(key);
+  if (known && Date.now() - known.at < STATS_FRESH_MS) return known.answer;
+  const answer = await load();
+  answers.set(key, { at: Date.now(), answer });
+  return answer;
 }
 
-async function guildStats(ctx: ApiContext, guildId: string): Promise<object> {
-  const { members } = guildOf(ctx, guildId);
+function allStats(ctx: ApiContext): object {
   const since = statsSince();
-  const stats = ctx.history.stats(since, guildId);
+  return { since, ...ctx.history.stats(since) };
+}
+
+async function guildStats(ctx: ApiContext, { id, members }: ApiGuild): Promise<object> {
+  const since = statsSince();
+  const stats = ctx.history.stats(since, id, ctx.client.user?.id);
   const requesters = await Promise.all(
     stats.requesters.map(async ({ id, plays }) => {
       const known = await members.fetch(id).then(personView, () => ({ id, name: null, avatarUrl: null }));
@@ -150,6 +163,8 @@ async function guildStats(ctx: ApiContext, guildId: string): Promise<object> {
   );
   return { since, ...stats, requesters };
 }
+
+const guildStatsOf = (ctx: ApiContext, guild: ApiGuild): Promise<object> => freshStats(ctx, guild.id, () => guildStats(ctx, guild));
 
 function outcome(ctx: ApiContext, result: ActionResult): { ok: true; code: MessageKey; message: string } {
   const text = message(ctx, result.key, result.args);
@@ -376,9 +391,9 @@ export const ROUTES: readonly Route[] = [
     tracks: ctx.history.list(guildId, { limit: HISTORY_LIMIT, offset: 0 }),
   })),
   read("/guilds/{id}/stats", "Adds up the guild's last 30 days: plays, hours, and the top tracks, artists, people and sources", (ctx, { guildId }) =>
-    guildStats(ctx, guildId),
+    guildStatsOf(ctx, guildOf(ctx, guildId)),
   ),
-  read("/stats", "Adds up the last 30 days of every guild together, naming nobody", allStats),
+  read("/stats", "Adds up the last 30 days of every guild together, naming nobody", (ctx) => freshStats(ctx, "", () => allStats(ctx))),
   read("/channels", "Lists every server with its voice channels and the people in them", (ctx) => ({
     servers: [...ctx.client.guilds.cache.values()].map((guild) => serverView(ctx, guild)),
   })),

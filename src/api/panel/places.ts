@@ -49,8 +49,7 @@ export function parsePlaces(data: unknown): Place[] | null {
 
 export function channelState(place: Place, channel: PlaceChannel, chosenId: string | null): ChannelState {
   if (place.playerChannelId === channel.id) return "bot";
-  if (channel.full) return "full";
-  if (!channel.joinable) return "closed";
+  if (!channel.joinable) return channel.full ? "full" : "closed";
   // A bot with a player stays in its channel, so no other one is next.
   return place.playerChannelId === null && channel.id === chosenId ? "chosen" : "open";
 }
@@ -115,10 +114,12 @@ function placeSub({ place, player }: PlaceEntry, t: Translate): string {
   return player?.track ? titleText(player.track.title, t) : t("PANEL_PLACE_MEMBERS", place.members);
 }
 
-function noteOf({ playerChannelId, channels }: Place, t: Translate): string {
+export function noteOf({ playerChannelId, channels }: Place, t: Translate): string {
   if (playerChannelId === null) return channels.length === 0 ? t("PANEL_VOICE_NONE") : "";
   const channel = channels.find((item) => item.id === playerChannelId);
-  return channels.length > 1 && channel ? t("PANEL_PLACE_STAYS", channel.name) : "";
+  // A stage channel, or one the bot can no longer see.
+  if (!channel) return t("PANEL_PLACE_STAYS_ELSEWHERE");
+  return channels.length > 1 ? t("PANEL_PLACE_STAYS", channel.name) : "";
 }
 
 function buildPlace(t: Translate, choose: Choose): Card<PlaceEntry> {
@@ -176,15 +177,21 @@ export function createPlaces<T>({ t, load, receive, now, choose }: PlacesHandler
   const list = byId("places-list");
   const cards = new Map<string, Card<PlaceEntry>>();
   let places: Place[] | null = null;
+  let failed = false;
   let timer: number | undefined;
   const feed = createFeed(load, (result) => {
     const next = receive(result);
-    if (!next) return;
     const first = places === null;
-    places = next;
+    failed = !next;
+    places = next ?? places;
     render();
-    if (first) list.querySelector("[aria-current]")?.scrollIntoView({ block: "start" });
+    if (first && next) list.querySelector("[aria-current]")?.scrollIntoView({ block: "start" });
   });
+
+  function statusKey(): string {
+    if (places) return "PANEL_NO_GUILDS";
+    return failed ? "PANEL_ERROR_OTHER" : "PANEL_VOICE_LOADING";
+  }
 
   function render(): void {
     if (!dialog.open) return;
@@ -195,7 +202,7 @@ export function createPlaces<T>({ t, load, receive, now, choose }: PlacesHandler
     });
     syncCards(list, cards, entries, () => buildPlace(t, pick));
     byId("places-status").hidden = entries.length > 0;
-    setText(byId("places-status"), t(places ? "PANEL_NO_GUILDS" : "PANEL_VOICE_LOADING"));
+    setText(byId("places-status"), t(statusKey()));
   }
 
   function pick(guildId: string, channelId: string | null): void {
@@ -206,6 +213,7 @@ export function createPlaces<T>({ t, load, receive, now, choose }: PlacesHandler
   function open(): void {
     window.history.pushState({ places: true }, "");
     places = null;
+    failed = false;
     dialog.showModal();
     button.ariaExpanded = "true";
     render();
