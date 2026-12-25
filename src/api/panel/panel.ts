@@ -194,7 +194,6 @@ const state = {
 const playerFetchedAt = new Map<string, number>();
 const volumeDrafts = new Map<string, number>();
 const volumeTimers = new Map<string, number>();
-const dirtyCards = new Set<string>();
 
 let strings: Record<string, Record<string, string>> = {};
 let messages: Record<string, string> = {};
@@ -613,11 +612,24 @@ function restoreFocus(container: HTMLElement, key: string): void {
   if (target) target.focus({ preventScroll: true });
 }
 
+// Nodes that did not change stay attached, so focus, scroll position and a click in progress survive a poll.
 function swapChildren(container: HTMLElement, nodes: Node[]): void {
   const active = document.activeElement;
   const key = active instanceof HTMLElement && container.contains(active) ? active.dataset.focusKey : undefined;
-  container.replaceChildren(...nodes);
-  if (key) restoreFocus(container, key);
+  const previous = [...container.childNodes];
+  const next = nodes.map((node, index) => {
+    const old = previous[index];
+    return old?.isEqualNode(node) ? old : node;
+  });
+  const kept = new Set<Node>(next);
+  for (const old of previous) {
+    if (!kept.has(old)) old.remove();
+  }
+  next.forEach((node, index) => {
+    const current = container.childNodes[index] ?? null;
+    if (current !== node) container.insertBefore(node, current);
+  });
+  if (key && document.activeElement !== active) restoreFocus(container, key);
 }
 
 function renderHeader(): void {
@@ -691,9 +703,8 @@ function channelReason(channel: ChannelView, player: PlayerView | undefined): st
   const current = player?.voiceChannelId ?? null;
   if (player && current !== null && channel.id !== current) return t("PANEL_VOICE_BOT_ELSEWHERE");
   if (player && current === channel.id) return undefined;
-  if (channel.full) return t("PANEL_VOICE_FULL");
-  if (!channel.joinable) return t("PANEL_VOICE_NO_PERMISSION");
-  return undefined;
+  if (channel.joinable) return undefined;
+  return t(channel.full ? "PANEL_VOICE_FULL" : "PANEL_VOICE_NO_PERMISSION");
 }
 
 function resolveChannelSelection(guildId: string, player: PlayerView | undefined, channels: ChannelView[]): string {
@@ -782,7 +793,7 @@ function updateChannelHint(hint: HTMLSpanElement, context: ChannelContext): void
   } else if (loading) {
     hint.textContent = t("PANEL_VOICE_LOADING");
   } else if (channels.length === 0 || !channels.some((channel) => channelReason(channel, player) === undefined)) {
-    hint.textContent = t("PANEL_VOICE_NONE");
+    hint.textContent = t(player?.voiceChannelId ? "PANEL_VOICE_BOT_ELSEWHERE" : "PANEL_VOICE_NONE");
   } else {
     hint.textContent = t("PANEL_PLAY_JOIN_HINT");
   }
@@ -994,53 +1005,47 @@ function buildPlayerCard(guild: GuildView, player: PlayerView, queue: TrackView[
   return card;
 }
 
-function activeRangeCard(): HTMLElement | null {
-  const active = document.activeElement;
-  if (!(active instanceof HTMLInputElement) || active.type !== "range") return null;
-  return active.closest<HTMLElement>(".player-card");
+function patchPlayerCard(card: HTMLElement, fresh: HTMLElement): void {
+  // Same position on both cards, so the elapsed time alone never counts as a change.
+  const now = Date.now();
+  updateCardProgress(card, now);
+  updateCardProgress(fresh, now);
+  const scrollTop = card.querySelector(".queue-list")?.scrollTop ?? 0;
+  const volume = card.querySelector(".volume-row");
+  const volumeInUse = volume?.contains(document.activeElement) === true;
+  swapChildren(card, [...fresh.children].map((section) => (volume && volumeInUse && section.className === volume.className ? volume : section)));
+  const list = card.querySelector(".queue-list");
+  if (list && list.scrollTop !== scrollTop) list.scrollTop = scrollTop;
 }
 
-function renderPlayersKeeping(container: HTMLElement, keptNode: HTMLElement, keptGuild: string, guilds: GuildView[]): void {
-  for (const child of [...container.children]) {
-    if (child !== keptNode) child.remove();
-  }
-  const keptIndex = guilds.findIndex((guild) => guild.id === keptGuild);
-  guilds.forEach((guild, index) => {
-    if (guild.id === keptGuild) return;
-    const player = state.players.get(guild.id);
-    if (!player) return;
-    const card = buildPlayerCard(guild, player, state.queues.get(guild.id) ?? []);
-    if (index < keptIndex) container.insertBefore(card, keptNode);
-    else container.appendChild(card);
-  });
-  dirtyCards.clear();
-  dirtyCards.add(keptGuild);
+function playerCard(container: HTMLElement, guild: GuildView, player: PlayerView): HTMLElement {
+  const fresh = buildPlayerCard(guild, player, state.queues.get(guild.id) ?? []);
+  const card = [...container.querySelectorAll<HTMLElement>(".player-card")].find((node) => node.dataset.guildId === guild.id);
+  if (!card) return fresh;
+  patchPlayerCard(card, fresh);
+  return card;
+}
+
+function focusAfterRemoval(container: HTMLElement, guildId: string): void {
+  restoreFocus(container, `player:${guildId}:stop`);
+  if (container.contains(document.activeElement)) return;
+  const heading = byId<HTMLElement>("players-title");
+  heading.tabIndex = -1;
+  heading.focus({ preventScroll: true });
 }
 
 function renderPlayers(): void {
   const container = byId<HTMLDivElement>("players-list");
-  const guilds = state.guilds.filter((guild) => state.players.has(guild.id));
-  const keptNode = activeRangeCard();
-  const keptGuild = keptNode?.dataset.guildId;
-  if (keptNode && keptGuild && guilds.some((guild) => guild.id === keptGuild)) {
-    renderPlayersKeeping(container, keptNode, keptGuild, guilds);
-    return;
-  }
+  const active = document.activeElement;
+  const focusedGuild = active && container.contains(active) ? active.closest<HTMLElement>(".player-card")?.dataset.guildId : undefined;
   const nodes: Node[] = [];
-  if (guilds.length === 0) nodes.push(element("p", "empty", t("PANEL_NO_PLAYERS")));
-  for (const guild of guilds) {
+  for (const guild of state.guilds) {
     const player = state.players.get(guild.id);
-    if (player) nodes.push(buildPlayerCard(guild, player, state.queues.get(guild.id) ?? []));
+    if (player) nodes.push(playerCard(container, guild, player));
   }
+  if (nodes.length === 0) nodes.push(element("p", "empty", t("PANEL_NO_PLAYERS")));
   swapChildren(container, nodes);
-  dirtyCards.clear();
-}
-
-function handlePlayersFocusOut(): void {
-  window.setTimeout(() => {
-    if (dirtyCards.size === 0) return;
-    renderPlayers();
-  }, 0);
+  if (focusedGuild && !container.contains(document.activeElement)) focusAfterRemoval(container, focusedGuild);
 }
 
 function progressSnapshot(guildId: string, now: number): { position: number; duration: number } | null {
@@ -1399,8 +1404,10 @@ function applyRefresh(data: PanelData): void {
   renderAll();
 }
 
+// A 5xx with one of the API's own codes (such as LAVALINK_ERROR) comes from a bot that is answering.
 function isOfflineResult(result: FetchResult): boolean {
-  return result.status === 0 || result.status >= 500;
+  if (result.status === 0) return true;
+  return result.status >= 500 && !Object.hasOwn(ERROR_KEYS, result.code ?? "");
 }
 
 function handleRefreshFailure(result: FetchResult): void {
@@ -1504,7 +1511,6 @@ function resetState(): void {
   volumeDrafts.clear();
   for (const timer of volumeTimers.values()) window.clearTimeout(timer);
   volumeTimers.clear();
-  dirtyCards.clear();
   confirmStopGuild = null;
 }
 
@@ -1557,13 +1563,13 @@ function handlePlaySubmit(event: Event): void {
   const queryInput = byId<HTMLInputElement>("query-input");
   const query = queryInput.value.trim();
   const next = byId<HTMLInputElement>("next-input").checked;
-  if (!guildId || !channelId || !query) {
+  if (!guildId || !query || (!channelId && !state.players.has(guildId))) {
     setNotice("error", noticeKey("PANEL_PLAY_REQUIRED"));
     return;
   }
   playInFlight = true;
   setNotice("info", noticeKey("PANEL_WORKING"));
-  const body: Record<string, unknown> = { query, next, channelId };
+  const body: Record<string, unknown> = channelId ? { query, next, channelId } : { query, next };
   void runAction(`/api/v1/guilds/${encodeURIComponent(guildId)}/play`, body).then((result) => {
     if (result?.ok) queryInput.value = "";
   }).finally(() => {
@@ -1666,7 +1672,6 @@ function bindStaticEvents(): void {
   byId<HTMLButtonElement>("sign-out-btn").addEventListener("click", () => {
     endSession({ tone: "info", text: noticeKey("PANEL_SIGNED_OUT") });
   });
-  byId<HTMLDivElement>("players-list").addEventListener("focusout", handlePlayersFocusOut);
   document.addEventListener("visibilitychange", onVisibilityChange);
   window.setInterval(tickProgress, 1000);
 }
