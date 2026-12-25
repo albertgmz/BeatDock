@@ -22,7 +22,7 @@ Layout (music app; replaces the stacked cards of the first build)
 9. Changes in Discord show within 2 seconds while the tab is visible; position moves every second between requests. Hidden tabs do not poll `/live`.
 10. Everything the panel does today still works: sign-in, sign-out, language, theme, every control, queue jump and clear, history, diagnostics, offline banner, focus and scroll kept while polling.
 
-18. While the bot is alone in its channel, Lavalink holds the track. The API returns `waiting: true` and the held position; Live and Room say that the bot waits for someone to join and nothing moves; "Listen here" plays on its own, says so, and joins the server's position once someone is in. The stall watchdog leaves such a player alone.
+18. While the bot is alone in its channel, Lavalink holds the track. The API returns `waiting: true` and the held position; Live and Room say that the bot waits for someone to join and nothing moves; "Listen here" plays on its own, says so, and joins the server's position once someone is in. The stall watchdog leaves such a player alone. Lavalink drops a track that sends no audio for a minute: the bot keeps it, with its position and the queue, and gives it back when someone joins or the track is skipped or stopped.
 
 Listen here
 11. For a YouTube track, "Listen here" opens an embedded player (`https://www.youtube-nocookie.com/embed/<id>`) at the server's current position. The player is not loaded before the click (cover pictures may already come from YouTube). For other sources the button is disabled and says why.

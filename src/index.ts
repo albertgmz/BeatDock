@@ -16,6 +16,7 @@ import { startPotRefresher } from "./lavalink/potRefresher.ts";
 import { logger } from "./logger.ts";
 import { autoplayFunction, registerPlayerEvents } from "./player/events.ts";
 import { FailureTracker } from "./player/failures.ts";
+import { holdTracks } from "./player/hold.ts";
 import { PlayerLifecycle } from "./player/lifecycle.ts";
 import { PlayerState } from "./player/state.ts";
 import { startWatchdog } from "./player/watchdog.ts";
@@ -114,9 +115,11 @@ async function bootstrap(): Promise<void> {
   const db = openDatabase(config.databasePath);
   const ctx = await createContext(config, db);
   wirePlayback(ctx);
+  const alone = (guildId: string): boolean => isAlone(ctx.client.guilds.cache.get(guildId)?.members.me?.voice.channel, ctx.client.user?.id);
+  holdTracks(ctx.lavalink.manager, alone);
   const stopWatchdog = startWatchdog(ctx.lavalink.manager, {
     notify: (guildId, key) => ctx.playerMessages.sendToPlayerChannel(guildId, ctx.t(key)),
-    isAlone: (guildId) => isAlone(ctx.client.guilds.cache.get(guildId)?.members.me?.voice.channel, ctx.client.user?.id),
+    isAlone: alone,
   });
   registerEvents(ctx.client, ctx);
   const running: Running = {};

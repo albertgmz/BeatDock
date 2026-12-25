@@ -30,6 +30,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). This project us
   [youtube-source README](https://github.com/lavalink-devs/youtube-source#lavalink)
 
 ### Fixed
+- A bot alone in its voice channel no longer runs through its queue unheard, nor restarts the track and
+  reports it as stuck: it keeps the track and its position until someone joins
 - Videos with auto-dubbed audio play their original audio instead of the dub (#160). If you installed
   the patched plugin by hand, undo it: restore the `lavalink.plugins` block and remove the
   `lavalink-plugins` mount

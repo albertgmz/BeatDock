@@ -5,6 +5,7 @@ import { GUILD, type PlayerHarness, startPlayerHarness, VOICE, waitUntil } from 
 import { registerPlayerEvents } from "./events.ts";
 import { logger } from "../logger.ts";
 import { FailureTracker } from "./failures.ts";
+import { holdTracks } from "./hold.ts";
 import { createWatchdog, type Watchdog } from "./watchdog.ts";
 
 const INTERVAL_MS = 1000;
@@ -137,6 +138,22 @@ describe("createWatchdog in an empty channel", () => {
     advance(INTERVAL_MS);
     await waitUntil(() => actions().length === 1);
     expect(actions()).toEqual([`seek ${FROZEN_AT}`]);
+  });
+
+  test("plays the track Lavalink dropped meanwhile as soon as someone joins", async () => {
+    const { harness: started, fake, actions, alone } = await setup();
+    const { manager } = started.ctx.lavalink;
+    holdTracks(manager, (guildId) => alone.has(guildId));
+    alone.add(GUILD);
+    const ended = new Promise((resolve) => manager.once("trackEnd", resolve));
+    fake.sendEvent({ op: "event", type: "TrackEndEvent", guildId: GUILD, track: fake.players.get(GUILD)?.track, reason: "cleanup" });
+    await ended;
+    advance(UNTIL_FIRST_STEP);
+    expect(actions()).toEqual([]);
+    alone.delete(GUILD);
+    advance(INTERVAL_MS);
+    await waitUntil(() => actions().length === 1);
+    expect(actions()).toEqual([`replay ${FROZEN_AT}`]);
   });
 });
 

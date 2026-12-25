@@ -14,6 +14,7 @@ import {
 } from "lavalink-client";
 import type { MessageKey } from "../i18n.ts";
 import { assertPlayerResponse } from "../lavalink/recovery.ts";
+import { wakeTrack } from "./hold.ts";
 import type { PlayerLifecycle } from "./lifecycle.ts";
 import type { PlayerState } from "./state.ts";
 
@@ -196,6 +197,7 @@ export function togglePause(player: Player | undefined, ctx: ActionContext): Pro
 
 export async function skip(player: Player | undefined, ctx: ActionContext): Promise<ActionResult> {
   if (!player) return NOTHING_PLAYING;
+  await wakeTrack(player);
   if (player.queue.tracks.length > 0) {
     await player.skip();
   } else if (ctx.state.isAutoplay(player.guildId)) {
@@ -240,6 +242,7 @@ export async function stopInVoice(player: Player | undefined, ctx: ActionContext
   if (!player) return NOTHING_PLAYING;
   ctx.state.resetAutoplay(player.guildId);
   ctx.lifecycle.clearGuild(player.guildId);
+  await wakeTrack(player);
   // stopPlaying's flags are cleared only by the queue end it causes, which an idle player never gets.
   if (player.queue.current) await player.stopPlaying(true, false);
   else await player.queue.splice(0, player.queue.tracks.length);
@@ -309,6 +312,7 @@ export async function jumpTo(
   if (tracks.length === 0) return fail("QUEUE_EMPTY");
   const target = Number.isInteger(index) ? tracks[index] : undefined;
   if (!target) return fail("QUEUE_JUMP_INVALID");
+  await wakeTrack(player);
   await player.queue.splice(0, index);
   await player.skip();
   return { ...done(player, ctx, "QUEUE_JUMPED", [target.info.title || null]), track: target };
