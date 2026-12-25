@@ -13,6 +13,8 @@ const DEFAULT_STUCK_MS = 20_000;
 
 export interface WatchdogDeps {
   notify(guildId: string, key: MessageKey): Promise<void>;
+  // A bot alone in its channel does not advance; that is no stall.
+  isAlone(guildId: string): boolean;
 }
 
 export interface WatchdogOptions {
@@ -121,7 +123,7 @@ interface WatchState {
 function check(manager: LavalinkManager, deps: WatchdogDeps, state: WatchState, now: number): void {
   const { watches, stuckMs } = state;
   for (const player of manager.players.values()) {
-    const encoded = watchableTrack(manager, player);
+    const encoded = deps.isAlone(player.guildId) ? undefined : watchableTrack(manager, player);
     let watch = watches.get(player.guildId);
     if (encoded === undefined || watch?.encoded !== encoded) {
       watch = encoded === undefined ? undefined : { encoded, position: player.lastPosition, since: now, movingSince: undefined, attempts: 0, gaveUp: false };

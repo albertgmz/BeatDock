@@ -46,6 +46,10 @@ describe("roomLabel", () => {
     expect(roomLabel(roomOf(), t)).toBe("Server, Music: One, Artist. PANEL_LISTENING_COUNT 1. PANEL_ROOM_OPEN");
   });
 
+  test("says that the bot waits for someone to join", () => {
+    expect(roomLabel(roomOf({ player: { ...PLAYER, waiting: true } }), t)).toContain(". PANEL_WAITING. ");
+  });
+
   test("says when the room is paused or a live stream", () => {
     expect(roomLabel(roomOf({ player: { ...PLAYER, paused: true } }), t)).toContain(". PANEL_PAUSED. ");
     expect(roomLabel(roomOf({ player: { ...PLAYER, track: { ...TRACK, isStream: true } } }), t)).toContain(". PANEL_LIVE. ");

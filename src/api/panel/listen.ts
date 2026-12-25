@@ -1,6 +1,6 @@
 // "Listen here": a YouTube player that follows the chosen server. It is built on the click and removed on close,
 // so nothing is asked of YouTube before. It is driven by messages, because the page loads no script but its own.
-import { byId, trackLink } from "./dom.js";
+import { byId, setText, trackLink } from "./dom.js";
 import { element, type GuildView, isRecord, type PlayerView, progressOf, safeUrl, type Translate } from "./shared.js";
 
 const PLAYER_ORIGIN = "https://www.youtube-nocookie.com";
@@ -252,8 +252,9 @@ function renderButton(button: HTMLElement, { player }: ListenProps, open: boolea
   button.title = refused ? t("PANEL_LISTEN_ONLY_YOUTUBE") : "";
 }
 
-function targetOf({ player, fetchedAt }: ListenProps, videoId: string): Target {
-  const at = player && progressOf(player, Date.now() - fetchedAt);
+export function targetOf({ player, fetchedAt }: ListenProps, videoId: string): Target {
+  // While the server's track is held, the video plays on its own.
+  const at = player && !player.waiting && progressOf(player, Date.now() - fetchedAt);
   return { videoId, position: at ? at.position / 1000 : null, paused: player?.paused === true };
 }
 
@@ -352,6 +353,7 @@ export function createListen(t: Translate, refuse: () => void): Listen {
 
   function show(): void {
     renderButton(button, props, session.isOpen(), t);
+    setText(byId("listen-note"), t(props.player?.waiting ? "PANEL_LISTEN_ALONE" : "PANEL_LISTEN_NOTE"));
     session.place();
   }
 

@@ -81,6 +81,7 @@ async function setup({ connected = true } = {}) {
   const { fake, player } = started;
   await freeze(player, fake, connected);
   const notices: string[] = [];
+  const alone = new Set<string>();
   clock = 0;
   watchdog = createWatchdog(
     started.ctx.lavalink.manager,
@@ -89,11 +90,12 @@ async function setup({ connected = true } = {}) {
         notices.push(`${guildId} ${key}`);
         return Promise.resolve();
       },
+      isAlone: (guildId) => alone.has(guildId),
     },
     { intervalMs: INTERVAL_MS, stuckMs: STUCK_MS, now: () => clock },
   );
   const start = fake.requests.length;
-  return { harness: started, fake, player, notices, actions: (from = start, guildId = GUILD) => actionsSince(fake, from, guildId) };
+  return { harness: started, fake, player, notices, alone, actions: (from = start, guildId = GUILD) => actionsSince(fake, from, guildId) };
 }
 
 // The control guild on the harness's node, frozen.
@@ -118,6 +120,25 @@ async function frozenControlOnSecondNode(target: PlayerHarness): Promise<() => s
   await freeze(player, fake);
   return () => actionsSince(fake, start, CONTROL);
 }
+
+describe("createWatchdog in an empty channel", () => {
+  test("leaves a bot alone in its channel in peace, and gives it a full window once someone joins", async () => {
+    const { harness: started, notices, actions, alone } = await setup();
+    const control = await frozenControl(started);
+    alone.add(GUILD);
+    advance(UNTIL_FIRST_STEP);
+    await waitUntil(() => control().length === 1);
+    expect(actions()).toEqual([]);
+    expect(notices).toEqual([]);
+    alone.delete(GUILD);
+    advance(STUCK_MS);
+    await waitUntil(() => control().length === 2);
+    expect(actions()).toEqual([]);
+    advance(INTERVAL_MS);
+    await waitUntil(() => actions().length === 1);
+    expect(actions()).toEqual([`seek ${FROZEN_AT}`]);
+  });
+});
 
 describe("createWatchdog", () => {
   test("seeks in place, then replays from the last good position, then gives up with one notice", async () => {

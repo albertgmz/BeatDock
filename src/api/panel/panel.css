@@ -308,6 +308,10 @@ a.track-title:hover .word,
   display: flex;
 }
 
+.faces:empty {
+  display: none;
+}
+
 .avatar {
   width: 34px;
   height: 34px;

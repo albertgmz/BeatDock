@@ -5,7 +5,7 @@ import { collectStatus, scrub, statusSecrets } from "../commands/status.ts";
 import { stopPlayback } from "../commands/playbackContext.ts";
 import { createGuildPlayer, searchTracks, showPlayer, type TrackSearch } from "../discord/guildPlayer.ts";
 import { requesterId } from "../discord/playerMessage.ts";
-import { startEmptyChannelTimer } from "../events/voiceStateUpdate.ts";
+import { isAlone, startEmptyChannelTimer } from "../events/voiceStateUpdate.ts";
 import { checkPlaybackQuery } from "../guards/query.ts";
 import { HISTORY_LIMIT } from "../history/store.ts";
 import { type MessageKey, translate } from "../i18n.ts";
@@ -131,6 +131,8 @@ function trackView(track: Track | UnresolvedTrack): object {
 
 function playerView(ctx: ApiContext, player: Player): object {
   const track = player.queue.current;
+  const guild = ctx.client.guilds.cache.get(player.guildId);
+  const waiting = !!track && !player.paused && !!guild && isAlone(voiceChannelOf(guild, player.voiceChannelId), ctx.client.user?.id);
   return {
     voiceChannelId: player.voiceChannelId,
     playing: player.playing,
@@ -138,7 +140,10 @@ function playerView(ctx: ApiContext, player: Player): object {
     volume: player.volume,
     loop: player.repeatMode,
     autoplay: ctx.state.isAutoplay(player.guildId),
-    positionMs: player.position,
+    // The track is held until someone joins the channel.
+    waiting,
+    // The client works out the position as if the track moved.
+    positionMs: waiting ? player.lastPosition : player.position,
     track: track ? trackView(track) : null,
     queueLength: player.queue.tracks.length,
   };

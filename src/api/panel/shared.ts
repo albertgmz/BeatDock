@@ -20,6 +20,8 @@ export interface PlayerView {
   volume: number;
   loop: LoopMode;
   autoplay: boolean;
+  // The bot is alone in its channel, so the track does not move.
+  waiting: boolean;
   positionMs: number;
   track: TrackView | null;
   queueLength: number;
@@ -104,6 +106,7 @@ export function parsePlayer(data: unknown): PlayerView | null {
     volume: clampVolume(numberOf(player.volume, 100)),
     loop,
     autoplay: player.autoplay === true,
+    waiting: player.waiting === true,
     positionMs: Math.max(0, numberOf(player.positionMs)),
     track: parseTrack(player.track),
     queueLength: Math.max(0, Math.floor(numberOf(player.queueLength))),
@@ -132,6 +135,6 @@ export function authorText(author: string | null, t: Translate): string {
 export function progressOf(player: PlayerView, elapsedMs: number): { position: number; duration: number } | null {
   const track = player.track;
   if (!track || track.isStream || track.durationMs <= 0) return null;
-  const elapsed = player.playing && !player.paused ? Math.max(0, elapsedMs) : 0;
+  const elapsed = player.playing && !player.paused && !player.waiting ? Math.max(0, elapsedMs) : 0;
   return { position: Math.min(track.durationMs, player.positionMs + elapsed), duration: track.durationMs };
 }

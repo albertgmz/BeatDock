@@ -11,12 +11,17 @@ export interface RoomProps {
   loaded: boolean;
 }
 
+function placeOf({ channelName, player }: Room, count: number, t: Translate): string {
+  if (channelName === null) return t("PANEL_LISTENING_COUNT", count);
+  return player.waiting ? t("PANEL_WAITING_IN", channelName) : t("PANEL_LISTENING_IN", count, channelName);
+}
+
 // The API gives the requester's id only, so the name is known while they are in the channel.
 export function peopleText(room: Room, t: Translate): string {
   const count = hearing(room).length;
   const requester = room.listeners.find((listener) => listener.id === room.player.track.requesterId);
   return [
-    room.channelName === null ? t("PANEL_LISTENING_COUNT", count) : t("PANEL_LISTENING_IN", count, room.channelName),
+    placeOf(room, count, t),
     ...(requester ? [t("PANEL_REQUESTED_BY", requester.name)] : []),
   ].map((sentence) => `${sentence}.`).join(" ");
 }
@@ -56,7 +61,7 @@ export function renderRoom(props: RoomProps, t: Translate): void {
   byId("room-empty").hidden = true;
   if (!track) return showNothing(props, t);
   const cover = coverUrl(track);
-  byId("room-now").dataset.paused = String(player.paused);
+  byId("room-now").dataset.paused = String(player.paused || player.waiting);
   showCover(byId("room-cover"), cover);
   showCover(byId("room-label"), cover, "");
   showTitle(byId("room-title"), track, t, safeUrl(track.uri, false));

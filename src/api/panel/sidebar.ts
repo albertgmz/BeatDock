@@ -35,6 +35,7 @@ function showGuildCover(node: HTMLElement, guild: GuildView, player: PlayerView 
 function trackText(player: PlayerView | undefined, t: Translate): string {
   if (!player?.track) return t("PANEL_GUILD_IDLE");
   const title = titleText(player.track.title, t);
+  if (player.waiting) return `${t("PANEL_WAITING")}: ${title}`;
   return player.paused ? `${t("PANEL_PAUSED")}: ${title}` : title;
 }
 
@@ -52,7 +53,7 @@ function buildRow(t: Translate): Card<RowEntry> {
     node,
     update({ guild, player, current }) {
       link.href = formatRoute({ view: "room", guildId: guild.id });
-      link.dataset.paused = String(player?.paused === true);
+      link.dataset.paused = String(player?.paused === true || player?.waiting === true);
       setCurrent(link, current);
       showGuildCover(cover, guild, player);
       setText(name, guild.name);

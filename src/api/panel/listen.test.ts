@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { createFollower, decide, embedUrl, type Following, isAddress, type PlayerMessage, readMessage, type Target, verdict, videoIdOf } from "./listen.js";
-import type { GuildView, PlayerView } from "./shared.js";
+import { createFollower, decide, embedUrl, type Following, isAddress, type PlayerMessage, readMessage, type Target, targetOf, verdict, videoIdOf } from "./listen.js";
+import { type GuildView, parsePlayer, type PlayerView } from "./shared.js";
 
 const ID = "dQw4w9WgXcQ";
 const NOW = 100_000;
@@ -255,4 +255,12 @@ describe("what a new answer means for an open player", () => {
   test("autoplay that finds nothing for more than five seconds closes it", () => {
     expect(verdict("1", { guild, player: player({ autoplay: true }), fetchedAt: now }, now - 6000)).toBe("close");
   });
+});
+
+test("a video follows the server's position, but plays on its own while the bot waits for someone to join", () => {
+  const track = { title: "One", durationMs: 60_000 };
+  const targetFor = (waiting: boolean) =>
+    targetOf({ guild: undefined, player: parsePlayer({ player: { playing: true, waiting, positionMs: 10_000, track } }) ?? undefined, fetchedAt: Date.now() }, "abc");
+  expect(targetFor(false).position).toBeCloseTo(10, 0);
+  expect(targetFor(true)).toEqual({ videoId: "abc", position: null, paused: false });
 });

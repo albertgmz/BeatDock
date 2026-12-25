@@ -13,6 +13,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). This project us
   bar, with motion that respects the reduced motion setting
 - Control panel: "Listen here" plays the current YouTube video in your browser, in step with the bot.
   The YouTube player loads only when the button is pressed
+- Control panel: a message when the bot is alone in its channel, where Lavalink holds the track until
+  someone joins. The API says so with `waiting` in the player
 - Web API: `GET /live` lists the servers with a current track, its position and the people listening
 - MCP server at `/mcp` on the same port and with the same token, and an agent skill for it in
   `skills/beatdock`

@@ -40,6 +40,8 @@ function member(id: string, { bot = false, deaf = false } = {}): ApiMember {
 }
 
 // A voice channel with `listeners` people in it, the first `deafened` of them deafened, plus one bot that must not count.
+const BOT_ID = "123456789012345678";
+
 function voiceChannel(id: string, { name, position, category, listeners = 0, deafened = 0, ...flags }: VoiceOptions): ApiVoiceChannel {
   const people = Array.from({ length: listeners }, (_, index) => member(`p${index}`, { deaf: index < deafened }));
   return {
@@ -53,7 +55,7 @@ function voiceChannel(id: string, { name, position, category, listeners = 0, dea
     speakable: true,
     full: false,
     ...flags,
-    members: new Map([...people, member("bot", { bot: true })].map((item) => [item.id, item])),
+    members: new Map([...people, member(BOT_ID, { bot: true })].map((item) => [item.id, item])),
   };
 }
 
@@ -130,7 +132,7 @@ function fakeClient(): ApiContext["client"] {
   return {
     guilds: { cache: new Map<string, ApiGuild>([[GUILD, guild], [OTHER_GUILD, idleGuild]]) },
     channels: { fetch: (id) => Promise.resolve({ id, isSendable: () => true } as unknown as Channel) },
-    user: { id: "123456789012345678" } as unknown as ClientUser,
+    user: { id: BOT_ID } as unknown as ClientUser,
     uptime: 5000,
     ws: { ping: 20 },
   };
@@ -348,6 +350,20 @@ describe("live", () => {
     const { call, ctx } = await setup();
     (ctx.client.guilds.cache.get(GUILD)?.channels.cache as Map<string, ApiChannel>).delete(VOICE);
     expect<unknown>((await call("/api/v1/live")).body).toMatchObject({ rooms: [{ channelId: VOICE, channelName: null, listeners: [] }] });
+  });
+
+  test("a track waits, with its position held, while the bot is alone in the channel", async () => {
+    const { act, call, ctx, player } = await setup();
+    const view = async () => (await call(`/api/v1/guilds/${GUILD}/player`)).body.player;
+    setMusicChannel(ctx, { listeners: 0 });
+    player.lastPosition = 7000;
+    player.lastPositionChange = Date.now() - 2000;
+    expect<unknown>(await view()).toMatchObject({ waiting: true, positionMs: 7000 });
+    setMusicChannel(ctx, { listeners: 1 });
+    expect<unknown>(await view()).toMatchObject({ waiting: false });
+    setMusicChannel(ctx, { listeners: 0 });
+    await act("pause");
+    expect<unknown>(await view()).toMatchObject({ waiting: false });
   });
 
   test("a stage channel has its name and listeners", async () => {

@@ -75,6 +75,11 @@ export function botChannel(guild: BotGuildView): { id: string; humans: number } 
   return channel ? { id: channel.id, humans: channel.members.filter((member) => !member.user.bot).size } : null;
 }
 
+// Discord gives a bot that is alone in a channel no voice encryption key, and Lavalink holds the track until it has one.
+export function isAlone(channel: { members: ReadonlyMap<string, unknown> } | null | undefined, botId: string | undefined): boolean {
+  return !!channel && [...channel.members.keys()].every((id) => id === botId);
+}
+
 function botVoice(botId: string, state: VoiceState): BotVoice {
   const channel = botChannel(state.guild);
   return { id: botId, channelId: channel?.id ?? null, humans: channel?.humans ?? 0 };

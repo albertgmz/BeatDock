@@ -19,6 +19,10 @@ describe("progressOf", () => {
     expect(progressOf(player({ paused: true }), 5000)).toEqual({ position: 10_000, duration: 60_000 });
   });
 
+  test("a track waiting for someone to join stays where it is", () => {
+    expect(progressOf(player({ waiting: true }), 5000)).toEqual({ position: 10_000, duration: 60_000 });
+  });
+
   test("a live stream, an unknown duration and no track have no progress", () => {
     expect(progressOf(player({ track: { ...TRACK, isStream: true } }), 0)).toBeNull();
     expect(progressOf(player({ track: { ...TRACK, durationMs: 0 } }), 0)).toBeNull();

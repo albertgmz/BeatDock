@@ -66,13 +66,17 @@ export function placeText(room: Room): string {
   return room.channelName === null ? room.guildName : `${room.guildName}, ${room.channelName}`;
 }
 
+function countText(room: Room, t: Translate): string {
+  return room.player.waiting ? t("PANEL_WAITING") : t("PANEL_LISTENING_COUNT", hearing(room).length);
+}
+
 export function roomLabel(room: Room, t: Translate): string {
   const { track, paused } = room.player;
   return [
     `${placeText(room)}: ${titleText(track.title, t)}, ${authorText(track.author, t)}`,
     ...(track.isStream ? [t("PANEL_LIVE")] : []),
     ...(paused ? [t("PANEL_PAUSED")] : []),
-    t("PANEL_LISTENING_COUNT", hearing(room).length),
+    countText(room, t),
     t("PANEL_ROOM_OPEN"),
   ].join(". ");
 }
@@ -167,11 +171,11 @@ function buildTile(t: Translate): Tile {
     update(next) {
       entry = next;
       const { room } = next;
-      const { track, paused } = room.player;
+      const { track, paused, waiting } = room.player;
       const heard = hearing(room);
       const label = roomLabel(room, t);
       link.href = formatRoute({ view: "room", guildId: room.guildId });
-      link.dataset.paused = String(paused);
+      link.dataset.paused = String(paused || waiting);
       if (link.ariaLabel !== label) link.ariaLabel = label;
       showCover(parts.art, coverUrl(track));
       setText(parts.place, placeText(room));
@@ -180,7 +184,7 @@ function buildTile(t: Translate): Tile {
       showTitle(parts.title, track, t);
       setText(parts.author, authorText(track.author, t));
       showFaces(parts.faces, heard.slice(0, MAX_FACES));
-      setText(parts.count, t("PANEL_LISTENING_COUNT", heard.length));
+      setText(parts.count, countText(room, t));
       showTime(parts, next, Date.now(), t);
     },
     tick(now) {
