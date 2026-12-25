@@ -228,6 +228,7 @@ With `API_TOKEN` set, the bot also serves a control panel at `http://API_HOST:AP
 - **Server:** the current track, who asked for it and the people in the channel.
 - **Search:** search or paste a link, to the end of the queue or to play next. If the bot is not in voice, choose the channel it joins; it never moves out of another one.
 - **Player and queue:** previous, pause, skip, shuffle, loop, volume, autoplay and stop, which asks first. Choose a track in the queue to jump to it, or clear the queue.
+- **Listen here:** plays the same YouTube video in your browser, at the same point as the bot, and follows its track, pause and jumps. It can be a few seconds off. Nothing is requested from YouTube until you press the button; from then on YouTube sees your visit and the address of the panel. Open the panel by a name (`localhost` or a domain): YouTube refuses many music videos on a page opened by an IP address.
 - **History:** the songs played recently in the server.
 - **Settings:** language, theme, sign out, and the bot, Lavalink, plugin and poToken diagnostics of `/status`. The panel speaks English, Spanish, Turkish, Italian and Brazilian Portuguese, with a light, dark or system theme. If the bot stops answering, the panel keeps the last known state and reconnects by itself. Animations follow the reduced motion setting of your system.
 

@@ -6,6 +6,7 @@ import { buildDiagnostics, formatPing } from "./diagnostics.js";
 import { byId, coverUrl, type Format, setLabel, setText, swapChildren } from "./dom.js";
 import { pauseWhenHidden, showBackdrop, startPointerEffects } from "./effects.js";
 import { renderHistory } from "./history.js";
+import { createListen, type Listen } from "./listen.js";
 import { countListening, createFeed, createLiveView, type LiveView, parseLive, placeText, type Room } from "./live.js";
 import { createPlayForm, type PlayForm } from "./play.js";
 import { renderQueue } from "./queue.js";
@@ -76,6 +77,7 @@ interface Parts {
   live: LiveView;
   sidebar: Sidebar;
   transport: Transport;
+  listen: Listen;
   play: PlayForm;
 }
 
@@ -302,6 +304,11 @@ function renderNow(): void {
   showBackdrop(byId("backdrop"), coverUrl(player?.track));
 }
 
+// After the view, whose layout decides where the player is.
+function renderListen(): void {
+  parts.listen.render({ guild: chosenGuild(), player: chosenPlayer(), fetchedAt: state.playersAt });
+}
+
 function renderSettings(): void {
   byId("signed-in-settings").hidden = token === null;
   setText(byId("last-updated"), state.lastUpdated === null ? "" : t("PANEL_UPDATED_AT", format.formatDate(state.lastUpdated)));
@@ -319,6 +326,7 @@ function renderAll(): void {
   });
   renderHistory(chosenGuild(), state.history, format);
   renderSettings();
+  renderListen();
   renderNotice();
 }
 
@@ -511,6 +519,7 @@ function receiveLive(result: FetchResult): void {
   state.roomsAt = Date.now();
   mergeRooms();
   renderNow();
+  renderListen();
   if (changed) void refresh();
 }
 
@@ -719,6 +728,7 @@ function createParts(): Parts {
       window.location.hash = formatRoute({ view: route.view, guildId });
     }),
     transport: createTransport(t, performAction),
+    listen: createListen(t, () => setNotice("info", noticeKey("PANEL_LISTEN_ONLY_YOUTUBE"))),
     play: createPlayForm({
       t,
       onIncomplete: () => setNotice("error", noticeKey("PANEL_PLAY_REQUIRED")),

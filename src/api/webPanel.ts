@@ -23,6 +23,7 @@ const SCRIPTS = {
   "/dom.js": panelScript("dom"),
   "/effects.js": panelScript("effects"),
   "/history.js": panelScript("history"),
+  "/listen.js": panelScript("listen"),
   "/live.js": panelScript("live"),
   "/play.js": panelScript("play"),
   "/queue.js": panelScript("queue"),
@@ -34,7 +35,7 @@ const SCRIPTS = {
 };
 
 const CSP =
-  "default-src 'none'; script-src 'self'; style-src 'self'; img-src https:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src https:; connect-src 'self'; frame-src https://www.youtube-nocookie.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 function panelStrings(strings: Record<string, Record<string, string>>): Record<string, Record<string, string>> {
   const result: Record<string, Record<string, string>> = {};

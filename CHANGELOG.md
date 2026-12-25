@@ -11,6 +11,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). This project us
 - Control panel laid out like a music app, on desktop and phones: a sidebar with your servers, a Live
   view of what plays and who is listening, a view per server, the queue, the history and a player
   bar, with motion that respects the reduced motion setting
+- Control panel: "Listen here" plays the current YouTube video in your browser, in step with the bot.
+  Nothing is requested from YouTube until the button is pressed
 - Web API: `GET /live` lists the servers with a current track, its position and the people listening
 - MCP server at `/mcp` on the same port and with the same token, and an agent skill for it in
   `skills/beatdock`
