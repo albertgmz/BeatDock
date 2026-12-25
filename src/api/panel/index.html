@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="__PANEL_LOCALE__">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>BeatDock</title>
+    <link rel="stylesheet" href="/panel.css">
+    <script id="panel-strings" type="application/json">__PANEL_STRINGS__</script>
+    <script src="/panel.js" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content" data-i18n="PANEL_SKIP_TO_CONTENT"></a>
+    <div class="page">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">♫</span>
+          <h1 data-i18n="PANEL_TITLE"></h1>
+        </div>
+        <div class="topbar-controls">
+          <span id="conn-badge" class="badge" data-state="online" hidden>
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="conn-text"></span>
+          </span>
+          <button id="refresh-btn" type="button" class="btn" data-i18n="PANEL_REFRESH"></button>
+          <label class="control-group" for="language-select">
+            <span data-i18n="PANEL_LANGUAGE_LABEL"></span>
+            <select id="language-select">
+              <option value="en">English</option>
+              <option value="es">Español</option>
+              <option value="it">Italiano</option>
+              <option value="pt-BR">Português (BR)</option>
+              <option value="tr">Türkçe</option>
+            </select>
+          </label>
+          <label class="control-group" for="theme-select">
+            <span data-i18n="PANEL_THEME_LABEL"></span>
+            <select id="theme-select">
+              <option value="system" data-i18n="PANEL_THEME_SYSTEM"></option>
+              <option value="light" data-i18n="PANEL_THEME_LIGHT"></option>
+              <option value="dark" data-i18n="PANEL_THEME_DARK"></option>
+            </select>
+          </label>
+          <button id="sign-out-btn" type="button" class="btn" data-i18n="PANEL_SIGN_OUT" hidden></button>
+        </div>
+      </header>
+
+      <div id="offline-banner" class="offline-banner" role="status" aria-live="polite" hidden>
+        <span data-i18n="PANEL_OFFLINE_BANNER"></span>
+      </div>
+      <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+
+      <section id="sign-in-card" class="card auth-card" aria-labelledby="sign-in-title" hidden>
+        <h2 id="sign-in-title" data-i18n="PANEL_SIGN_IN_TITLE"></h2>
+        <p class="hint" data-i18n="PANEL_SIGN_IN_DESC"></p>
+        <form id="sign-in-form" class="stack" autocomplete="off">
+          <div class="field">
+            <label for="token-input" data-i18n="PANEL_TOKEN_LABEL"></label>
+            <input id="token-input" name="token" type="password" autocomplete="off" spellcheck="false" data-i18n-placeholder="PANEL_TOKEN_PLACEHOLDER" required>
+          </div>
+          <label class="checkbox" for="remember-input">
+            <input id="remember-input" name="remember" type="checkbox">
+            <span data-i18n="PANEL_REMEMBER"></span>
+          </label>
+          <div>
+            <button id="sign-in-submit" type="submit" class="btn btn-primary" data-i18n="PANEL_SIGN_IN_BUTTON"></button>
+          </div>
+        </form>
+      </section>
+
+      <main id="app" class="stack" hidden>
+        <section id="main-content" class="stats" tabindex="-1" aria-label="Overview" data-i18n-aria-label="PANEL_OVERVIEW_LABEL">
+          <div class="stat-card">
+            <span class="stat-label" data-i18n="PANEL_STAT_UPTIME"></span>
+            <strong id="stat-uptime" class="stat-value">—</strong>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label" data-i18n="PANEL_STAT_PING"></span>
+            <strong id="stat-ping" class="stat-value">—</strong>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label" data-i18n="PANEL_STAT_GUILDS"></span>
+            <strong id="stat-guilds" class="stat-value">—</strong>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label" data-i18n="PANEL_STAT_PLAYERS"></span>
+            <strong id="stat-players" class="stat-value">—</strong>
+          </div>
+        </section>
+        <p id="last-updated" class="hint" hidden></p>
+
+        <section id="play-card" class="card" aria-labelledby="play-title">
+          <h2 id="play-title" data-i18n="PANEL_PLAY_TITLE"></h2>
+          <form id="play-form" autocomplete="off">
+            <div class="form-grid">
+              <div class="field">
+                <label for="guild-select" data-i18n="PANEL_GUILD_LABEL"></label>
+                <select id="guild-select"></select>
+              </div>
+              <div class="field">
+                <label for="channel-select" data-i18n="PANEL_VOICE_LABEL"></label>
+                <select id="channel-select"></select>
+              </div>
+              <div class="field field-wide">
+                <label for="query-input" data-i18n="PANEL_QUERY_LABEL"></label>
+                <input id="query-input" name="query" type="text" maxlength="500" data-i18n-placeholder="PANEL_QUERY_PLACEHOLDER" required>
+              </div>
+            </div>
+            <div class="form-actions">
+              <label class="checkbox" for="next-input">
+                <input id="next-input" name="next" type="checkbox">
+                <span data-i18n="PANEL_PLAY_NEXT"></span>
+              </label>
+              <button id="play-submit" type="submit" class="btn btn-primary" data-i18n="PANEL_PLAY_BUTTON"></button>
+              <span id="channel-hint" class="hint"></span>
+            </div>
+          </form>
+        </section>
+
+        <section class="stack-section" aria-labelledby="players-title">
+          <h2 id="players-title" class="section-title" data-i18n="PANEL_PLAYERS_TITLE"></h2>
+          <div id="players-list"></div>
+        </section>
+
+        <section class="card" aria-labelledby="guilds-title">
+          <div class="section-head">
+            <h2 id="guilds-title" data-i18n="PANEL_GUILDS_TITLE"></h2>
+            <p class="hint" data-i18n="PANEL_GUILD_LIST_HINT"></p>
+          </div>
+          <ul id="guild-list" class="guild-list"></ul>
+        </section>
+
+        <section class="card" aria-labelledby="history-title">
+          <div class="section-head">
+            <h2 id="history-title" data-i18n="PANEL_HISTORY_TITLE"></h2>
+            <p id="history-context" class="hint"></p>
+          </div>
+          <ol id="history-list" class="history-list"></ol>
+        </section>
+
+        <section class="card" aria-labelledby="diagnostics-title">
+          <div class="section-head">
+            <h2 id="diagnostics-title" data-i18n="PANEL_DIAGNOSTICS_TITLE"></h2>
+          </div>
+          <div id="diagnostics" class="diag-grid"></div>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>
