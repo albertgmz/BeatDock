@@ -1,14 +1,17 @@
-// The web API: authentication, routing and body validation in front of the routes.
+// The HTTP server: the public panel files, and the web API and MCP endpoint behind the bearer token.
 import { logger } from "../logger.ts";
+import { handleMcp, type McpApi } from "../mcp/handler.ts";
 import { createAuth } from "./auth.ts";
 import type { ApiContext } from "./context.ts";
 import { API_PREFIX, openApiDocument } from "./openapi.ts";
 import { ApiError, type Route, ROUTES } from "./routes.ts";
 import { bodyProblem } from "./schema.ts";
+import { panelFiles, panelResponse } from "./webPanel.ts";
 
 export type { ApiContext } from "./context.ts";
 
 const MIN_TOKEN_LENGTH = 32;
+const MCP_PATH = "/mcp";
 const MAX_BODY_BYTES = 16 * 1024;
 // Bun's 10 s default would drop a slow /play that still queues, inviting a retry that queues twice.
 const IDLE_TIMEOUT_SECONDS = 60;
@@ -58,31 +61,47 @@ function findRoute(method: string, path: string): { route: Route; guildId: strin
   throw new ApiError(404, "NOT_FOUND", "No such endpoint");
 }
 
-async function readBody(request: Request, route: Route): Promise<Record<string, unknown>> {
-  if (!route.body) return {};
-  let body: unknown;
+async function readJson(request: Request): Promise<unknown> {
   try {
-    body = await request.json();
+    return await request.json();
   } catch {
     throw new ApiError(400, "INVALID_BODY", "The body must be a JSON object");
   }
+}
+
+function checkedBody(route: Route, body: unknown): Record<string, unknown> {
+  if (!route.body) return {};
   const problem = bodyProblem(route.body, body);
   if (problem) throw new ApiError(400, "INVALID_BODY", problem);
   return body as Record<string, unknown>;
 }
 
-async function dispatch(ctx: ApiContext, request: Request): Promise<Response> {
-  const { route, guildId } = findRoute(request.method, new URL(request.url).pathname);
+interface RouteCall {
+  method: string;
+  path: string;
+  // Read only when the route takes a body.
+  readBody: () => unknown;
+}
+
+// The one way into the routes, for HTTP and MCP alike.
+async function callRoute(ctx: ApiContext, { method, path, readBody }: RouteCall): Promise<unknown> {
+  const { route, guildId } = findRoute(method, path);
   if (route.path.includes("{id}") && !ctx.client.guilds.cache.has(guildId)) {
     throw new ApiError(404, "UNKNOWN_GUILD", "The bot is not in that guild");
   }
-  const body = await readBody(request, route);
-  return Response.json(await route.handle(ctx, { guildId, body }));
+  const body = checkedBody(route, route.body ? await readBody() : undefined);
+  return route.handle(ctx, { guildId, body });
+}
+
+// Logs an unexpected error and hides its details from the client.
+function toApiError(error: unknown): ApiError {
+  if (error instanceof ApiError) return error;
+  logger.error("API request failed:", error);
+  return new ApiError(500, "INTERNAL", "Internal error");
 }
 
 function errorResponse(error: unknown): Response {
-  if (!(error instanceof ApiError)) logger.error("API request failed:", error);
-  const known = error instanceof ApiError ? error : new ApiError(500, "INTERNAL", "Internal error");
+  const known = toApiError(error);
   return Response.json({ error: { code: known.code, message: known.message } }, { status: known.status, headers: known.headers });
 }
 
@@ -91,26 +110,51 @@ function authError(retryAfterSeconds: number | undefined): ApiError {
   return new ApiError(429, "LOCKED_OUT", "Too many failed attempts", { "retry-after": String(retryAfterSeconds) });
 }
 
+function createMcpApi(ctx: ApiContext): McpApi {
+  return {
+    call: (method, path, body = {}) =>
+      callRoute(ctx, { method, path: `${API_PREFIX}${path}`, readBody: () => body }).catch((error: unknown) => {
+        throw toApiError(error);
+      }),
+  };
+}
+
+function createHandler(ctx: ApiContext, authenticate: ReturnType<typeof createAuth>): (request: Request, address: string) => Promise<Response> {
+  const panel = panelFiles(ctx.config.defaultLanguage);
+  const mcpApi = createMcpApi(ctx);
+
+  return async (request, address) => {
+    const { method } = request;
+    const path = new URL(request.url).pathname;
+    if (path !== MCP_PATH && path !== API_PREFIX && !path.startsWith(`${API_PREFIX}/`)) {
+      // Public, and never counted as a failed login: browsers ask for paths such as /favicon.ico on their own.
+      const file = method === "GET" ? panel.get(path) : undefined;
+      if (!file) throw new ApiError(404, "NOT_FOUND", "No such endpoint");
+      return panelResponse(file);
+    }
+    const auth = authenticate(address, request.headers.get("authorization"));
+    if (!auth.ok) throw authError(auth.retryAfterSeconds);
+    if (path === MCP_PATH) return handleMcp(request, mcpApi);
+    return Response.json(await callRoute(ctx, { method, path, readBody: () => readJson(request) }));
+  };
+}
+
 // null when the API cannot run; the bot goes on without it.
 export function startApi(ctx: ApiContext, { token, host, port }: ApiOptions, now: () => number = Date.now): ApiServer | null {
   if (token.length < MIN_TOKEN_LENGTH) {
     logger.warn(`Web API disabled: API_TOKEN must be at least ${MIN_TOKEN_LENGTH} characters`);
     return null;
   }
-  const authenticate = createAuth(token, now);
+  const handle = createHandler(ctx, createAuth(token, now));
   try {
     const server = Bun.serve({
       hostname: host,
       port,
       maxRequestBodySize: MAX_BODY_BYTES,
       idleTimeout: IDLE_TIMEOUT_SECONDS,
-      async fetch(request, self) {
-        const auth = authenticate(self.requestIP(request)?.address ?? "unknown", request.headers.get("authorization"));
-        if (!auth.ok) return errorResponse(authError(auth.retryAfterSeconds));
-        return dispatch(ctx, request).catch(errorResponse);
-      },
+      fetch: (request, self) => handle(request, self.requestIP(request)?.address ?? "unknown").catch(errorResponse),
     });
-    logger.info(`Web API listening on ${host}:${server.port}`);
+    logger.info(`Web API, panel and MCP listening on ${host}:${server.port}`);
     return { port: server.port ?? port, stop: () => server.stop(true) };
   } catch (error) {
     logger.warn(`Web API disabled: could not listen on ${host}:${port}: ${error instanceof Error ? error.message : String(error)}`);
