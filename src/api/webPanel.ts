@@ -5,11 +5,12 @@ import ptBR from "../../locales/pt-BR.json";
 import tr from "../../locales/tr.json";
 import { LOCALES, type Locale } from "../i18n.ts";
 import indexHtml from "./panel/index.html" with { type: "text" };
+import logoPath from "./panel/logo.webp" with { type: "file" };
 import panelCss from "./panel/panel.css" with { type: "text" };
 import { panelScript } from "./panelScript.ts" with { type: "macro" };
 
 export interface PanelFile {
-  body: string;
+  body: string | Blob;
   type: string;
 }
 
@@ -34,7 +35,7 @@ const SCRIPTS = {
 };
 
 const CSP =
-  "default-src 'none'; script-src 'self'; style-src 'self'; img-src https:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 function panelStrings(strings: Record<string, Record<string, string>>): Record<string, Record<string, string>> {
   const result: Record<string, Record<string, string>> = {};
@@ -64,6 +65,7 @@ export function panelFiles(locale: Locale): ReadonlyMap<string, PanelFile> {
   const files = new Map<string, PanelFile>();
   files.set("/", { body: renderPage(locale), type: "text/html; charset=utf-8" });
   files.set("/panel.css", { body: panelCss, type: "text/css; charset=utf-8" });
+  files.set("/logo.webp", { body: Bun.file(logoPath), type: "image/webp" });
   for (const [path, body] of Object.entries(SCRIPTS)) files.set(path, { body, type: "text/javascript; charset=utf-8" });
   return files;
 }

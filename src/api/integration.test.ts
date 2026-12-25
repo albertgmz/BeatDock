@@ -15,7 +15,7 @@ const IDLE_GUILD = "999999999999999999";
 const GENERAL = "555555555555555552";
 const UNKNOWN_GUILD = "123";
 const CSP =
-  "default-src 'none'; script-src 'self'; style-src 'self'; img-src https:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const TOOLS = [
   "list_guilds",
   "get_status",
@@ -146,6 +146,7 @@ describe("panel", () => {
     const files = [
       ["/", "text/html; charset=utf-8"],
       ["/panel.css", "text/css; charset=utf-8"],
+      ["/logo.webp", "image/webp"],
       ["/panel.js", "text/javascript; charset=utf-8"],
       ["/live.js", "text/javascript; charset=utf-8"],
       ["/effects.js", "text/javascript; charset=utf-8"],

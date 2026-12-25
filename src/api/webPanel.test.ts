@@ -5,13 +5,13 @@ import it from "../../locales/it.json";
 import ptBR from "../../locales/pt-BR.json";
 import tr from "../../locales/tr.json";
 import { LOCALES, type Locale } from "../i18n.ts";
-import { panelFiles, panelResponse, renderPage } from "./webPanel.ts";
+import { type PanelFile, panelFiles, panelResponse, renderPage } from "./webPanel.ts";
 
 const RAW: Record<Locale, Record<string, string>> = { en, es, tr, it, "pt-BR": ptBR };
 const MODULES = ["panel", "api", "data", "diagnostics", "dom", "effects", "history", "live", "play", "queue", "room", "route", "shared", "sidebar", "transport"];
 const STRINGS_BLOCK = /<script id="panel-strings" type="application\/json">([\s\S]*?)<\/script>/;
 const CSP =
-  "default-src 'none'; script-src 'self'; style-src 'self'; img-src https:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 function embeddedStrings(html: string): Record<string, Record<string, string>> {
   const match = STRINGS_BLOCK.exec(html);
@@ -48,8 +48,10 @@ describe("panel locales", () => {
   });
 });
 
+const textOf = (file: PanelFile): string => (typeof file.body === "string" ? file.body : "");
+
 test("the panel uses every PANEL_ string, and only strings that exist", () => {
-  const files = [...panelFiles("en").values()].map((file) => file.body.replace(STRINGS_BLOCK, ""));
+  const files = [...panelFiles("en").values()].map((file) => textOf(file).replace(STRINGS_BLOCK, ""));
   const used = new Set(files.join("\n").match(/PANEL_[A-Z0-9_]+/g));
   used.delete("PANEL_");
   expect([...used].sort()).toEqual(panelKeys(RAW.en));
@@ -86,7 +88,7 @@ describe("renderPage", () => {
 describe("panelFiles", () => {
   test("serves the page, styles and browser script", () => {
     const files = panelFiles("es");
-    expect([...files.keys()]).toEqual(["/", "/panel.css", ...MODULES.map((name) => `/${name}.js`)]);
+    expect([...files.keys()]).toEqual(["/", "/panel.css", "/logo.webp", ...MODULES.map((name) => `/${name}.js`)]);
     const page = files.get("/");
     const css = files.get("/panel.css");
     const script = files.get("/panel.js");
@@ -94,15 +96,15 @@ describe("panelFiles", () => {
     expect(css?.type).toBe("text/css; charset=utf-8");
     expect(script?.type).toBe("text/javascript; charset=utf-8");
     expect(page?.body).toBe(renderPage("es"));
-    expect(css?.body.length ?? 0).toBeGreaterThan(100);
-    expect(script?.body.length ?? 0).toBeGreaterThan(100);
+    expect(css ? textOf(css).length : 0).toBeGreaterThan(100);
+    expect(script ? textOf(script).length : 0).toBeGreaterThan(100);
     expect(script?.body).toContain("PANEL_TITLE");
   });
 
   test("every module a script imports is served next to it", () => {
     const files = panelFiles("en");
     const scripts = [...files].filter(([path]) => path.endsWith(".js"));
-    const imports = scripts.flatMap(([, file]) => new Bun.Transpiler({ loader: "js" }).scanImports(file.body));
+    const imports = scripts.flatMap(([, file]) => new Bun.Transpiler({ loader: "js" }).scanImports(textOf(file)));
     expect(imports.length).toBeGreaterThan(0);
     for (const { path } of imports) expect(files.has(path.replace("./", "/"))).toBe(true);
   });
@@ -118,7 +120,7 @@ describe("panelResponse", () => {
       expect(response.headers.get("x-content-type-options")).toBe("nosniff");
       expect(response.headers.get("referrer-policy")).toBe("no-referrer");
       expect(response.headers.get("cache-control")).toBe("no-cache");
-      expect(await response.text()).toBe(file.body);
+      expect(await response.bytes()).toEqual(await new Response(file.body).bytes());
     }
   });
 });
