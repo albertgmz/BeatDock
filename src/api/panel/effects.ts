@@ -46,6 +46,8 @@ export function buildEqualiser(): HTMLElement {
 export function splitTitle(node: HTMLElement, text: string): void {
   const words = element("span");
   words.ariaHidden = "true";
+  // Inline-block words follow the page direction, which would reverse an Arabic or Hebrew title.
+  words.dir = "auto";
   words.append(...text.split(/(\s+)/).map((part) => (part.trim() ? element("span", "word", part) : part)));
   node.replaceChildren(words, element("span", "sr-only", text));
 }

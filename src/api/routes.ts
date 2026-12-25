@@ -25,7 +25,7 @@ import {
   shuffle,
   skip,
 } from "../player/actions.ts";
-import type { ApiContext, ApiGuild, ApiMember, ApiVoiceChannel } from "./context.ts";
+import type { ApiContext, ApiGuild, ApiMember, ApiStageChannel, ApiVoiceChannel } from "./context.ts";
 import { type BodySchema, objectSchema } from "./schema.ts";
 
 // A playlist queued over the API stops here.
@@ -93,7 +93,7 @@ function canPlayIn(channel: ApiVoiceChannel, botChannelId?: string | null): bool
   return channel.speakable && (channel.id === botChannelId || channel.joinable);
 }
 
-const people = (channel: ApiVoiceChannel): ApiMember[] => [...channel.members.values()].filter((member) => !member.user.bot);
+const people = (channel: Pick<ApiVoiceChannel, "members">): ApiMember[] => [...channel.members.values()].filter((member) => !member.user.bot);
 const listeners = (channel: ApiVoiceChannel): number => people(channel).length;
 
 function channelsView(ctx: ApiContext, guildId: string): object {
@@ -144,9 +144,9 @@ function playerView(ctx: ApiContext, player: Player): object {
   };
 }
 
-function voiceChannelOf(guild: ApiGuild, channelId: string | null): ApiVoiceChannel | undefined {
+function voiceChannelOf(guild: ApiGuild, channelId: string | null): ApiVoiceChannel | ApiStageChannel | undefined {
   const channel = channelId === null ? undefined : guild.channels.cache.get(channelId);
-  return channel?.type === ChannelType.GuildVoice ? channel : undefined;
+  return channel?.type === ChannelType.GuildVoice || channel?.type === ChannelType.GuildStageVoice ? channel : undefined;
 }
 
 function roomView(ctx: ApiContext, guild: ApiGuild): object[] {

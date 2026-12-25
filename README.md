@@ -216,7 +216,7 @@ curl -H "Authorization: Bearer $API_TOKEN" -d '{"query":"daft punk","channelId":
 
 `/guilds` includes each server's `iconUrl` and the `voiceChannelId` the bot is in, `/channels` lists the voice channels the bot can see with `listeners`, `full` and `joinable`, and tracks in `/player` and `/queue` have an `artworkUrl`. `iconUrl`, `voiceChannelId` and `artworkUrl` can be `null`.
 
-`/live` lists one room per server with a current track, playing or paused: the track, its position, the voice channel and the `listeners` in it, each with `name`, `avatarUrl` and `deafened`. Bots are left out.
+`/live` lists one room per server with a current track, playing or paused: the track, its position, the voice channel and the `listeners` in it, each with `id`, `name`, `avatarUrl` and `deaf`. Bots are left out.
 
 Errors are `{"error": {"code": "...", "message": "..."}}`. The full schema is at `/api/v1/openapi.json`.
 

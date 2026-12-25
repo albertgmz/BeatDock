@@ -1449,7 +1449,6 @@ function handleRefreshFailure(result: FetchResult): void {
 
 async function refresh(): Promise<void> {
   if (!token || stopped) return;
-  pollLive();
   const guard: RefreshGuard = { seq: ++refreshSeq, epoch: sessionEpoch };
   const outcome = await loadPanelData(guard);
   if (!isCurrent(guard)) return;
@@ -1457,7 +1456,9 @@ async function refresh(): Promise<void> {
     handleRefreshFailure(outcome.result);
     return;
   }
-  if (outcome.kind === "ok") applyRefresh(outcome.value);
+  if (outcome.kind !== "ok") return;
+  applyRefresh(outcome.value);
+  pollLive();
 }
 
 function receiveLive(result: FetchResult): void {

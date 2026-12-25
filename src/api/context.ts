@@ -29,7 +29,9 @@ export interface ApiVoiceChannel {
   members: ReadonlyMap<string, ApiMember>;
 }
 
-export type ApiChannel = ApiVoiceChannel | { type: Exclude<ChannelType, ChannelType.GuildVoice>; id: string };
+export type ApiStageChannel = Pick<ApiVoiceChannel, "id" | "name" | "members"> & { type: ChannelType.GuildStageVoice };
+
+export type ApiChannel = ApiVoiceChannel | ApiStageChannel | { type: Exclude<ChannelType, ChannelType.GuildVoice | ChannelType.GuildStageVoice>; id: string };
 
 export interface ApiGuild {
   id: string;

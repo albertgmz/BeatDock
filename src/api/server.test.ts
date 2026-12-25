@@ -350,6 +350,13 @@ describe("live", () => {
     expect<unknown>((await call("/api/v1/live")).body).toMatchObject({ rooms: [{ channelId: VOICE, channelName: null, listeners: [] }] });
   });
 
+  test("a stage channel has its name and listeners", async () => {
+    const { call, ctx } = await setup();
+    const cache = ctx.client.guilds.cache.get(GUILD)?.channels.cache as Map<string, ApiChannel>;
+    cache.set(VOICE, { type: ChannelType.GuildStageVoice, id: VOICE, name: "Music", members: new Map([["p0", member("p0")]]) });
+    expect<unknown>((await call("/api/v1/live")).body).toMatchObject({ rooms: [{ channelName: "Music", listeners: [{ id: "p0" }] }] });
+  });
+
   test("needs the token", async () => {
     const { call } = await setup();
     expect((await call("/api/v1/live", { token: null })).status).toBe(401);
