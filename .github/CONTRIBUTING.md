@@ -36,7 +36,7 @@ bun run dev down -v         # remove the containers, network and volume
 ## Pull-request workflow
 
 1. Create a topic branch: `git checkout -b my-fix`.
-2. Make your changes, with tests; `bun check`, `bun lint --type-aware` and `bun test` must pass. The lint rules and their limits are in [`bunfig.toml`](../bunfig.toml); refactor instead of raising a limit or disabling a rule.
+2. Make your changes, with tests; `bun run typecheck`, `bun lint --type-aware` and `bun test` must pass. The lint rules and their limits are in [`bunfig.toml`](../bunfig.toml); refactor instead of raising a limit or disabling a rule.
 3. Commit with a clear message (see below).
 4. Push and open a PR against `main`.
 5. Fill out the PR template and link any related Issue.

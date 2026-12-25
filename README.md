@@ -28,6 +28,8 @@ It plays from YouTube, SoundCloud, Bandcamp and Twitch, and resolves Spotify lin
 - [Configuration](#configuration)
 - [Commands](#commands)
 - [Web API](#web-api)
+- [Web control panel](#web-control-panel)
+- [MCP server and agent skill](#mcp-server-and-agent-skill)
 - [Upgrading from 2.x](#upgrading-from-2x)
 - [FAQ](#faq)
 - [Managing the Bot](#managing-the-bot)
@@ -131,8 +133,8 @@ All configuration is done through the `.env` file. Only `TOKEN` is required.
 | `POT_REFRESH_INTERVAL` | `1800` | Seconds between YouTube poToken refreshes (at least 60) |
 | `BGUTIL_URL` | `http://bgutil-provider:4416` | poToken provider |
 | `DATABASE_PATH` | `data/beatdock.sqlite` | History and 24/7 settings |
-| `API_TOKEN` | - | Enables the [web API](#web-api) (at least 32 characters) |
-| `API_HOST`, `API_PORT` | `127.0.0.1`, `38417` | Web API address |
+| `API_TOKEN` | - | Enables the [web API](#web-api), the [control panel](#web-control-panel) and the [MCP server](#mcp-server-and-agent-skill) (at least 32 characters) |
+| `API_HOST`, `API_PORT` | `127.0.0.1`, `38417` | Address of the web API, control panel and MCP server |
 | `DEV_GUILD_ID` | - | Development only: register commands to this server instead of globally |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 | `HEALTHCHECK_HEARTBEAT_PATH` | `/tmp/beatdock-alive` | File the container healthcheck reads |
@@ -185,7 +187,7 @@ If `ALLOWED_ROLES` is set, only those roles and administrators can use the bot.
 
 ## Web API
 
-Set `API_TOKEN` (at least 32 characters, e.g. `openssl rand -hex 32`) to control the bot from scripts. The API is off without it.
+Set `API_TOKEN` (at least 32 characters, e.g. `openssl rand -hex 32`) to control the bot from scripts, the [control panel](#web-control-panel) or an [MCP client](#mcp-server-and-agent-skill). All three are off without it.
 
 > **The token grants full control of the bot in every server and bypasses Discord role checks.** Keep it secret, and put TLS in front of the API before exposing it beyond the machine.
 
@@ -194,18 +196,80 @@ It listens on `API_HOST:API_PORT` (default `127.0.0.1:38417`). With Docker Compo
 ```bash
 curl -H "Authorization: Bearer $API_TOKEN" http://127.0.0.1:38417/api/v1/guilds
 curl -H "Authorization: Bearer $API_TOKEN" -d '{"query":"daft punk"}' http://127.0.0.1:38417/api/v1/guilds/GUILD_ID/play
+# If the bot is not in voice yet, pick a channel for it to join:
+curl -H "Authorization: Bearer $API_TOKEN" http://127.0.0.1:38417/api/v1/guilds/GUILD_ID/channels
+curl -H "Authorization: Bearer $API_TOKEN" -d '{"query":"daft punk","channelId":"CHANNEL_ID"}' http://127.0.0.1:38417/api/v1/guilds/GUILD_ID/play
 ```
 
 | Method | Path (under `/api/v1`) | Body |
 |---|---|---|
 | GET | `/guilds`, `/status`, `/openapi.json` | |
-| GET | `/guilds/{id}/player`, `/queue`, `/history` | |
-| POST | `/guilds/{id}/pause`, `/resume`, `/skip`, `/back`, `/stop`, `/shuffle` | |
-| POST | `/guilds/{id}/play` | `{"query": "...", "next": false}` |
+| GET | `/guilds/{id}/channels`, `/player`, `/queue`, `/history` | |
+| POST | `/guilds/{id}/pause`, `/resume`, `/skip`, `/back`, `/stop`, `/shuffle`, `/clear` | |
+| POST | `/guilds/{id}/play` | `{"query": "...", "next": false, "channelId": "..."}` (only `query` is required) |
 | POST | `/guilds/{id}/loop` | `{"mode": "off" \| "track" \| "queue"}` |
 | POST | `/guilds/{id}/volume` | `{"level": 0-100}` |
+| POST | `/guilds/{id}/autoplay` | `{"enabled": true \| false}` |
+| POST | `/guilds/{id}/jump` | `{"index": 0}` (zero-based position in `/queue`) |
 
-`play` adds to a bot that is already in a voice channel (start it with `/play` in Discord), and queues at most 100 tracks of a playlist. Errors are `{"error": {"code": "...", "message": "..."}}`. The full schema is at `/api/v1/openapi.json`.
+`play` queues at most 100 tracks of a playlist. If the bot is not in voice, `channelId` is required and the bot joins that channel; if it is already in another channel, the request is refused with `OTHER_VOICE_CHANNEL`.
+
+`/guilds` includes each server's `iconUrl` and the `voiceChannelId` the bot is in, `/channels` lists the voice channels the bot can see with `listeners`, `full` and `joinable`, and tracks in `/player` and `/queue` have an `artworkUrl`. `iconUrl`, `voiceChannelId` and `artworkUrl` can be `null`.
+
+Errors are `{"error": {"code": "...", "message": "..."}}`. The full schema is at `/api/v1/openapi.json`.
+
+## Web control panel
+
+With `API_TOKEN` set, the bot also serves a control panel at `http://API_HOST:API_PORT/` (default <http://127.0.0.1:38417/>). Open it and enter the token.
+
+- **Play:** pick a server and a voice channel, then search or paste a link. The bot joins the channel if it is not in voice yet; it never moves out of another one.
+- **Player:** previous, pause, skip, shuffle, loop, volume, autoplay, clear and stop, plus the full queue with a jump button per track.
+- **Server and bot:** recently played songs, and the bot, Lavalink, plugin and poToken diagnostics of `/status`.
+- **Display:** English, Spanish, Turkish, Italian and Brazilian Portuguese, switchable on the page; light, dark or system theme. If the bot stops answering, the panel keeps the last known state and reconnects by itself.
+
+The panel sends the token only in the `Authorization` header. The browser keeps it for the current tab, or until you sign out if you choose "Remember me on this device".
+
+With Docker Compose, uncomment these lines of the `bot` service in `docker-compose.yml` and run `docker compose up -d`:
+
+```yaml
+    environment:
+      - API_HOST=0.0.0.0
+    ports:
+      - "127.0.0.1:38417:38417"
+```
+
+Keep the `127.0.0.1` prefix, which makes the port reachable only from the host. To use the panel from elsewhere, put a reverse proxy with TLS in front of it. The page itself (`/`, `/panel.css`, `/panel.js`) loads without the token and holds no data. Other paths outside `/api/v1` and `/mcp` answer 404 and do not count toward the lockout.
+
+## MCP server and agent skill
+
+The same port serves a [Model Context Protocol](https://modelcontextprotocol.io/) endpoint at `/mcp`, so MCP clients can read and control the bot. It uses the same token and lockout as the web API.
+
+> **An MCP client with the token has full control of the bot in every server.** Use the endpoint over loopback or behind TLS.
+
+Most clients take a configuration like this one. The token comes from an environment variable here; if your client does not expand variables, use its own way to store secrets, and never commit the token.
+
+```json
+{
+  "mcpServers": {
+    "beatdock": {
+      "type": "http",
+      "url": "http://127.0.0.1:38417/mcp",
+      "headers": {
+        "Authorization": "Bearer ${BEATDOCK_API_TOKEN}"
+      }
+    }
+  }
+}
+```
+
+| Tools | Names |
+|---|---|
+| Read | `list_guilds`, `get_status`, `list_channels`, `get_player`, `get_queue`, `get_history` |
+| Control | `play`, `pause`, `resume`, `skip`, `back`, `stop`, `shuffle`, `set_loop`, `set_volume`, `clear_queue`, `set_autoplay`, `jump_to` |
+
+The transport is stateless Streamable HTTP: one JSON-RPC message per `POST`, no sessions, and `GET` or `DELETE` answer 405. Supported protocol versions are `2025-06-18`, `2025-03-26` and `2024-11-05`. A request with an `Origin` header from another site is refused with 403.
+
+[`skills/beatdock/SKILL.md`](skills/beatdock/SKILL.md) is an agent skill that explains the tools, common tasks and when to ask before acting. To use it, copy the `skills/beatdock` folder into your agent client's skills folder and configure the MCP server as above.
 
 ## Upgrading from 2.x
 
@@ -222,6 +286,8 @@ curl -H "Authorization: Bearer $API_TOKEN" -d '{"query":"daft punk"}' http://127
 **Does YouTube need a Google account or an API key?** No. With your own Lavalink the bot [refreshes the poToken itself](#youtube-potoken-auto-refresh).
 
 **Which languages does it speak?** English, Spanish, Turkish, Italian and Brazilian Portuguese, set per deployment with `DEFAULT_LANGUAGE`. `/about` and the `/filter` menu are English only.
+
+**Can I control it without opening Discord?** Yes, with the [web control panel](#web-control-panel), the [web API](#web-api) or an [MCP client](#mcp-server-and-agent-skill). All of them need `API_TOKEN`.
 
 ## Managing the Bot
 
@@ -359,7 +425,7 @@ Contributions are welcome: bug fixes, features, translations and docs. See [CONT
 Checks need only [Bun](https://bun.sh/) 1.5.0+:
 
 ```bash
-bun check              # type check
+bun run typecheck      # type check, bot and control panel
 bun lint --type-aware  # lint
 bun test               # tests
 ```

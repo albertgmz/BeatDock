@@ -4,6 +4,23 @@ All notable changes to BeatDock are documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/). This project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Web control panel, served by the bot at `/` on the web API port when `API_TOKEN` is set
+- MCP server at `/mcp` on the same port and with the same token, and an agent skill for it in
+  `skills/beatdock`
+- Web API: `GET /guilds/{id}/channels` lists voice channels, and `play` takes a `channelId` to join
+  one when the bot is not in voice
+- Web API: `clear`, `autoplay` and `jump` actions
+- Web API: `iconUrl` and `voiceChannelId` for each guild, `artworkUrl` for each track in the player
+  and the queue
+
+### Fixed
+- Adding tracks while paused no longer restarts the current track
+- A track that Lavalink fails to start is reported as an error, and playing again retries it instead
+  of queueing it twice
+
 ## [3.0.1] - 2026-12-19
 
 ### Changed
