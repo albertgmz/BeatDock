@@ -1,0 +1,173 @@
+---
+name: beatdock
+description: Controls a self-hosted BeatDock Discord music bot through its MCP server. Use it to discover guilds and voice channels, check what is playing, queue music and control playback (pause, resume, skip, back, stop, shuffle, loop, volume, autoplay, clear queue, jump to track) and inspect bot status, queue and history.
+---
+
+# BeatDock
+
+## What it does
+
+BeatDock is a self-hosted Discord music bot. Its MCP server exposes the bot's web API as tools, so an MCP client can read the bot state and control playback in any Discord guild the bot has joined, using the same rules and validation as the web panel and slash commands.
+
+The endpoint is stateless Streamable HTTP: send one JSON-RPC 2.0 message per `POST /mcp` request. The server does not open SSE streams and does not use `Mcp-Session-Id`. `GET /mcp` and `DELETE /mcp` return `405`.
+
+## Connection
+
+- Endpoint: `http://<bot-host>:<API_PORT>/mcp` (same host and port as the web API, default API port is the bot's `API_PORT`).
+- Authentication: header `Authorization: Bearer <API_TOKEN>`, where `<API_TOKEN>` is the bot's `API_TOKEN` environment variable (at least 32 characters).
+- Supported `MCP-Protocol-Version` headers: `2025-06-18`, `2025-03-26`, `2024-11-05` (or omit the header).
+- Do not put the token in the URL, commit it, or print it in replies or logs.
+
+Generic MCP client configuration (set `BEATDOCK_API_TOKEN` in your environment; never commit a real token):
+
+```json
+{
+  "mcpServers": {
+    "beatdock": {
+      "type": "http",
+      "url": "http://<bot-host>:<API_PORT>/mcp",
+      "headers": {
+        "Authorization": "Bearer ${BEATDOCK_API_TOKEN}"
+      }
+    }
+  }
+}
+```
+
+## First steps
+
+1. Call `list_guilds` to get a `guild_id` (and see which guild is playing). Never guess or invent ids.
+2. Call `get_player` for that `guild_id` to see what is playing and whether the bot is in voice.
+3. If the bot is not in voice and the user wants music, call `list_channels` for the `guild_id`, pick a voice channel with `joinable: true`, and pass its `id` as `channel_id` to `play`.
+4. Call `list_channels` only when you need a channel; call `get_queue` and `get_history` for the queue and recent tracks.
+
+## Tools
+
+| Tool | Arguments | Description |
+| --- | --- | --- |
+| `list_guilds` | none | Lists guilds the bot is in: `id`, `name`, `iconUrl`, `playing`, `voiceChannelId`. Start here for ids. |
+| `get_status` | none | Bot and Lavalink diagnostics: uptime, ping, guild count, Lavalink connection, poToken and plugin status. |
+| `list_channels` | `guild_id` | Lists voice channels the bot can see: `id`, `name`, `listeners`, `full`, `joinable`. |
+| `get_player` | `guild_id` | Player state: current track, playing, paused, volume, loop, autoplay, position and queue length. |
+| `get_queue` | `guild_id` | Queued tracks in play order (zero-based indices for `jump_to`). |
+| `get_history` | `guild_id` | Recently played tracks, newest first. |
+| `play` | `guild_id`, `query`, optional `channel_id`, optional `next` | Searches for `query` or URL and queues it. Use `channel_id` from `list_channels` when the bot is not in voice; it joins that channel. `next: true` puts it next in the queue. |
+| `pause` | `guild_id` | Pauses the current track. |
+| `resume` | `guild_id` | Resumes playback. |
+| `skip` | `guild_id` | Skips the current track. |
+| `back` | `guild_id` | Plays the previous track. |
+| `stop` | `guild_id` | Stops playback, clears the queue and leaves voice (unless the guild is always-on). Destructive. |
+| `shuffle` | `guild_id` | Shuffles the queue. |
+| `set_loop` | `guild_id`, `mode` (`off`, `track`, `queue`) | Sets the loop mode. |
+| `set_volume` | `guild_id`, `level` (integer 0..100) | Sets the player volume. |
+| `clear_queue` | `guild_id` | Clears the queue without stopping the current track. |
+| `set_autoplay` | `guild_id`, `enabled` (boolean) | Turns autoplay on or off. |
+| `jump_to` | `guild_id`, `index` (integer >= 0) | Jumps to a queued track by its index from `get_queue` and plays it. |
+
+All tools return their JSON result as text and `structuredContent`. API errors come back as a tool result with `isError: true` and the text `<CODE>: <message>`; read that message and report it instead of retrying blindly.
+
+## Recipes
+
+### What's playing
+
+1. `get_player` with `{"guild_id":"<guild_id>"}`.
+2. If `player` is `null`, the bot is not playing in that guild. Otherwise report `track.title`, `track.author`, `playing`/`paused`, position, volume, loop, autoplay and `queueLength`.
+
+### Play a song in a guild and channel
+
+1. `list_guilds` to find the guild id.
+2. `get_player` with that `guild_id`.
+3. If the player exists, call `play` without `channel_id` (or with the player's `voiceChannelId`).
+   If there is no player (or the bot is not in voice), call `list_channels` and choose a joinable channel, then pass its id as `channel_id`.
+
+```json
+{"guild_id":"<guild_id>","query":"artist - song","channel_id":"<channel_id>"}
+```
+
+Add `"next": true` to play it next instead of at the end. Report the returned `code`, `message` and `queued` count. If the bot is already in a different voice channel, `channel_id` is refused with `OTHER_VOICE_CHANNEL`; do not try to move the bot, ask the user instead.
+
+### Queue, history and status
+
+- Queue: `get_queue` with `{"guild_id":"<guild_id>"}`.
+- History: `get_history` with `{"guild_id":"<guild_id>"}`.
+- Status: `get_status` with `{}`.
+
+### Pause and resume
+
+- Pause: `pause` with `{"guild_id":"<guild_id>"}`.
+- Resume: `resume` with `{"guild_id":"<guild_id>"}`.
+
+### Skip and back
+
+- Skip: `skip` with `{"guild_id":"<guild_id>"}`.
+- Back: `back` with `{"guild_id":"<guild_id>"}`.
+
+### Stop
+
+Only when the user asked to stop (it clears the queue and leaves voice):
+
+```json
+{"guild_id":"<guild_id>"}
+```
+
+Call `stop` with that argument and report what changed.
+
+### Volume
+
+```json
+{"guild_id":"<guild_id>","level":50}
+```
+
+`level` must be an integer from 0 to 100.
+
+### Loop
+
+```json
+{"guild_id":"<guild_id>","mode":"queue"}
+```
+
+`mode` is `off`, `track` or `queue`.
+
+### Autoplay
+
+```json
+{"guild_id":"<guild_id>","enabled":true}
+```
+
+### Clear the queue
+
+Call `clear_queue` with `{"guild_id":"<guild_id>"}`. The current track keeps playing. Confirm first if the user did not ask for it.
+
+### Jump to a queued track
+
+1. `get_queue` with `{"guild_id":"<guild_id>"}` to get the zero-based index.
+2. `jump_to`:
+
+```json
+{"guild_id":"<guild_id>","index":2}
+```
+
+### Report what changed
+
+After every action, report the result from the tool (`code`/`message` on success, or the `CODE: message` text on `isError: true`). Refresh with `get_player` or `get_queue` when the user wants the new state.
+
+## Safety rules
+
+- Confirm destructive actions (`stop`, `clear_queue`, `shuffle`, `jump_to`, and `back` when it would replace the current track) when the user did not explicitly ask for them. Do not run them speculatively.
+- Never invent guild, channel or track ids. Use ids returned by `list_guilds`, `list_channels` and `get_queue`.
+- Never print, log or embed the bearer token in replies, URLs or tool arguments. The token belongs only in the `Authorization` header.
+- Do not pass `channel_id` to move a player that is already in another voice channel; choose the existing channel or ask the user to stop first.
+- Keep user-facing claims tied to the tool output; if a tool returns an error, report its code and message.
+
+## Troubleshooting
+
+- `401 UNAUTHORIZED`: missing or wrong `Authorization: Bearer <API_TOKEN>` header. Check the bot's `API_TOKEN` (at least 32 characters) and the client configuration. Never echo the token.
+- `429 LOCKED_OUT`: too many failed auth attempts from this address; read the `Retry-After` header (seconds, typically 300) and wait before retrying.
+- `403 FORBIDDEN_ORIGIN`: the request sent an `Origin` header that does not match the endpoint's scheme, host and port. CLI clients should omit `Origin`; browser clients must use the same origin.
+- `400` with `Unsupported MCP-Protocol-Version`: use `2025-06-18`, `2025-03-26` or `2024-11-05`, or omit the header.
+- `405` on `GET /mcp` or `DELETE /mcp`: the endpoint is stateless; only `POST` JSON-RPC messages are accepted.
+- `409 NO_PLAYER` / `409 OTHER_VOICE_CHANNEL` / `404 UNKNOWN_CHANNEL` / `409 CHANNEL_NOT_JOINABLE` on `play`: the bot is not in voice (or not in that channel). Call `get_player` and `list_channels`; pass a joinable `channel_id` only when the bot has no player, or stop/reconfigure when it is in another channel.
+- `409 NOTHING_PLAYING` on playback controls: there is no active player in that guild; check `get_player`.
+- `503 LAVALINK_UNAVAILABLE`, `502 LAVALINK_ERROR`, `503` on status/search: Lavalink is down or failed. Check `get_status` and report the problem; retry later instead of repeating a `play` immediately.
+- `409 NO_RESULTS`: the search found nothing; ask for a different query or URL.
+- `-32601` Method not found or `-32602` Invalid params: check the tool name and argument names/types against the table above (snake_case arguments, `guild_id` a non-empty string). `-32700` Parse error means the request body was not valid JSON.
