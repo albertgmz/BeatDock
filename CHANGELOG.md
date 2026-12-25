@@ -16,7 +16,15 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). This project us
 - Web API: `iconUrl` and `voiceChannelId` for each guild, `artworkUrl` for each track in the player
   and the queue
 
+### Changed
+- Lavalink `youtube-plugin` pinned to upstream snapshot `da1f4715`. Update `application.yml` together
+  with the image. If you added an `oauth` block for the plugin, its format changed: see the
+  [youtube-source README](https://github.com/lavalink-devs/youtube-source#lavalink)
+
 ### Fixed
+- Videos with auto-dubbed audio play their original audio instead of the dub (#160). If you installed
+  the patched plugin by hand, undo it: restore the `lavalink.plugins` block and remove the
+  `lavalink-plugins` mount
 - Adding tracks while paused no longer restarts the current track
 - A track that Lavalink fails to start is reported as an error, and playing again retries it instead
   of queueing it twice
