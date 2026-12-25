@@ -1482,7 +1482,9 @@ async function runAction(path: string, body?: Record<string, unknown>): Promise<
   if (result.ok) {
     const data = isRecord(result.data) ? result.data : {};
     const message = typeof data.message === "string" && data.message.length > 0 ? data.message : t("PANEL_DONE");
-    setNotice("success", { kind: "text", text: message });
+    // Bot messages are written for Discord; the panel shows plain text.
+    const text = message.replace(/\*\*(.+?)\*\*/g, "$1").replace(/__(.+?)__/g, "$1");
+    setNotice("success", { kind: "text", text });
     void refresh();
   } else {
     handleActionFailure(result);
