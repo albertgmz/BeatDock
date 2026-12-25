@@ -14,6 +14,12 @@
   --success: #15803d;
   --warning: #b45309;
   --focus: #2563eb;
+  --on-danger: #ffffff;
+  --glow: 12%;
+  --aurora: 0.45;
+  --wash: 0.14;
+  --wash-filter: blur(48px) saturate(1.3);
+  --wash-muted: #3f4d63;
   --radius: 14px;
   --shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 10px 24px rgba(15, 23, 42, 0.06);
 }
@@ -34,6 +40,12 @@
   --success: #4ade80;
   --warning: #fbbf24;
   --focus: #93c5fd;
+  --on-danger: #1f0808;
+  --glow: 20%;
+  --aurora: 0.75;
+  --wash: 0.34;
+  --wash-filter: blur(48px) saturate(1.3) brightness(0.7);
+  --wash-muted: #c4d1e8;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 28px rgba(0, 0, 0, 0.3);
 }
 
@@ -54,6 +66,12 @@
     --success: #4ade80;
     --warning: #fbbf24;
     --focus: #93c5fd;
+    --on-danger: #1f0808;
+    --glow: 20%;
+    --aurora: 0.75;
+    --wash: 0.34;
+    --wash-filter: blur(48px) saturate(1.3) brightness(0.7);
+    --wash-muted: #c4d1e8;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 28px rgba(0, 0, 0, 0.3);
   }
 }
@@ -62,6 +80,17 @@
 *::before,
 *::after {
   box-sizing: border-box;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  user-select: none;
 }
 
 [hidden] {
@@ -81,6 +110,8 @@ body {
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   font-size: 16px;
   line-height: 1.45;
+  position: relative;
+  isolation: isolate;
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
 }
@@ -105,6 +136,101 @@ select {
 
 a {
   color: var(--accent);
+}
+
+#aurora {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  width: 100%;
+  height: 560px;
+  opacity: var(--aurora);
+  mask: linear-gradient(#000 25%, transparent);
+  pointer-events: none;
+}
+
+/* The border and the surface light up around the pointer. */
+.fx,
+.room {
+  position: relative;
+  isolation: isolate;
+}
+
+:is(.card, .stat-card, .guild-item, .player-card).fx {
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  backdrop-filter: blur(14px);
+}
+
+.fx::before,
+.room::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: radial-gradient(340px circle at var(--x, 50%) var(--y, 0), color-mix(in srgb, var(--accent) var(--glow), transparent), transparent 70%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s;
+}
+
+.fx:hover::before,
+.room:hover::before {
+  opacity: 1;
+}
+
+.spark {
+  position: fixed;
+  z-index: 9;
+  width: 3px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.word {
+  display: inline-block;
+  max-width: 100%;
+}
+
+.eq {
+  display: inline-flex;
+  align-items: flex-end;
+  flex-shrink: 0;
+  gap: 2px;
+  height: 12px;
+  color: var(--accent);
+}
+
+.eq b {
+  width: 3px;
+  height: 100%;
+  border-radius: 2px;
+  background: currentColor;
+  transform-origin: bottom;
+  animation: eq 0.9s ease-in-out infinite alternate;
+}
+
+.eq b:nth-child(2) {
+  animation-duration: 0.62s;
+  animation-delay: -0.4s;
+}
+
+.eq b:nth-child(3) {
+  animation-duration: 0.78s;
+  animation-delay: -0.2s;
+}
+
+.eq b:nth-child(4) {
+  animation-duration: 0.55s;
+  animation-delay: -0.7s;
+}
+
+@keyframes eq {
+  from {
+    transform: scaleY(0.22);
+  }
 }
 
 .skip-link {
@@ -137,8 +263,7 @@ a {
   justify-content: space-between;
   gap: 0.75rem 1rem;
   padding: 0.75rem 0 0.9rem;
-  margin-bottom: 1rem;
-  border-bottom: 1px solid var(--border);
+  margin-bottom: 0.5rem;
 }
 
 .brand {
@@ -168,6 +293,63 @@ a {
   overflow-wrap: anywhere;
 }
 
+.brand-mark .eq {
+  height: 1.1rem;
+  color: inherit;
+}
+
+.shiny {
+  background: linear-gradient(110deg, var(--text) 42%, var(--accent) 50%, var(--text) 58%) 100% 0 / 250% 100%;
+  background-clip: text;
+  color: transparent;
+  animation: shine 6s linear infinite;
+}
+
+@keyframes shine {
+  to {
+    background-position: -60% 0;
+  }
+}
+
+.pills {
+  position: relative;
+  display: flex;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+}
+
+.pills a {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 2.5rem;
+  padding: 0 1.1rem;
+  border-radius: 999px;
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 650;
+  text-decoration: none;
+  transition: color 0.25s;
+}
+
+.pills a[aria-current] {
+  color: var(--on-accent);
+}
+
+.pill-bg {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  width: var(--w, 0);
+  border-radius: 999px;
+  background: var(--accent);
+  transform: translateX(var(--l, 0));
+  transition: transform 0.45s cubic-bezier(0.3, 1.4, 0.5, 1), width 0.3s;
+}
+
 .topbar-controls {
   display: flex;
   flex-wrap: wrap;
@@ -180,7 +362,7 @@ a {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  color: var(--muted);
+  color: var(--text);
   font-size: 0.82rem;
   font-weight: 600;
   min-width: 0;
@@ -220,7 +402,24 @@ a {
 }
 
 .badge[data-state="online"] .status-dot {
+  position: relative;
   background: var(--success);
+}
+
+.badge[data-state="online"] .status-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: inherit;
+  animation: ping 2s ease-out infinite;
+}
+
+@keyframes ping {
+  to {
+    transform: scale(2.2);
+    opacity: 0;
+  }
 }
 
 .badge[data-state="offline"] {
@@ -279,7 +478,7 @@ a {
 .btn-danger {
   background: var(--danger);
   border-color: var(--danger);
-  color: #ffffff;
+  color: var(--on-danger);
 }
 
 .btn-danger:hover:not(:disabled) {
@@ -447,7 +646,7 @@ a {
 
 .stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.75rem;
 }
 
@@ -458,7 +657,6 @@ a {
   padding: 0.75rem 0.9rem;
   border: 1px solid var(--border);
   border-radius: 0.9rem;
-  background: var(--surface);
   min-width: 0;
 }
 
@@ -471,20 +669,357 @@ a {
 }
 
 .stat-value {
-  font-size: 1.15rem;
+  font-size: 1.9rem;
+  line-height: 1.1;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 
 #last-updated {
   margin-top: -0.5rem;
+  color: var(--text);
 }
 
+.view,
+.panel-side,
 #players-list {
   display: grid;
+  gap: 1.15rem;
+  min-width: 0;
+}
+
+.panel-grid {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
-  gap: 1rem;
   align-items: start;
+}
+
+.rooms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rooms > li {
+  display: grid;
+  min-width: 0;
+  perspective: 1100px;
+  animation: rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+.rooms > li:nth-child(2) {
+  animation-delay: 90ms;
+}
+
+.rooms > li:nth-child(n + 3) {
+  animation-delay: 180ms;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 26px;
+  }
+}
+
+.room,
+.player-card {
+  --muted: var(--wash-muted);
+  overflow: hidden;
+}
+
+.room {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  min-width: 0;
+  padding: 1.1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 0.25s ease-out, border-color 0.25s;
+}
+
+.room:hover {
+  border-color: var(--accent);
+}
+
+/* The cover again, blurred over the whole card. */
+.wash {
+  position: absolute;
+  inset: -20%;
+  z-index: -2;
+  width: 140%;
+  height: 140%;
+  max-width: none;
+  object-fit: cover;
+  filter: var(--wash-filter);
+  opacity: var(--wash);
+  animation: drift 18s ease-in-out infinite alternate;
+}
+
+@keyframes drift {
+  from {
+    transform: rotate(-6deg) scale(1.05);
+  }
+
+  to {
+    transform: rotate(8deg) scale(1.3);
+  }
+}
+
+.disc {
+  --d: 150px;
+  position: relative;
+  display: block;
+  height: var(--d);
+}
+
+.sleeve,
+.avatar,
+.guild-icon,
+.queue-cover {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+.sleeve img,
+.avatar img,
+.guild-icon img,
+.queue-cover img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.sleeve {
+  z-index: 1;
+  width: var(--d);
+  height: var(--d);
+  border-radius: 0.7rem;
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.4);
+  font-size: 3rem;
+}
+
+.vinyl {
+  position: absolute;
+  top: 3.5%;
+  left: calc(var(--d) * 0.48);
+  width: calc(var(--d) * 0.93);
+  height: calc(var(--d) * 0.93);
+  border-radius: 50%;
+  background: repeating-radial-gradient(circle, #0c0d11 0 2px, #1b1d24 3px 4px);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+  transition: left 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: spin 5s linear infinite;
+}
+
+.vinyl::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(transparent 0 8%, rgba(255, 255, 255, 0.2) 13%, transparent 19% 57%, rgba(255, 255, 255, 0.2) 63%, transparent 69%);
+}
+
+.vinyl img {
+  position: absolute;
+  inset: 31%;
+  width: 38%;
+  height: 38%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.room:hover .vinyl,
+.player-card:hover .vinyl {
+  left: calc(var(--d) * 0.65);
+}
+
+@keyframes spin {
+  to {
+    rotate: 360deg;
+  }
+}
+
+[data-paused="true"] :is(.vinyl, .wash, .eq b, .bar i) {
+  animation-play-state: paused;
+}
+
+.where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.5rem;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.place {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.room-words {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.room-title {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+.bar {
+  display: block;
+  height: 6px;
+  margin-top: auto;
+  border-radius: 9px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent), var(--accent-hover), var(--accent)) 0 / 200% 100%;
+  transform: scaleX(var(--p, 0));
+  transform-origin: left;
+  transition: transform 1s linear;
+  animation: flow 2.4s linear infinite;
+}
+
+@keyframes flow {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.foot,
+.people {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.foot {
+  justify-content: space-between;
+  min-height: 2.25rem;
+  color: var(--muted);
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.bar[hidden] + .foot {
+  margin-top: auto;
+}
+
+.room-time {
+  white-space: nowrap;
+}
+
+.faces {
+  display: flex;
+}
+
+.faces:empty {
+  display: none;
+}
+
+.avatar {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.faces .avatar {
+  border: 2px solid var(--surface);
+  transition: transform 0.3s cubic-bezier(0.3, 1.6, 0.5, 1), margin 0.3s;
+}
+
+.faces .avatar + .avatar {
+  margin-left: -9px;
+}
+
+.room:hover .faces .avatar + .avatar {
+  margin-left: -3px;
+}
+
+.faces .avatar:hover {
+  transform: translateY(-6px) scale(1.18);
+}
+
+.listeners h4 {
+  margin: 0 0 0.5rem;
+}
+
+.person-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.person {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  max-width: 100%;
+  padding: 0.25rem 0.7rem 0.25rem 0.25rem;
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-size: 0.85rem;
+}
+
+.person .avatar {
+  width: 26px;
+  height: 26px;
+  background: var(--border);
+  color: var(--text);
+}
+
+.person-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.person-note {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.deafened .avatar {
+  filter: grayscale(1);
+  opacity: 0.6;
 }
 
 .player-card {
@@ -494,68 +1029,30 @@ a {
   padding: 1rem;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--surface);
   box-shadow: var(--shadow);
   min-width: 0;
 }
 
-.player-header {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.8rem;
-  min-width: 0;
-}
-
-.player-artwork {
-  width: 88px;
-  height: 88px;
-  border-radius: 0.85rem;
-  object-fit: cover;
-  background: var(--surface-2);
-  flex-shrink: 0;
-}
-
-.player-artwork-placeholder {
-  display: grid;
-  place-items: center;
-  width: 88px;
-  height: 88px;
-  border-radius: 0.85rem;
-  background: var(--surface-2);
-  color: var(--muted);
-  font-size: 2rem;
-  flex-shrink: 0;
-}
-
-.player-main {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  flex: 1;
-  min-width: 0;
-}
-
-.player-guild {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.78rem;
-  font-weight: 750;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  overflow-wrap: anywhere;
+.player-card .disc {
+  --d: 200px;
 }
 
 .track-title {
   color: var(--text);
-  font-size: 1.02rem;
+  font-size: clamp(1.5rem, 3.4vw, 2.2rem);
   font-weight: 750;
-  line-height: 1.25;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
   text-decoration: none;
   overflow-wrap: anywhere;
 }
 
 a.track-title:hover {
   text-decoration: underline;
+}
+
+.track-title + .track-author {
+  margin-top: -0.5rem;
 }
 
 .track-author {
@@ -581,6 +1078,12 @@ a.track-title:hover {
   color: var(--muted);
   font-size: 0.74rem;
   font-weight: 650;
+}
+
+.chip-live,
+.chip-paused,
+.guild-badge.playing {
+  background: var(--surface);
 }
 
 .chip-live {
@@ -720,7 +1223,7 @@ progress.progress-bar::-moz-progress-bar {
 
 .queue-item {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 0.5rem;
   padding: 0.35rem 0.45rem;
@@ -733,6 +1236,12 @@ progress.progress-bar::-moz-progress-bar {
 .queue-index {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+
+.queue-cover {
+  width: 38px;
+  height: 38px;
+  border-radius: 0.45rem;
 }
 
 .queue-meta {
@@ -791,15 +1300,10 @@ a.queue-title:hover {
 }
 
 .guild-icon {
-  display: grid;
-  place-items: center;
   width: 44px;
   height: 44px;
   border-radius: 0.65rem;
-  background: var(--surface-2);
-  color: var(--muted);
   font-weight: 750;
-  object-fit: cover;
   flex-shrink: 0;
 }
 
@@ -914,6 +1418,21 @@ a.queue-title:hover {
   font-size: 0.9rem;
 }
 
+@media (max-width: 620px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pills {
+    order: 3;
+    width: 100%;
+  }
+
+  .pills a {
+    flex: 1;
+  }
+}
+
 @media (max-width: 520px) {
   .page {
     padding-inline: 0.75rem;
@@ -923,7 +1442,12 @@ a.queue-title:hover {
     width: 100%;
   }
 
+  .topbar-controls .btn {
+    padding-inline: 0.6rem;
+  }
+
   .control-group {
+    order: 1;
     flex: 1 1 45%;
   }
 
@@ -932,10 +1456,8 @@ a.queue-title:hover {
     min-width: 0;
   }
 
-  .player-artwork,
-  .player-artwork-placeholder {
-    width: 72px;
-    height: 72px;
+  .player-card .disc {
+    --d: 160px;
   }
 }
 
@@ -943,6 +1465,7 @@ a.queue-title:hover {
   *,
   *::before,
   *::after {
+    animation-delay: 0s !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;

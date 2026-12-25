@@ -59,7 +59,7 @@ function fakeGuild(id: string, name: string, channelId: string): ApiGuild {
     joinable: true,
     speakable: true,
     full: false,
-    members: { filter: () => ({ size: 1 }) },
+    members: new Map(),
   };
   return { id, name, iconURL: () => null, channels: { cache: new Map([[channelId, channel]]) } };
 }
@@ -141,12 +141,15 @@ const PING = { jsonrpc: "2.0", id: 1, method: "ping" };
 const errorCode = async (response: Response): Promise<unknown> => ((await response.json()) as RpcBody).error.code;
 
 describe("panel", () => {
-  test("its three files are public, typed and locked down", async () => {
+  test("its files are public, typed and locked down", async () => {
     const { send } = await setup();
     const files = [
       ["/", "text/html; charset=utf-8"],
       ["/panel.css", "text/css; charset=utf-8"],
       ["/panel.js", "text/javascript; charset=utf-8"],
+      ["/live.js", "text/javascript; charset=utf-8"],
+      ["/effects.js", "text/javascript; charset=utf-8"],
+      ["/shared.js", "text/javascript; charset=utf-8"],
     ] as const;
     for (const [path, type] of files) {
       const response = await send(path, { token: null });

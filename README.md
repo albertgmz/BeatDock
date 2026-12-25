@@ -203,7 +203,7 @@ curl -H "Authorization: Bearer $API_TOKEN" -d '{"query":"daft punk","channelId":
 
 | Method | Path (under `/api/v1`) | Body |
 |---|---|---|
-| GET | `/guilds`, `/status`, `/openapi.json` | |
+| GET | `/guilds`, `/live`, `/status`, `/openapi.json` | |
 | GET | `/guilds/{id}/channels`, `/player`, `/queue`, `/history` | |
 | POST | `/guilds/{id}/pause`, `/resume`, `/skip`, `/back`, `/stop`, `/shuffle`, `/clear` | |
 | POST | `/guilds/{id}/play` | `{"query": "...", "next": false, "channelId": "..."}` (only `query` is required) |
@@ -216,16 +216,23 @@ curl -H "Authorization: Bearer $API_TOKEN" -d '{"query":"daft punk","channelId":
 
 `/guilds` includes each server's `iconUrl` and the `voiceChannelId` the bot is in, `/channels` lists the voice channels the bot can see with `listeners`, `full` and `joinable`, and tracks in `/player` and `/queue` have an `artworkUrl`. `iconUrl`, `voiceChannelId` and `artworkUrl` can be `null`.
 
+`/live` lists one room per server with a current track, playing or paused: the track, its position, the voice channel and the `listeners` in it, each with `name`, `avatarUrl` and `deafened`. Bots are left out.
+
 Errors are `{"error": {"code": "...", "message": "..."}}`. The full schema is at `/api/v1/openapi.json`.
 
 ## Web control panel
 
-With `API_TOKEN` set, the bot also serves a control panel at `http://API_HOST:API_PORT/` (default <http://127.0.0.1:38417/>). Open it and enter the token.
+With `API_TOKEN` set, the bot also serves a control panel at `http://API_HOST:API_PORT/` (default <http://127.0.0.1:38417/>). Open it and enter the token. It has two views, and the address keeps the one you are in.
+
+- **Live:** a card for each server with music, with the cover, the track, its progress and who is listening. It refreshes every second while the page is visible. Open a card to control that server, or start music in a quiet one.
+- **Panel:** everything below.
+
+In the Panel view:
 
 - **Play:** pick a server and a voice channel, then search or paste a link. The bot joins the channel if it is not in voice yet; it never moves out of another one.
-- **Player:** previous, pause, skip, shuffle, loop, volume, autoplay, clear and stop, plus the full queue with a jump button per track.
+- **Player:** previous, pause, skip, shuffle, loop, volume, autoplay, clear and stop, plus the full queue with a jump button per track and the names of the people in the channel.
 - **Server and bot:** recently played songs, and the bot, Lavalink, plugin and poToken diagnostics of `/status`.
-- **Display:** English, Spanish, Turkish, Italian and Brazilian Portuguese, switchable on the page; light, dark or system theme. If the bot stops answering, the panel keeps the last known state and reconnects by itself.
+- **Display:** English, Spanish, Turkish, Italian and Brazilian Portuguese, switchable on the page; light, dark or system theme. If the bot stops answering, the panel keeps the last known state and reconnects by itself. Animations follow the reduced motion setting of your system.
 
 The panel sends the token only in the `Authorization` header. The browser keeps it for the current tab, or until you sign out if you choose "Remember me on this device".
 
@@ -238,7 +245,7 @@ With Docker Compose, uncomment these lines of the `bot` service in `docker-compo
       - "127.0.0.1:38417:38417"
 ```
 
-Keep the `127.0.0.1` prefix, which makes the port reachable only from the host. To use the panel from elsewhere, put a reverse proxy with TLS in front of it. The page itself (`/`, `/panel.css`, `/panel.js`) loads without the token and holds no data. Other paths outside `/api/v1` and `/mcp` answer 404 and do not count toward the lockout.
+Keep the `127.0.0.1` prefix, which makes the port reachable only from the host. To use the panel from elsewhere, put a reverse proxy with TLS in front of it. The page itself (`/`, `/panel.css`, `/panel.js`, `/live.js`, `/effects.js`, `/shared.js`) loads without the token and holds no data. Other paths outside `/api/v1` and `/mcp` answer 404 and do not count toward the lockout.
 
 ## MCP server and agent skill
 

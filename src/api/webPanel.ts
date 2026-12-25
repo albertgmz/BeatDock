@@ -14,7 +14,13 @@ export interface PanelFile {
 }
 
 const RAW: Record<Locale, Record<string, string>> = { en, es, tr, it, "pt-BR": ptBR };
-const SCRIPT = panelScript();
+// The macro runs while bundling and only takes constant arguments, so each script has its own call.
+const SCRIPTS = {
+  "/panel.js": panelScript("panel"),
+  "/live.js": panelScript("live"),
+  "/effects.js": panelScript("effects"),
+  "/shared.js": panelScript("shared"),
+};
 
 const CSP =
   "default-src 'none'; script-src 'self'; style-src 'self'; img-src https:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
@@ -47,7 +53,7 @@ export function panelFiles(locale: Locale): ReadonlyMap<string, PanelFile> {
   const files = new Map<string, PanelFile>();
   files.set("/", { body: renderPage(locale), type: "text/html; charset=utf-8" });
   files.set("/panel.css", { body: panelCss, type: "text/css; charset=utf-8" });
-  files.set("/panel.js", { body: SCRIPT, type: "text/javascript; charset=utf-8" });
+  for (const [path, body] of Object.entries(SCRIPTS)) files.set(path, { body, type: "text/javascript; charset=utf-8" });
   return files;
 }
 

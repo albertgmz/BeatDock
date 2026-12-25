@@ -52,7 +52,7 @@ describe("renderPage", () => {
     const html = renderPage("pt-BR");
     expect(html).toContain('<html lang="pt-BR">');
     expect(html).toContain('href="/panel.css"');
-    expect(html).toContain('src="/panel.js"');
+    expect(html).toContain('<script type="module" src="/panel.js">');
     const strings = embeddedStrings(html);
     expect(Object.keys(strings)).toEqual([...LOCALES]);
     for (const locale of LOCALES) {
@@ -78,7 +78,7 @@ describe("renderPage", () => {
 describe("panelFiles", () => {
   test("serves the page, styles and browser script", () => {
     const files = panelFiles("es");
-    expect([...files.keys()]).toEqual(["/", "/panel.css", "/panel.js"]);
+    expect([...files.keys()]).toEqual(["/", "/panel.css", "/panel.js", "/live.js", "/effects.js", "/shared.js"]);
     const page = files.get("/");
     const css = files.get("/panel.css");
     const script = files.get("/panel.js");
@@ -89,6 +89,14 @@ describe("panelFiles", () => {
     expect(css?.body.length ?? 0).toBeGreaterThan(100);
     expect(script?.body.length ?? 0).toBeGreaterThan(100);
     expect(script?.body).toContain("PANEL_TITLE");
+  });
+
+  test("every module a script imports is served next to it", () => {
+    const files = panelFiles("en");
+    const scripts = [...files].filter(([path]) => path.endsWith(".js"));
+    const imports = scripts.flatMap(([, file]) => new Bun.Transpiler({ loader: "js" }).scanImports(file.body));
+    expect(imports.length).toBeGreaterThan(0);
+    for (const { path } of imports) expect(files.has(path.replace("./", "/"))).toBe(true);
   });
 });
 
@@ -103,7 +111,7 @@ describe("panelResponse", () => {
       expect(response.headers.get("referrer-policy")).toBe("no-referrer");
       expect(response.headers.get("cache-control")).toBe("no-cache");
       expect(await response.text()).toBe(file.body);
-      expect(path).toMatch(/^\/(panel\.(css|js))?$/);
+      expect(path).toMatch(/^\/(panel\.(css|js)|(live|effects|shared)\.js)?$/);
     }
   });
 });

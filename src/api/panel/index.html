@@ -7,16 +7,22 @@
     <title>BeatDock</title>
     <link rel="stylesheet" href="/panel.css">
     <script id="panel-strings" type="application/json">__PANEL_STRINGS__</script>
-    <script src="/panel.js" defer></script>
+    <script type="module" src="/panel.js"></script>
   </head>
   <body>
-    <a class="skip-link" href="#main-content" data-i18n="PANEL_SKIP_TO_CONTENT"></a>
+    <canvas id="aurora" aria-hidden="true"></canvas>
+    <a id="skip-link" class="skip-link" href="#main-content" data-i18n="PANEL_SKIP_TO_CONTENT"></a>
     <div class="page">
       <header class="topbar">
         <div class="brand">
-          <span class="brand-mark" aria-hidden="true">♫</span>
-          <h1 data-i18n="PANEL_TITLE"></h1>
+          <span class="brand-mark" aria-hidden="true"><span class="eq"><b></b><b></b><b></b><b></b></span></span>
+          <h1 class="shiny">BeatDock</h1>
         </div>
+        <nav id="view-switch" class="pills" data-i18n-aria-label="PANEL_VIEW_LABEL" hidden>
+          <span class="pill-bg" aria-hidden="true"></span>
+          <a href="#live" data-i18n="PANEL_VIEW_LIVE"></a>
+          <a href="#panel" data-i18n="PANEL_VIEW_PANEL"></a>
+        </nav>
         <div class="topbar-controls">
           <span id="conn-badge" class="badge" data-state="online" hidden>
             <span class="status-dot" aria-hidden="true"></span>
@@ -24,7 +30,7 @@
           </span>
           <button id="refresh-btn" type="button" class="btn" data-i18n="PANEL_REFRESH"></button>
           <label class="control-group" for="language-select">
-            <span data-i18n="PANEL_LANGUAGE_LABEL"></span>
+            <span class="sr-only" data-i18n="PANEL_LANGUAGE_LABEL"></span>
             <select id="language-select">
               <option value="en">English</option>
               <option value="es">Español</option>
@@ -34,7 +40,7 @@
             </select>
           </label>
           <label class="control-group" for="theme-select">
-            <span data-i18n="PANEL_THEME_LABEL"></span>
+            <span class="sr-only" data-i18n="PANEL_THEME_LABEL"></span>
             <select id="theme-select">
               <option value="system" data-i18n="PANEL_THEME_SYSTEM"></option>
               <option value="light" data-i18n="PANEL_THEME_LIGHT"></option>
@@ -70,80 +76,96 @@
 
       <main id="app" class="stack" hidden>
         <section id="main-content" class="stats" tabindex="-1" aria-label="Overview" data-i18n-aria-label="PANEL_OVERVIEW_LABEL">
-          <div class="stat-card">
-            <span class="stat-label" data-i18n="PANEL_STAT_UPTIME"></span>
-            <strong id="stat-uptime" class="stat-value">—</strong>
+          <div class="stat-card fx">
+            <span class="stat-label" data-i18n="PANEL_STAT_LISTENING"></span>
+            <strong id="stat-listening" class="stat-value"></strong>
           </div>
-          <div class="stat-card">
-            <span class="stat-label" data-i18n="PANEL_STAT_PING"></span>
-            <strong id="stat-ping" class="stat-value">—</strong>
-          </div>
-          <div class="stat-card">
-            <span class="stat-label" data-i18n="PANEL_STAT_GUILDS"></span>
-            <strong id="stat-guilds" class="stat-value">—</strong>
-          </div>
-          <div class="stat-card">
+          <div class="stat-card fx">
             <span class="stat-label" data-i18n="PANEL_STAT_PLAYERS"></span>
-            <strong id="stat-players" class="stat-value">—</strong>
+            <strong id="stat-players" class="stat-value"></strong>
+          </div>
+          <div class="stat-card fx">
+            <span class="stat-label" data-i18n="PANEL_STAT_GUILDS"></span>
+            <strong id="stat-guilds" class="stat-value"></strong>
+          </div>
+          <div class="stat-card fx">
+            <span class="stat-label" data-i18n="PANEL_STAT_PING"></span>
+            <strong id="stat-ping" class="stat-value"></strong>
           </div>
         </section>
         <p id="last-updated" class="hint" hidden></p>
 
-        <section id="play-card" class="card" aria-labelledby="play-title">
-          <h2 id="play-title" data-i18n="PANEL_PLAY_TITLE"></h2>
-          <form id="play-form" autocomplete="off">
-            <div class="form-grid">
-              <div class="field">
-                <label for="guild-select" data-i18n="PANEL_GUILD_LABEL"></label>
-                <select id="guild-select"></select>
+        <div id="live-view" class="view">
+          <section class="stack-section" aria-labelledby="live-title">
+            <h2 id="live-title" class="section-title" tabindex="-1" data-i18n="PANEL_LIVE_TITLE"></h2>
+            <ul id="rooms" class="rooms"></ul>
+            <p id="live-empty" class="empty" data-i18n="PANEL_NO_PLAYERS" hidden></p>
+          </section>
+          <section id="quiet-section" class="stack-section" aria-labelledby="quiet-title" hidden>
+            <h2 id="quiet-title" class="section-title" data-i18n="PANEL_LIVE_QUIET"></h2>
+            <ul id="quiet-list" class="guild-list"></ul>
+          </section>
+        </div>
+
+        <div id="panel-view" class="view panel-grid" hidden>
+          <section class="stack-section" aria-labelledby="players-title">
+            <h2 id="players-title" tabindex="-1" class="section-title" data-i18n="PANEL_PLAYERS_TITLE"></h2>
+            <div id="players-list"></div>
+          </section>
+
+          <div class="panel-side">
+            <section id="play-card" class="card fx" aria-labelledby="play-title">
+              <h2 id="play-title" data-i18n="PANEL_PLAY_TITLE"></h2>
+              <form id="play-form" autocomplete="off">
+                <div class="form-grid">
+                  <div class="field">
+                    <label for="guild-select" data-i18n="PANEL_GUILD_LABEL"></label>
+                    <select id="guild-select"></select>
+                  </div>
+                  <div class="field">
+                    <label for="channel-select" data-i18n="PANEL_VOICE_LABEL"></label>
+                    <select id="channel-select"></select>
+                  </div>
+                  <div class="field field-wide">
+                    <label for="query-input" data-i18n="PANEL_QUERY_LABEL"></label>
+                    <input id="query-input" name="query" type="text" maxlength="500" data-i18n-placeholder="PANEL_QUERY_PLACEHOLDER" required>
+                  </div>
+                </div>
+                <div class="form-actions">
+                  <label class="checkbox" for="next-input">
+                    <input id="next-input" name="next" type="checkbox">
+                    <span data-i18n="PANEL_PLAY_NEXT"></span>
+                  </label>
+                  <button id="play-submit" type="submit" class="btn btn-primary" data-i18n="PANEL_PLAY_BUTTON"></button>
+                  <span id="channel-hint" class="hint"></span>
+                </div>
+              </form>
+            </section>
+
+            <section class="card fx" aria-labelledby="guilds-title">
+              <div class="section-head">
+                <h2 id="guilds-title" data-i18n="PANEL_GUILDS_TITLE"></h2>
+                <p class="hint" data-i18n="PANEL_GUILD_LIST_HINT"></p>
               </div>
-              <div class="field">
-                <label for="channel-select" data-i18n="PANEL_VOICE_LABEL"></label>
-                <select id="channel-select"></select>
+              <ul id="guild-list" class="guild-list"></ul>
+            </section>
+
+            <section class="card fx" aria-labelledby="history-title">
+              <div class="section-head">
+                <h2 id="history-title" data-i18n="PANEL_HISTORY_TITLE"></h2>
+                <p id="history-context" class="hint"></p>
               </div>
-              <div class="field field-wide">
-                <label for="query-input" data-i18n="PANEL_QUERY_LABEL"></label>
-                <input id="query-input" name="query" type="text" maxlength="500" data-i18n-placeholder="PANEL_QUERY_PLACEHOLDER" required>
+              <ol id="history-list" class="history-list"></ol>
+            </section>
+
+            <section class="card fx" aria-labelledby="diagnostics-title">
+              <div class="section-head">
+                <h2 id="diagnostics-title" data-i18n="PANEL_DIAGNOSTICS_TITLE"></h2>
               </div>
-            </div>
-            <div class="form-actions">
-              <label class="checkbox" for="next-input">
-                <input id="next-input" name="next" type="checkbox">
-                <span data-i18n="PANEL_PLAY_NEXT"></span>
-              </label>
-              <button id="play-submit" type="submit" class="btn btn-primary" data-i18n="PANEL_PLAY_BUTTON"></button>
-              <span id="channel-hint" class="hint"></span>
-            </div>
-          </form>
-        </section>
-
-        <section class="stack-section" aria-labelledby="players-title">
-          <h2 id="players-title" class="section-title" data-i18n="PANEL_PLAYERS_TITLE"></h2>
-          <div id="players-list"></div>
-        </section>
-
-        <section class="card" aria-labelledby="guilds-title">
-          <div class="section-head">
-            <h2 id="guilds-title" data-i18n="PANEL_GUILDS_TITLE"></h2>
-            <p class="hint" data-i18n="PANEL_GUILD_LIST_HINT"></p>
+              <div id="diagnostics" class="diag-grid"></div>
+            </section>
           </div>
-          <ul id="guild-list" class="guild-list"></ul>
-        </section>
-
-        <section class="card" aria-labelledby="history-title">
-          <div class="section-head">
-            <h2 id="history-title" data-i18n="PANEL_HISTORY_TITLE"></h2>
-            <p id="history-context" class="hint"></p>
-          </div>
-          <ol id="history-list" class="history-list"></ol>
-        </section>
-
-        <section class="card" aria-labelledby="diagnostics-title">
-          <div class="section-head">
-            <h2 id="diagnostics-title" data-i18n="PANEL_DIAGNOSTICS_TITLE"></h2>
-          </div>
-          <div id="diagnostics" class="diag-grid"></div>
-        </section>
+        </div>
       </main>
     </div>
   </body>

@@ -1,39 +1,43 @@
-// BeatDock web control panel browser script. Self-contained: no imports, embedded at build time, strict CSP.
+// BeatDock web control panel browser script, embedded at build time with the modules next to it. Strict CSP.
+import { buildEqualiser, countTo, followPill, movePill, revealTitle, splitTitle, startAurora, startPointerEffects } from "./effects.js";
+import {
+  buildAvatar,
+  buildCover,
+  buildRecord,
+  buildWash,
+  coverUrl,
+  createFeed,
+  createLiveView,
+  hearing,
+  type Listener,
+  type LiveView,
+  parseLive,
+  placeText,
+  type Room,
+} from "./live.js";
+import {
+  authorText,
+  buildGuildIcon,
+  clampVolume,
+  element,
+  formatDuration,
+  type GuildView,
+  isRecord,
+  type LoopMode,
+  numberOf,
+  parsePlayer,
+  parseTrack,
+  type PlayerView,
+  progressOf,
+  safeUrl,
+  titleText,
+  type TrackView,
+} from "./shared.js";
+
 type PanelLocale = "en" | "es" | "tr" | "it" | "pt-BR";
 type ThemeChoice = "system" | "light" | "dark";
-type LoopMode = "off" | "track" | "queue";
+type ViewName = "live" | "panel";
 type StorageArea = "local" | "session";
-
-interface TrackView {
-  title: string;
-  author: string | null;
-  uri: string | null;
-  source: string | null;
-  durationMs: number;
-  isStream: boolean;
-  requesterId: string | null;
-  artworkUrl: string | null;
-}
-
-interface PlayerView {
-  voiceChannelId: string | null;
-  playing: boolean;
-  paused: boolean;
-  volume: number;
-  loop: LoopMode;
-  autoplay: boolean;
-  positionMs: number;
-  track: TrackView | null;
-  queueLength: number;
-}
-
-interface GuildView {
-  id: string;
-  name: string;
-  playing: boolean;
-  iconUrl: string | null;
-  voiceChannelId: string | null;
-}
 
 interface ChannelView {
   id: string;
@@ -109,6 +113,7 @@ interface RequestOptions {
   method?: "GET" | "POST";
   body?: Record<string, unknown>;
   token?: string;
+  signal?: AbortSignal;
 }
 
 interface NoticeText {
@@ -141,6 +146,7 @@ interface PanelData {
 }
 
 const POLL_MS = 3000;
+const LIVE_POLL_MS = 1000;
 const VOLUME_DEBOUNCE_MS = 400;
 const TOKEN_KEY = "beatdock.panel.token";
 const REMEMBER_KEY = "beatdock.panel.remember";
@@ -189,6 +195,8 @@ const state = {
   selectedGuildId: null as string | null,
   selectedChannels: new Map<string, string>(),
   lastUpdated: null as number | null,
+  rooms: null as Room[] | null,
+  roomsFetchedAt: 0,
 };
 
 const playerFetchedAt = new Map<string, number>();
@@ -206,22 +214,23 @@ let notice: Notice | null = null;
 let sessionEpoch = 0;
 let refreshSeq = 0;
 let pollTimer: number | undefined;
+let liveTimer: number | undefined;
 let pollBusy = false;
 let playInFlight = false;
 let signInBusy = false;
 let confirmStopGuild: string | null = null;
+let view: ViewName = "live";
+let liveView: LiveView | null = null;
+let recolorAurora = (): void => {};
+// The player to focus once its card is on the page.
+let awaitedPlayer: string | null = null;
+
+const liveFeed = createFeed((signal) => apiRequest("/api/v1/live", { signal }), receiveLive);
 
 function byId<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id);
   if (!node) throw new Error(`Missing #${id}`);
   return node as T;
-}
-
-function element<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
 }
 
 function actionButton(label: string, focusKey: string, onClick: () => void, className = "btn"): HTMLButtonElement {
@@ -230,18 +239,6 @@ function actionButton(label: string, focusKey: string, onClick: () => void, clas
   button.dataset.focusKey = focusKey;
   button.addEventListener("click", onClick);
   return button;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function numberOf(value: unknown, fallback = 0): number {
-  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
-}
-
-function clampVolume(value: number): number {
-  return Math.max(0, Math.min(100, Math.trunc(value)));
 }
 
 function t(key: string, ...args: (string | number)[]): string {
@@ -337,27 +334,6 @@ function matches<T extends string>(value: string | null, allowed: readonly T[]):
   return value !== null && allowed.some((item) => item === value);
 }
 
-function safeUrl(value: string | null | undefined, httpsOnly: boolean): string | null {
-  if (!value || !URL.canParse(value)) return null;
-  const url = new URL(value);
-  if (url.protocol === "https:") return url.href;
-  return !httpsOnly && url.protocol === "http:" ? url.href : null;
-}
-
-function parseTrack(value: unknown): TrackView | null {
-  if (!isRecord(value) || typeof value.title !== "string") return null;
-  return {
-    title: value.title,
-    author: typeof value.author === "string" ? value.author : null,
-    uri: typeof value.uri === "string" ? value.uri : null,
-    source: typeof value.source === "string" ? value.source : null,
-    durationMs: Math.max(0, numberOf(value.durationMs)),
-    isStream: value.isStream === true,
-    requesterId: typeof value.requesterId === "string" ? value.requesterId : null,
-    artworkUrl: typeof value.artworkUrl === "string" ? value.artworkUrl : null,
-  };
-}
-
 function parseGuilds(data: unknown): GuildView[] | null {
   if (!isRecord(data) || !Array.isArray(data.guilds)) return null;
   const guilds: GuildView[] = [];
@@ -393,25 +369,6 @@ function parseChannels(data: unknown): ChannelView[] | null {
     if (channel) channels.push(channel);
   }
   return channels;
-}
-
-function parsePlayer(data: unknown): PlayerView | null {
-  if (!isRecord(data)) return null;
-  if (data.player === null || data.player === undefined) return null;
-  if (!isRecord(data.player)) return null;
-  const player = data.player;
-  const loop: LoopMode = player.loop === "track" || player.loop === "queue" ? player.loop : "off";
-  return {
-    voiceChannelId: typeof player.voiceChannelId === "string" ? player.voiceChannelId : null,
-    playing: player.playing === true,
-    paused: player.paused === true,
-    volume: clampVolume(numberOf(player.volume, 100)),
-    loop,
-    autoplay: player.autoplay === true,
-    positionMs: Math.max(0, numberOf(player.positionMs)),
-    track: parseTrack(player.track),
-    queueLength: Math.max(0, Math.floor(numberOf(player.queueLength))),
-  };
 }
 
 function parseQueue(data: unknown): TrackView[] | null {
@@ -515,17 +472,6 @@ function parseStatus(data: unknown): StatusView | null {
     lavalink,
     poToken: parsePot(data.poToken),
   };
-}
-
-function formatDuration(ms: number): string {
-  if (!Number.isFinite(ms) || ms < 0) return "0:00";
-  const total = Math.floor(ms / 1000);
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const seconds = total % 60;
-  const ss = String(seconds).padStart(2, "0");
-  if (hours > 0) return `${hours}:${String(minutes).padStart(2, "0")}:${ss}`;
-  return `${minutes}:${ss}`;
 }
 
 function formatUptime(ms: number): string {
@@ -634,10 +580,9 @@ function swapChildren(container: HTMLElement, nodes: Node[]): void {
 
 function renderHeader(): void {
   const status = state.status;
-  byId<HTMLElement>("stat-uptime").textContent = status ? formatUptime(status.uptimeMs) : "—";
-  byId<HTMLElement>("stat-ping").textContent = status ? formatPing(status.pingMs) : "—";
-  byId<HTMLElement>("stat-guilds").textContent = status ? String(status.guilds) : String(state.guilds.length);
-  byId<HTMLElement>("stat-players").textContent = status ? String(status.activePlayers) : String(state.players.size);
+  countTo(byId<HTMLElement>("stat-players"), status ? status.activePlayers : null, String);
+  countTo(byId<HTMLElement>("stat-guilds"), status ? status.guilds : null, String);
+  countTo(byId<HTMLElement>("stat-ping"), status ? Math.round(status.pingMs) : null, formatPing);
   const updated = byId<HTMLElement>("last-updated");
   updated.hidden = state.lastUpdated === null;
   updated.textContent = state.lastUpdated === null ? "" : t("PANEL_UPDATED_AT", formatTime(state.lastUpdated));
@@ -647,10 +592,50 @@ function renderHeader(): void {
   byId<HTMLSpanElement>("conn-text").textContent = token === null ? "" : t(offline ? "PANEL_OFFLINE_SHORT" : "PANEL_CONNECTED");
 }
 
+function renderListening(): void {
+  const total = state.rooms?.reduce((sum, room) => sum + hearing(room).length, 0) ?? null;
+  countTo(byId<HTMLElement>("stat-listening"), total, String);
+}
+
+function renderLive(): void {
+  liveView?.render(state.rooms, state.roomsFetchedAt, state.guilds);
+  renderListening();
+}
+
+function renderView(): void {
+  byId<HTMLElement>("live-view").hidden = view !== "live";
+  byId<HTMLElement>("panel-view").hidden = view !== "panel";
+  for (const link of document.querySelectorAll<HTMLAnchorElement>("#view-switch a")) {
+    if (link.hash === `#${view}`) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  movePill(byId<HTMLElement>("view-switch"));
+}
+
+function showView(next: ViewName): void {
+  if (next === view) return;
+  view = next;
+  renderView();
+  window.scrollTo(0, 0);
+  pollLive();
+}
+
+// Any other hash, such as one typed by hand, keeps the current view.
+function readView(): void {
+  const hash = window.location.hash.slice(1);
+  if (hash === "" || matches(hash, ["live", "panel"])) showView(hash === "panel" ? "panel" : "live");
+}
+
+function openView(next: ViewName): void {
+  window.location.hash = next;
+  showView(next);
+}
+
 function renderAuthVisibility(): void {
   const signedIn = token !== null;
   byId<HTMLElement>("sign-in-card").hidden = signedIn;
   byId<HTMLElement>("app").hidden = !signedIn;
+  byId<HTMLElement>("view-switch").hidden = !signedIn;
   byId<HTMLButtonElement>("sign-out-btn").hidden = !signedIn;
   byId<HTMLButtonElement>("refresh-btn").disabled = !signedIn;
   byId<HTMLDivElement>("offline-banner").hidden = !signedIn || !offline;
@@ -658,6 +643,7 @@ function renderAuthVisibility(): void {
 
 function renderAll(): void {
   renderHeader();
+  renderLive();
   renderPlayForm();
   renderPlayers();
   renderGuildList();
@@ -804,12 +790,8 @@ function renderPlayForm(): void {
   updateChannelSelect();
 }
 
-function authorText(author: string | null): string {
-  return author && author.trim().length > 0 ? author : t("PANEL_UNKNOWN_ARTIST");
-}
-
 function buildTrackTitle(track: { title: string; uri: string | null }, className: string, focusKey?: string): HTMLElement {
-  const label = track.title.length > 0 ? track.title : t("PANEL_UNKNOWN_TITLE");
+  const label = titleText(track.title, t);
   const url = safeUrl(track.uri, false);
   if (!url) return element("span", className, label);
   const link = element("a", className, label);
@@ -818,21 +800,6 @@ function buildTrackTitle(track: { title: string; uri: string | null }, className
   link.rel = "noopener noreferrer";
   if (focusKey) link.dataset.focusKey = focusKey;
   return link;
-}
-
-function buildArtwork(track: TrackView | null): HTMLElement {
-  const url = safeUrl(track?.artworkUrl, true);
-  if (url) {
-    const image = element("img", "player-artwork");
-    image.src = url;
-    image.alt = "";
-    image.loading = "lazy";
-    image.referrerPolicy = "no-referrer";
-    return image;
-  }
-  const placeholder = element("div", "player-artwork-placeholder", "♫");
-  placeholder.setAttribute("aria-hidden", "true");
-  return placeholder;
 }
 
 function buildChips(player: PlayerView, track: TrackView | null): HTMLDivElement {
@@ -848,7 +815,7 @@ function buildProgress(player: PlayerView, track: TrackView | null): HTMLElement
   if (!track || track.isStream || track.durationMs <= 0) return null;
   const row = element("div", "progress-row");
   const progress = element("progress", "progress-bar");
-  const position = Math.min(track.durationMs, Math.max(0, player.positionMs));
+  const position = Math.min(track.durationMs, player.positionMs);
   progress.max = track.durationMs;
   progress.value = position;
   progress.setAttribute("aria-label", t("PANEL_PROGRESS_LABEL"));
@@ -859,22 +826,42 @@ function buildProgress(player: PlayerView, track: TrackView | null): HTMLElement
   return row;
 }
 
-function buildPlayerHeader(guild: GuildView, player: PlayerView): HTMLElement {
-  const header = element("div", "player-header");
-  const track = player.track;
-  const main = element("div", "player-main");
-  const heading = element("h3", "player-guild", guild.name);
+function roomOf(guildId: string): Room | undefined {
+  return state.rooms?.find((room) => room.guildId === guildId);
+}
+
+function buildPlayerHeading(guild: GuildView): HTMLElement {
+  const room = roomOf(guild.id);
+  const heading = element("h3", "where");
   heading.id = `player-title-${guild.id}`;
-  main.append(heading);
-  if (track) {
-    main.append(buildTrackTitle(track, "track-title", `player:${guild.id}:track`), element("span", "track-author", authorText(track.author)), buildChips(player, track));
-    const progress = buildProgress(player, track);
-    if (progress) main.append(progress);
-  } else {
-    main.append(element("span", "track-title", t("PANEL_NOTHING_LOADED")), buildChips(player, null));
-  }
-  header.append(buildArtwork(track), main);
-  return header;
+  heading.tabIndex = -1;
+  heading.dataset.focusKey = `player:${guild.id}:heading`;
+  heading.append(buildEqualiser(), element("span", "place", room ? placeText(room) : guild.name));
+  return heading;
+}
+
+function buildPlayerTitle(guildId: string, track: TrackView | null): HTMLElement {
+  if (!track) return element("span", "track-title", t("PANEL_NOTHING_LOADED"));
+  const title = buildTrackTitle(track, "track-title", `player:${guildId}:track`);
+  splitTitle(title, titleText(track.title, t));
+  return title;
+}
+
+function buildPerson(listener: Listener): HTMLLIElement {
+  const item = element("li", listener.deaf ? "person deafened" : "person");
+  item.append(buildAvatar(listener), element("span", "person-name", listener.name));
+  if (listener.deaf) item.append(element("span", "person-note", t("PANEL_DEAFENED")));
+  return item;
+}
+
+function buildListeners(guildId: string): HTMLElement | null {
+  const room = roomOf(guildId);
+  if (!room) return null;
+  const block = element("div", "listeners");
+  const list = element("ul", "person-list");
+  list.append(...room.listeners.map(buildPerson));
+  block.append(element("h4", undefined, t("PANEL_LISTENERS_TITLE", hearing(room).length)), list);
+  return block;
 }
 
 function nextLoopMode(mode: LoopMode): LoopMode {
@@ -897,7 +884,7 @@ function buildControls(guild: GuildView, player: PlayerView): HTMLElement {
   }, "btn btn-danger");
   wrap.append(
     actionButton(t("PANEL_BUTTON_BACK"), `player:${id}:back`, run("back")),
-    actionButton(t(player.paused ? "PANEL_BUTTON_RESUME" : "PANEL_BUTTON_PAUSE"), `player:${id}:pause`, run(player.paused ? "resume" : "pause")),
+    actionButton(t(player.paused ? "PANEL_BUTTON_RESUME" : "PANEL_BUTTON_PAUSE"), `player:${id}:pause`, run(player.paused ? "resume" : "pause"), "btn btn-primary"),
     actionButton(t("PANEL_BUTTON_SKIP"), `player:${id}:skip`, run("skip")),
     actionButton(t("PANEL_BUTTON_SHUFFLE"), `player:${id}:shuffle`, run("shuffle")),
     actionButton(loopLabel, `player:${id}:loop`, run("loop", { mode: nextLoopMode(player.loop) })),
@@ -971,13 +958,13 @@ function buildConfirmBox(guild: GuildView): HTMLElement | null {
 function buildQueueItem(guildId: string, track: TrackView, index: number): HTMLLIElement {
   const item = element("li", "queue-item");
   const meta = element("div", "queue-meta");
-  meta.append(buildTrackTitle(track, "queue-title", `queue:${guildId}:${index}:title`), element("span", "queue-author", authorText(track.author)));
+  meta.append(buildTrackTitle(track, "queue-title", `queue:${guildId}:${index}:title`), element("span", "queue-author", authorText(track.author, t)));
   const duration = element("span", "queue-duration", track.isStream ? t("PANEL_LIVE") : formatDuration(track.durationMs));
   const jump = actionButton(t("PANEL_BUTTON_JUMP"), `queue:${guildId}:${index}`, () => {
     void performAction(guildId, "jump", { index });
   });
   jump.setAttribute("aria-label", t("PANEL_JUMP_LABEL", index + 1));
-  item.append(element("span", "queue-index", t("PANEL_QUEUE_INDEX", index + 1)), meta, duration, jump);
+  item.append(element("span", "queue-index", t("PANEL_QUEUE_INDEX", index + 1)), buildCover(coverUrl(track), "queue-cover"), meta, duration, jump);
   return item;
 }
 
@@ -994,14 +981,38 @@ function buildQueue(guildId: string, tracks: TrackView[]): HTMLElement {
   return block;
 }
 
-function buildPlayerCard(guild: GuildView, player: PlayerView, queue: TrackView[]): HTMLElement {
-  const card = element("article", "player-card");
+// Keeps the place of a section that is not shown now, so the ones after it stay the same nodes.
+function sectionOrGap(section: HTMLElement | null): HTMLElement {
+  if (section) return section;
+  const gap = element("div");
+  gap.hidden = true;
+  return gap;
+}
+
+function playerSections(guild: GuildView, player: PlayerView): HTMLElement[] {
+  const track = player.track;
+  const cover = coverUrl(track);
+  return [
+    sectionOrGap(buildWash(cover)),
+    buildPlayerHeading(guild),
+    buildRecord(cover),
+    buildPlayerTitle(guild.id, track),
+    sectionOrGap(track ? element("span", "track-author", authorText(track.author, t)) : null),
+    buildChips(player, track),
+    sectionOrGap(buildProgress(player, track)),
+    buildControls(guild, player),
+    buildVolumeControl(guild, player),
+    sectionOrGap(buildListeners(guild.id)),
+    sectionOrGap(buildConfirmBox(guild)),
+    buildQueue(guild.id, state.queues.get(guild.id) ?? []),
+  ];
+}
+
+function buildPlayerCard(guild: GuildView, sections: HTMLElement[]): HTMLElement {
+  const card = element("article", "player-card fx");
   card.dataset.guildId = guild.id;
   card.setAttribute("aria-labelledby", `player-title-${guild.id}`);
-  card.append(buildPlayerHeader(guild, player), buildControls(guild, player), buildVolumeControl(guild, player));
-  const confirm = buildConfirmBox(guild);
-  if (confirm) card.append(confirm);
-  card.append(buildQueue(guild.id, queue));
+  card.append(...sections);
   return card;
 }
 
@@ -1018,11 +1029,20 @@ function patchPlayerCard(card: HTMLElement, fresh: HTMLElement): void {
   if (list && list.scrollTop !== scrollTop) list.scrollTop = scrollTop;
 }
 
-function playerCard(container: HTMLElement, guild: GuildView, player: PlayerView): HTMLElement {
-  const fresh = buildPlayerCard(guild, player, state.queues.get(guild.id) ?? []);
-  const card = [...container.querySelectorAll<HTMLElement>(".player-card")].find((node) => node.dataset.guildId === guild.id);
-  if (!card) return fresh;
-  patchPlayerCard(card, fresh);
+function findPlayerCard(guildId: string): HTMLElement | undefined {
+  const cards = byId<HTMLElement>("players-list").querySelectorAll<HTMLElement>(".player-card");
+  return [...cards].find((node) => node.dataset.guildId === guildId);
+}
+
+function playerCard(guild: GuildView, player: PlayerView): HTMLElement {
+  const fresh = buildPlayerCard(guild, playerSections(guild, player));
+  const old = findPlayerCard(guild.id);
+  const oldTitle = old?.querySelector(".track-title");
+  if (old) patchPlayerCard(old, fresh);
+  const card = old ?? fresh;
+  card.dataset.paused = String(player.paused || !player.playing);
+  const title = card.querySelector<HTMLElement>(".track-title");
+  if (title && title !== oldTitle) revealTitle(title);
   return card;
 }
 
@@ -1030,8 +1050,30 @@ function focusAfterRemoval(container: HTMLElement, guildId: string): void {
   restoreFocus(container, `player:${guildId}:stop`);
   if (container.contains(document.activeElement)) return;
   const heading = byId<HTMLElement>("players-title");
-  heading.tabIndex = -1;
   heading.focus({ preventScroll: true });
+}
+
+function focusPlayer(guildId: string): boolean {
+  const card = findPlayerCard(guildId);
+  if (!card) return false;
+  card.scrollIntoView({ block: "start" });
+  card.querySelector<HTMLElement>(".where")?.focus({ preventScroll: true });
+  return true;
+}
+
+function focusAwaitedPlayer(): void {
+  if (awaitedPlayer === null) return;
+  const waiting = document.activeElement === byId<HTMLElement>("players-title");
+  if (!waiting || focusPlayer(awaitedPlayer)) awaitedPlayer = null;
+}
+
+function openPlayer(guildId: string): void {
+  openView("panel");
+  if (state.selectedGuildId === guildId) void refresh();
+  else selectGuild(guildId);
+  if (focusPlayer(guildId)) return;
+  awaitedPlayer = guildId;
+  byId<HTMLElement>("players-title").focus();
 }
 
 function renderPlayers(): void {
@@ -1041,29 +1083,19 @@ function renderPlayers(): void {
   const nodes: Node[] = [];
   for (const guild of state.guilds) {
     const player = state.players.get(guild.id);
-    if (player) nodes.push(playerCard(container, guild, player));
+    if (player) nodes.push(playerCard(guild, player));
   }
   if (nodes.length === 0) nodes.push(element("p", "empty", t("PANEL_NO_PLAYERS")));
   swapChildren(container, nodes);
   if (focusedGuild && !container.contains(document.activeElement)) focusAfterRemoval(container, focusedGuild);
-}
-
-function progressSnapshot(guildId: string, now: number): { position: number; duration: number } | null {
-  const player = state.players.get(guildId);
-  const track = player?.track;
-  if (!player || !track || track.isStream || track.durationMs <= 0) return null;
-  const fetchedAt = playerFetchedAt.get(guildId) ?? now;
-  const elapsed = player.playing && !player.paused ? Math.max(0, now - fetchedAt) : 0;
-  return {
-    position: Math.min(track.durationMs, Math.max(0, player.positionMs + elapsed)),
-    duration: track.durationMs,
-  };
+  focusAwaitedPlayer();
 }
 
 function updateCardProgress(card: HTMLElement, now: number): void {
   const guildId = card.dataset.guildId;
   if (!guildId) return;
-  const snapshot = progressSnapshot(guildId, now);
+  const player = state.players.get(guildId);
+  const snapshot = player && progressOf(player, now - (playerFetchedAt.get(guildId) ?? now));
   if (!snapshot) return;
   const progress = card.querySelector<HTMLProgressElement>(".progress-bar");
   const time = card.querySelector<HTMLElement>(".progress-time");
@@ -1076,20 +1108,7 @@ function updateCardProgress(card: HTMLElement, now: number): void {
 function tickProgress(): void {
   const now = Date.now();
   for (const card of document.querySelectorAll<HTMLElement>(".player-card")) updateCardProgress(card, now);
-}
-
-function buildGuildIcon(guild: GuildView): HTMLElement {
-  const url = safeUrl(guild.iconUrl, true);
-  if (url) {
-    const image = element("img", "guild-icon");
-    image.src = url;
-    image.alt = "";
-    image.loading = "lazy";
-    image.referrerPolicy = "no-referrer";
-    return image;
-  }
-  const initial = guild.name.trim().charAt(0).toUpperCase() || "♪";
-  return element("div", "guild-icon", initial);
+  liveView?.tick(now);
 }
 
 function buildGuildItem(guild: GuildView): HTMLLIElement {
@@ -1117,7 +1136,7 @@ function renderGuildList(): void {
 function buildHistoryItem(entry: HistoryEntry, index: number): HTMLLIElement {
   const item = element("li", "history-item");
   const main = element("div", "history-main");
-  main.append(buildTrackTitle(entry, "queue-title", `history:${index}:title`), element("span", "track-author", authorText(entry.author)));
+  main.append(buildTrackTitle(entry, "queue-title", `history:${index}:title`), element("span", "track-author", authorText(entry.author, t)));
   const meta = element("div", "history-meta");
   meta.append(element("span", undefined, t("PANEL_PLAYED_AT", formatDateTime(entry.playedAt))));
   if (entry.source) meta.append(element("span", "chip", entry.source));
@@ -1268,7 +1287,7 @@ async function apiRequest(path: string, options: RequestOptions = {}): Promise<F
   const headers = requestHeaders(activeToken, bodyText !== undefined);
   let response: Response;
   try {
-    response = await fetch(path, { method: options.method ?? "GET", headers, body: bodyText, cache: "no-store" });
+    response = await fetch(path, { method: options.method ?? "GET", headers, body: bodyText, cache: "no-store", signal: options.signal });
   } catch {
     return { ok: false, status: 0, code: "UNREACHABLE" };
   }
@@ -1430,6 +1449,7 @@ function handleRefreshFailure(result: FetchResult): void {
 
 async function refresh(): Promise<void> {
   if (!token || stopped) return;
+  pollLive();
   const guard: RefreshGuard = { seq: ++refreshSeq, epoch: sessionEpoch };
   const outcome = await loadPanelData(guard);
   if (!isCurrent(guard)) return;
@@ -1438,6 +1458,22 @@ async function refresh(): Promise<void> {
     return;
   }
   if (outcome.kind === "ok") applyRefresh(outcome.value);
+}
+
+function receiveLive(result: FetchResult): void {
+  const rooms = result.ok ? parseLive(result.data) : null;
+  if (!rooms) {
+    handleRefreshFailure(result.ok ? malformedResult() : result);
+    return;
+  }
+  state.rooms = rooms;
+  state.roomsFetchedAt = Date.now();
+  renderLive();
+  if (view === "panel") renderPlayers();
+}
+
+function pollLive(): void {
+  if (document.visibilityState === "visible" && token && !stopped) void liveFeed.poll();
 }
 
 function startPolling(): void {
@@ -1449,13 +1485,16 @@ function startPolling(): void {
       pollBusy = false;
     });
   }, POLL_MS);
+  liveTimer = window.setInterval(() => {
+    if (view === "live") pollLive();
+  }, LIVE_POLL_MS);
 }
 
 function stopPolling(): void {
-  if (pollTimer !== undefined) {
-    window.clearInterval(pollTimer);
-    pollTimer = undefined;
-  }
+  window.clearInterval(pollTimer);
+  window.clearInterval(liveTimer);
+  pollTimer = undefined;
+  liveFeed.cancel();
   pollBusy = false;
 }
 
@@ -1509,6 +1548,8 @@ function resetState(): void {
   state.selectedGuildId = null;
   state.selectedChannels = new Map();
   state.lastUpdated = null;
+  state.rooms = null;
+  awaitedPlayer = null;
   playerFetchedAt.clear();
   volumeDrafts.clear();
   for (const timer of volumeTimers.values()) window.clearTimeout(timer);
@@ -1647,6 +1688,7 @@ function handleThemeChange(event: Event): void {
   theme = target.value;
   storageSet("local", THEME_KEY, theme);
   applyTheme();
+  recolorAurora();
 }
 
 function manualRefresh(): void {
@@ -1674,8 +1716,35 @@ function bindStaticEvents(): void {
   byId<HTMLButtonElement>("sign-out-btn").addEventListener("click", () => {
     endSession({ tone: "info", text: noticeKey("PANEL_SIGNED_OUT") });
   });
+  // A plain jump would replace the view kept in the address.
+  byId<HTMLAnchorElement>("skip-link").addEventListener("click", (event) => {
+    event.preventDefault();
+    byId<HTMLElement>(token ? "main-content" : "token-input").focus();
+  });
+  window.addEventListener("hashchange", readView);
   document.addEventListener("visibilitychange", onVisibilityChange);
   window.setInterval(tickProgress, 1000);
+}
+
+function startDecoration(): void {
+  followPill(byId<HTMLElement>("view-switch"));
+  startPointerEffects();
+  recolorAurora = startAurora(byId<HTMLCanvasElement>("aurora"));
+}
+
+function createLive(): LiveView {
+  const nodes = {
+    title: byId<HTMLElement>("live-title"),
+    rooms: byId<HTMLElement>("rooms"),
+    empty: byId<HTMLElement>("live-empty"),
+    quietSection: byId<HTMLElement>("quiet-section"),
+    quiet: byId<HTMLElement>("quiet-list"),
+  };
+  const onPlay = (guildId: string): void => {
+    openView("panel");
+    focusPlayFor(guildId);
+  };
+  return createLiveView(nodes, { t, onOpen: openPlayer, onPlay });
 }
 
 function bootstrap(): void {
@@ -1688,9 +1757,13 @@ function bootstrap(): void {
   token = loadStoredToken();
   const remember = byId<HTMLInputElement>("remember-input");
   remember.checked = storageGet("local", REMEMBER_KEY) === "1" || storageGet("local", TOKEN_KEY) !== null;
+  liveView = createLive();
   bindStaticEvents();
   applyStaticI18n();
   renderAll();
+  readView();
+  renderView();
+  startDecoration();
   if (token) {
     startPolling();
     void refresh();
