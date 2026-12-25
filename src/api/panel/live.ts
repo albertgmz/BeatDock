@@ -1,14 +1,13 @@
 // The Live view: what every server is playing right now, and who is listening.
-import { buildEqualiser, revealTitle, splitTitle, tilt } from "./effects.js";
+import { byId, type Card, coverUrl, setText, showCover, showFaces, showTitle, syncCards } from "./dom.js";
+import { buildEqualiser, countTo, tilt } from "./effects.js";
+import { formatRoute } from "./route.js";
 import {
   authorText,
-  buildGuildIcon,
   element,
   formatDuration,
-  type GuildView,
   isRecord,
   parsePlayer,
-  picture,
   type PlayerView,
   progressOf,
   safeUrl,
@@ -103,244 +102,119 @@ export function createFeed<T>(load: (signal: AbortSignal) => Promise<T>, receive
   };
 }
 
-export function coverUrl(track: TrackView | null): string | null {
-  return safeUrl(track?.artworkUrl, true);
-}
-
-export function buildWash(url: string | null): HTMLImageElement | null {
-  return picture(url, "wash");
-}
-
-// The cover lies over a note, which stays visible when there is no cover or it does not load.
-export function buildCover(url: string | null, className: string): HTMLElement {
-  const cover = element("span", className, "♫");
-  cover.ariaHidden = "true";
-  cover.append(picture(url) ?? "");
-  return cover;
-}
-
-export function buildRecord(url: string | null): HTMLElement {
-  const record = element("span", "disc");
-  record.ariaHidden = "true";
-  const vinyl = element("span", "vinyl");
-  vinyl.append(picture(url) ?? "");
-  record.append(buildCover(url, "sleeve"), vinyl);
-  return record;
-}
-
-export function buildAvatar(listener: Listener): HTMLElement {
-  const face = element("span", "avatar", listener.name.trim().charAt(0).toUpperCase());
-  face.ariaHidden = "true";
-  face.append(picture(listener.avatarUrl) ?? "");
-  return face;
-}
-
-function setText(node: HTMLElement, text: string): void {
-  if (node.textContent !== text) node.textContent = text;
-}
-
-interface Card<T> {
-  node: HTMLElement;
-  update(value: T): void;
-}
-
-// Cards stay in the page and are updated in place, so a poll never takes the focus or restarts an animation.
-function syncCards<T extends { key: string }, C extends Card<T>>(list: HTMLElement, cards: Map<string, C>, values: T[], build: (key: string) => C): void {
-  const keys = new Set(values.map((value) => value.key));
-  for (const [key, card] of cards) {
-    if (keys.has(key)) continue;
-    card.node.remove();
-    cards.delete(key);
-  }
-  values.forEach((value, index) => {
-    const card = cards.get(value.key) ?? build(value.key);
-    cards.set(value.key, card);
-    card.update(value);
-    const current = list.children[index] ?? null;
-    if (current !== card.node) list.insertBefore(card.node, current);
-  });
-}
-
-interface RoomEntry {
+interface TileEntry {
   key: string;
   room: Room;
   fetchedAt: number;
 }
 
-interface RoomCard extends Card<RoomEntry> {
+interface Tile extends Card<TileEntry> {
   tick(now: number): void;
 }
 
-function roomParts() {
+function tileParts() {
   const parts = {
-    art: element("span", "art"),
-    place: element("span", "place"),
-    paused: element("span", "chip chip-paused"),
-    title: element("span", "room-title"),
-    author: element("span", "track-author"),
-    bar: element("span", "bar"),
+    art: element("span", "cover tile-art"),
+    place: element("span"),
+    paused: element("span", "chip"),
+    title: element("span", "tile-title"),
+    author: element("span", "tile-author"),
     faces: element("span", "faces"),
     count: element("span"),
-    time: element("span", "room-time"),
+    time: element("span", "tile-time"),
+    bar: element("span", "bar"),
   };
+  parts.art.ariaHidden = "true";
+  parts.faces.ariaHidden = "true";
+  parts.author.dir = "auto";
   parts.bar.append(element("i"));
   return parts;
 }
 
-type RoomParts = ReturnType<typeof roomParts>;
+type TileParts = ReturnType<typeof tileParts>;
 
-function buildRoomButton(parts: RoomParts, onOpen: () => void): HTMLButtonElement {
-  const button = element("button", "room");
-  button.type = "button";
-  button.addEventListener("click", onOpen);
-  const where = element("span", "where");
+function buildTileLink(parts: TileParts): HTMLAnchorElement {
+  const where = element("span", "tile-where");
   where.append(buildEqualiser(), parts.place, parts.paused);
-  const words = element("span", "room-words");
-  words.append(parts.title, parts.author);
-  const people = element("span", "people");
-  people.append(parts.faces, parts.count);
-  const foot = element("span", "foot");
-  foot.append(people, parts.time);
-  button.append(parts.art, where, words, parts.bar, foot);
-  return button;
+  const foot = element("span", "tile-foot");
+  foot.append(parts.faces, parts.count, parts.time);
+  const words = element("span", "tile-words");
+  words.append(where, parts.title, parts.author, foot, parts.bar);
+  const link = element("a", "tile");
+  link.append(parts.art, words);
+  return link;
 }
 
-function showTime({ bar, time }: RoomParts, { room, fetchedAt }: RoomEntry, now: number): void {
+function showTime({ bar, time }: TileParts, { room, fetchedAt }: TileEntry, now: number, t: Translate): void {
   const progress = progressOf(room.player, now - fetchedAt);
+  const live = room.player.track.isStream;
   bar.hidden = !progress;
-  time.hidden = !progress && !room.player.track.isStream;
-  if (!progress) return;
-  bar.style.setProperty("--p", String(progress.position / progress.duration));
-  setText(time, `${formatDuration(progress.position)} / ${formatDuration(progress.duration)}`);
+  time.className = live ? "chip chip-live" : "tile-time";
+  if (progress) bar.style.setProperty("--p", String(progress.position / progress.duration));
+  if (live) setText(time, t("PANEL_LIVE"));
+  else setText(time, progress ? `${formatDuration(progress.position)} / ${formatDuration(progress.duration)}` : "");
 }
 
-function showTrack(parts: RoomParts, { track }: Room["player"], t: Translate): void {
-  const cover = coverUrl(track);
-  if (parts.art.dataset.cover !== (cover ?? "")) {
-    parts.art.dataset.cover = cover ?? "";
-    parts.art.replaceChildren(buildWash(cover) ?? "", buildRecord(cover));
-  }
-  const title = titleText(track.title, t);
-  if (parts.title.dataset.title !== title) {
-    parts.title.dataset.title = title;
-    splitTitle(parts.title, title);
-    revealTitle(parts.title);
-  }
-  setText(parts.author, authorText(track.author, t));
-  parts.time.className = track.isStream ? "chip chip-live" : "room-time";
-  if (track.isStream) setText(parts.time, t("PANEL_LIVE"));
-}
-
-function showPeople(parts: RoomParts, listeners: Listener[], t: Translate): void {
-  const shown = listeners.slice(0, MAX_FACES);
-  const faces = JSON.stringify(shown);
-  if (parts.faces.dataset.faces !== faces) {
-    parts.faces.dataset.faces = faces;
-    parts.faces.replaceChildren(...shown.map(buildAvatar));
-  }
-  setText(parts.count, t("PANEL_LISTENING_COUNT", listeners.length));
-}
-
-function buildRoomCard(guildId: string, handlers: LiveHandlers): RoomCard {
-  const { t } = handlers;
-  const parts = roomParts();
-  const button = buildRoomButton(parts, () => handlers.onOpen(guildId));
+function buildTile(t: Translate): Tile {
+  const parts = tileParts();
+  const link = buildTileLink(parts);
   const node = element("li");
-  node.append(button);
-  tilt(node, button);
-  let entry: RoomEntry | null = null;
+  node.append(link);
+  tilt(node, link);
+  let entry: TileEntry | null = null;
   return {
     node,
     update(next) {
       entry = next;
       const { room } = next;
-      button.dataset.paused = String(room.player.paused);
+      const { track, paused } = room.player;
+      const heard = hearing(room);
       const label = roomLabel(room, t);
-      if (button.ariaLabel !== label) button.ariaLabel = label;
+      link.href = formatRoute({ view: "room", guildId: room.guildId });
+      link.dataset.paused = String(paused);
+      if (link.ariaLabel !== label) link.ariaLabel = label;
+      showCover(parts.art, coverUrl(track));
       setText(parts.place, placeText(room));
-      parts.paused.hidden = !room.player.paused;
+      parts.paused.hidden = !paused;
       setText(parts.paused, t("PANEL_PAUSED"));
-      showTrack(parts, room.player, t);
-      showPeople(parts, hearing(room), t);
-      showTime(parts, next, Date.now());
+      showTitle(parts.title, track, t);
+      setText(parts.author, authorText(track.author, t));
+      showFaces(parts.faces, heard.slice(0, MAX_FACES));
+      setText(parts.count, t("PANEL_LISTENING_COUNT", heard.length));
+      showTime(parts, next, Date.now(), t);
     },
     tick(now) {
-      if (entry) showTime(parts, entry, now);
+      if (entry) showTime(parts, entry, now, t);
     },
   };
 }
 
-interface QuietEntry {
-  key: string;
-  guild: GuildView;
-}
-
-function buildQuietCard(guildId: string, handlers: LiveHandlers): Card<QuietEntry> {
-  const { t } = handlers;
-  const node = element("li", "guild-item fx");
-  const icon = element("div");
-  const info = element("div", "guild-info");
-  const name = element("strong", "guild-name");
-  const badge = element("span", "chip guild-badge");
-  const button = element("button", "btn");
-  button.type = "button";
-  button.addEventListener("click", () => handlers.onPlay(guildId));
-  info.append(name, badge);
-  node.append(icon, info, button);
-  return {
-    node,
-    update({ guild }) {
-      const look = `${guild.iconUrl ?? ""} ${guild.name}`;
-      if (icon.dataset.look !== look) {
-        icon.dataset.look = look;
-        icon.replaceChildren(buildGuildIcon(guild));
-      }
-      setText(name, guild.name);
-      setText(badge, t("PANEL_GUILD_IDLE"));
-      setText(button, t("PANEL_LIVE_PLAY"));
-      button.ariaLabel = `${t("PANEL_LIVE_PLAY")}: ${guild.name}`;
-    },
-  };
-}
-
-export interface LiveNodes {
-  title: HTMLElement;
-  rooms: HTMLElement;
-  empty: HTMLElement;
-  quietSection: HTMLElement;
-  quiet: HTMLElement;
-}
-
-export interface LiveHandlers {
-  t: Translate;
-  onOpen(guildId: string): void;
-  onPlay(guildId: string): void;
+export function countListening(rooms: Room[] | null): number | null {
+  return rooms?.reduce((sum, room) => sum + hearing(room).length, 0) ?? null;
 }
 
 export interface LiveView {
   // rooms is null until the first answer, so nothing is called quiet too early.
-  render(rooms: Room[] | null, fetchedAt: number, guilds: GuildView[]): void;
+  render(rooms: Room[] | null, fetchedAt: number): void;
   tick(now: number): void;
 }
 
-export function createLiveView(nodes: LiveNodes, handlers: LiveHandlers): LiveView {
-  const roomCards = new Map<string, RoomCard>();
-  const quietCards = new Map<string, Card<QuietEntry>>();
+export function createLiveView(t: Translate): LiveView {
+  const [title, wall, empty] = [byId("live-title"), byId("wall"), byId("live-empty")];
+  const tiles = new Map<string, Tile>();
   return {
-    render(rooms, fetchedAt, guilds) {
+    render(rooms, fetchedAt) {
       const active = document.activeElement;
-      const hadFocus = nodes.rooms.contains(active) || nodes.quiet.contains(active);
-      const playing = new Set(rooms?.map((room) => room.guildId));
-      const quiet = rooms ? guilds.filter((guild) => !playing.has(guild.id)) : [];
+      const hadFocus = wall.contains(active);
       const entries = (rooms ?? []).map((room) => ({ key: room.guildId, room, fetchedAt }));
-      syncCards(nodes.rooms, roomCards, entries, (key) => buildRoomCard(key, handlers));
-      syncCards(nodes.quiet, quietCards, quiet.map((guild) => ({ key: guild.id, guild })), (key) => buildQuietCard(key, handlers));
-      nodes.empty.hidden = rooms?.length !== 0;
-      nodes.quietSection.hidden = quiet.length === 0;
-      if (hadFocus && !active?.isConnected) nodes.title.focus({ preventScroll: true });
+      syncCards(wall, tiles, entries, () => buildTile(t));
+      countTo(title, countListening(rooms), (count) => t(count === 1 ? "PANEL_LIVE_TITLE_ONE" : "PANEL_LIVE_TITLE", count));
+      wall.hidden = entries.length === 0;
+      empty.hidden = rooms?.length !== 0;
+      if (hadFocus && !active?.isConnected) title.focus({ preventScroll: true });
     },
     tick(now) {
-      for (const card of roomCards.values()) card.tick(now);
+      for (const tile of tiles.values()) tile.tick(now);
     },
   };
 }

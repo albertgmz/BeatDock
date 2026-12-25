@@ -222,17 +222,14 @@ Errors are `{"error": {"code": "...", "message": "..."}}`. The full schema is at
 
 ## Web control panel
 
-With `API_TOKEN` set, the bot also serves a control panel at `http://API_HOST:API_PORT/` (default <http://127.0.0.1:38417/>). Open it and enter the token. It has two views, and the address keeps the one you are in.
+With `API_TOKEN` set, the bot also serves a control panel at `http://API_HOST:API_PORT/` (default <http://127.0.0.1:38417/>). Open it and enter the token. It is laid out like a music app: your servers on the left, the chosen view in the middle, the queue on the right and the player along the bottom. On a phone the views are tabs. The address keeps the view and the server you are in.
 
-- **Live:** a card for each server with music, with the cover, the track, its progress and who is listening. It refreshes every second while the page is visible. Open a card to control that server, or start music in a quiet one.
-- **Panel:** everything below.
-
-In the Panel view:
-
-- **Play:** pick a server and a voice channel, then search or paste a link. The bot joins the channel if it is not in voice yet; it never moves out of another one.
-- **Player:** previous, pause, skip, shuffle, loop, volume, autoplay, clear and stop, plus the full queue with a jump button per track and the names of the people in the channel.
-- **Server and bot:** recently played songs, and the bot, Lavalink, plugin and poToken diagnostics of `/status`.
-- **Display:** English, Spanish, Turkish, Italian and Brazilian Portuguese, switchable on the page; light, dark or system theme. If the bot stops answering, the panel keeps the last known state and reconnects by itself. Animations follow the reduced motion setting of your system.
+- **Live:** a cover for each server with music, with the track, its progress and who is listening. It refreshes every second while the page is visible. Open one to control that server.
+- **Server:** the current track, who asked for it and the people in the channel.
+- **Search:** search or paste a link, to the end of the queue or to play next. If the bot is not in voice, choose the channel it joins; it never moves out of another one.
+- **Player and queue:** previous, pause, skip, shuffle, loop, volume, autoplay and stop, which asks first. Choose a track in the queue to jump to it, or clear the queue.
+- **History:** the songs played recently in the server.
+- **Settings:** language, theme, sign out, and the bot, Lavalink, plugin and poToken diagnostics of `/status`. The panel speaks English, Spanish, Turkish, Italian and Brazilian Portuguese, with a light, dark or system theme. If the bot stops answering, the panel keeps the last known state and reconnects by itself. Animations follow the reduced motion setting of your system.
 
 The panel sends the token only in the `Authorization` header. The browser keeps it for the current tab, or until you sign out if you choose "Remember me on this device".
 
@@ -245,7 +242,7 @@ With Docker Compose, uncomment these lines of the `bot` service in `docker-compo
       - "127.0.0.1:38417:38417"
 ```
 
-Keep the `127.0.0.1` prefix, which makes the port reachable only from the host. To use the panel from elsewhere, put a reverse proxy with TLS in front of it. The page itself (`/`, `/panel.css`, `/panel.js`, `/live.js`, `/effects.js`, `/shared.js`) loads without the token and holds no data. Other paths outside `/api/v1` and `/mcp` answer 404 and do not count toward the lockout.
+Keep the `127.0.0.1` prefix, which makes the port reachable only from the host. To use the panel from elsewhere, put a reverse proxy with TLS in front of it. The page itself (`/`, `/panel.css` and its scripts, such as `/panel.js`) loads without the token and holds no data. Other paths outside `/api/v1` and `/mcp` answer 404 and do not count toward the lockout.
 
 ## MCP server and agent skill
 

@@ -8,6 +8,7 @@ import { LOCALES, type Locale } from "../i18n.ts";
 import { panelFiles, panelResponse, renderPage } from "./webPanel.ts";
 
 const RAW: Record<Locale, Record<string, string>> = { en, es, tr, it, "pt-BR": ptBR };
+const MODULES = ["panel", "api", "data", "diagnostics", "dom", "effects", "history", "live", "play", "queue", "room", "route", "shared", "sidebar", "transport"];
 const STRINGS_BLOCK = /<script id="panel-strings" type="application\/json">([\s\S]*?)<\/script>/;
 const CSP =
   "default-src 'none'; script-src 'self'; style-src 'self'; img-src https:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
@@ -47,6 +48,13 @@ describe("panel locales", () => {
   });
 });
 
+test("the panel uses every PANEL_ string, and only strings that exist", () => {
+  const files = [...panelFiles("en").values()].map((file) => file.body.replace(STRINGS_BLOCK, ""));
+  const used = new Set(files.join("\n").match(/PANEL_[A-Z0-9_]+/g));
+  used.delete("PANEL_");
+  expect([...used].sort()).toEqual(panelKeys(RAW.en));
+});
+
 describe("renderPage", () => {
   test("embeds all five locales and uses the requested locale for the page", () => {
     const html = renderPage("pt-BR");
@@ -78,7 +86,7 @@ describe("renderPage", () => {
 describe("panelFiles", () => {
   test("serves the page, styles and browser script", () => {
     const files = panelFiles("es");
-    expect([...files.keys()]).toEqual(["/", "/panel.css", "/panel.js", "/live.js", "/effects.js", "/shared.js"]);
+    expect([...files.keys()]).toEqual(["/", "/panel.css", ...MODULES.map((name) => `/${name}.js`)]);
     const page = files.get("/");
     const css = files.get("/panel.css");
     const script = files.get("/panel.js");
@@ -103,7 +111,7 @@ describe("panelFiles", () => {
 describe("panelResponse", () => {
   test("sets the strict CSP and safety headers on every panel file", async () => {
     const files = panelFiles("en");
-    for (const [path, file] of files) {
+    for (const file of files.values()) {
       const response = panelResponse(file);
       expect(response.headers.get("content-type")).toBe(file.type);
       expect(response.headers.get("content-security-policy")).toBe(CSP);
@@ -111,7 +119,6 @@ describe("panelResponse", () => {
       expect(response.headers.get("referrer-policy")).toBe("no-referrer");
       expect(response.headers.get("cache-control")).toBe("no-cache");
       expect(await response.text()).toBe(file.body);
-      expect(path).toMatch(/^\/(panel\.(css|js)|(live|effects|shared)\.js)?$/);
     }
   });
 });

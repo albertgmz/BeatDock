@@ -8,8 +8,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). This project us
 
 ### Added
 - Web control panel, served by the bot at `/` on the web API port when `API_TOKEN` is set
-- Live view in the control panel: what plays in each server and who is listening, with motion that
-  respects the reduced motion setting
+- Control panel laid out like a music app, on desktop and phones: a sidebar with your servers, a Live
+  view of what plays and who is listening, a view per server, the queue, the history and a player
+  bar, with motion that respects the reduced motion setting
 - Web API: `GET /live` lists the servers with a current track, its position and the people listening
 - MCP server at `/mcp` on the same port and with the same token, and an agent skill for it in
   `skills/beatdock`

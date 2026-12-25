@@ -135,9 +135,3 @@ export function progressOf(player: PlayerView, elapsedMs: number): { position: n
   const elapsed = player.playing && !player.paused ? Math.max(0, elapsedMs) : 0;
   return { position: Math.min(track.durationMs, player.positionMs + elapsed), duration: track.durationMs };
 }
-
-export function buildGuildIcon(guild: GuildView): HTMLElement {
-  const icon = element("div", "guild-icon", guild.name.trim().charAt(0).toUpperCase() || "♪");
-  icon.append(picture(safeUrl(guild.iconUrl, true)) ?? "");
-  return icon;
-}

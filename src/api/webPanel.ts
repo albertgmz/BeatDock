@@ -17,9 +17,20 @@ const RAW: Record<Locale, Record<string, string>> = { en, es, tr, it, "pt-BR": p
 // The macro runs while bundling and only takes constant arguments, so each script has its own call.
 const SCRIPTS = {
   "/panel.js": panelScript("panel"),
-  "/live.js": panelScript("live"),
+  "/api.js": panelScript("api"),
+  "/data.js": panelScript("data"),
+  "/diagnostics.js": panelScript("diagnostics"),
+  "/dom.js": panelScript("dom"),
   "/effects.js": panelScript("effects"),
+  "/history.js": panelScript("history"),
+  "/live.js": panelScript("live"),
+  "/play.js": panelScript("play"),
+  "/queue.js": panelScript("queue"),
+  "/room.js": panelScript("room"),
+  "/route.js": panelScript("route"),
   "/shared.js": panelScript("shared"),
+  "/sidebar.js": panelScript("sidebar"),
+  "/transport.js": panelScript("transport"),
 };
 
 const CSP =
