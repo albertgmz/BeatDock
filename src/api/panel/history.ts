@@ -1,6 +1,7 @@
 // The tracks the chosen server played.
 import type { HistoryEntry } from "./data.js";
 import { buildCover, byId, type Format, setText, swapChildren, trackLink } from "./dom.js";
+import { videoIdOf } from "./listen.js";
 import { authorText, element, type GuildView, safeUrl, titleText } from "./shared.js";
 
 const SOURCE_NAMES: Record<string, string> = { youtube: "YouTube", soundcloud: "SoundCloud" };
@@ -8,11 +9,8 @@ const AGO_UNITS = [["day", 86_400_000], ["hour", 3_600_000], ["minute", 60_000]]
 
 // The history keeps no picture, but YouTube's follow from the link.
 export function thumbnailUrl(uri: string | null): string | null {
-  if (uri === null || !URL.canParse(uri)) return null;
-  const { hostname, pathname, searchParams } = new URL(uri);
-  const host = hostname.replace(/^(www|music|m)\./, "");
-  const id = host === "youtu.be" ? pathname.slice(1) : host === "youtube.com" ? searchParams.get("v") : null;
-  return id !== null && /^[\w-]{11}$/.test(id) ? `https://i.ytimg.com/vi/${id}/mqdefault.jpg` : null;
+  const id = videoIdOf(uri);
+  return id === null ? null : `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
 }
 
 export function agoText(ts: number, now: number, locale: string): string {

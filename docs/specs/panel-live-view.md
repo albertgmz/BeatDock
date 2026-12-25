@@ -23,7 +23,7 @@ Layout (music app; replaces the stacked cards of the first build)
 10. Everything the panel does today still works: sign-in, sign-out, language, theme, every control, queue jump and clear, history, diagnostics, offline banner, focus and scroll kept while polling.
 
 Listen here
-11. For a YouTube track, "Listen here" opens an embedded player (`https://www.youtube-nocookie.com/embed/<id>`) at the server's current position. Nothing is requested from YouTube before the click. For other sources the button is disabled and says why.
+11. For a YouTube track, "Listen here" opens an embedded player (`https://www.youtube-nocookie.com/embed/<id>`) at the server's current position. The player is not loaded before the click (cover pictures may already come from YouTube). For other sources the button is disabled and says why.
 12. While it is open it follows the server: new track, pause, resume, and a jump of more than 3 seconds. It closes with its own button, on sign-out, when the server changes and when nothing plays. A video that cannot be embedded shows a message with a link to YouTube.
 13. The player is at least 200x200, always visible and never covered. The video id is taken from `uri` and must match `[A-Za-z0-9_-]{11}`; only messages from that iframe and that origin are read. The page loads no external script.
 
@@ -31,7 +31,7 @@ Motion
 14. The current cover, blurred, behind the page, light that follows the pointer and tilt on live tiles, counting numbers, title reveal only when the track changes, equaliser bars, sliding mark on the current item, sparks on primary actions. Polling never restarts an animation.
 15. With `prefers-reduced-motion` nothing moves by itself. Animations stop when the tab is hidden.
 16. Works at 390 px and 1440 px with no horizontal scroll, in light and dark, with text contrast of at least 4.5:1.
-17. Own code, no new dependencies. The Content-Security-Policy gains only `frame-src https://www.youtube-nocookie.com`. Text from Discord or tracks only reaches the page as text. All new strings exist in the five locales.
+17. Own code, no new dependencies. The Content-Security-Policy gains only `frame-src https://www.youtube-nocookie.com` and, for the logo, `img-src 'self'`. Text from Discord or tracks only reaches the page as text. All new strings exist in the five locales.
 
 ## Out of scope
 

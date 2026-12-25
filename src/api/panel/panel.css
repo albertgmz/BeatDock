@@ -434,7 +434,7 @@ a.track-title:hover .word,
   transform: scale(0.9);
 }
 
-button:disabled,
+button:is(:disabled, [aria-disabled="true"]),
 input:disabled {
   opacity: 0.45;
   cursor: not-allowed;
@@ -642,9 +642,20 @@ input:disabled {
 }
 
 /* The page never scrolls: the servers, the main area and the queue each scroll alone. */
+body {
+  --queue-w: clamp(260px, 24vw, 330px);
+  /* What the YouTube player takes of the right and of the foot of the window. Nothing may cover it. */
+  --listen-side: 0px;
+  --listen-low: 0px;
+}
+
+body:has(.listen:not([hidden])) {
+  --listen-side: var(--queue-w);
+}
+
 .app {
   display: grid;
-  grid-template: "banner banner banner" auto "side main queue" minmax(0, 1fr) "bar bar bar" 96px / clamp(210px, 18vw, 248px) minmax(0, 1fr) clamp(260px, 24vw, 330px);
+  grid-template: "banner banner banner" auto "side main queue" minmax(0, 1fr) "side main listen" auto "bar bar bar" 96px / clamp(210px, 18vw, 248px) minmax(0, 1fr) var(--queue-w);
   height: 100dvh;
 }
 
@@ -1356,6 +1367,66 @@ li:first-child > .tile .tile-title[data-long="true"] {
   font-size: 13.5px;
 }
 
+/* The YouTube player: at least 200px each way, with nothing over it. */
+.listen {
+  position: relative;
+  z-index: 10;
+  grid-area: listen;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 0 14px 10px 0;
+}
+
+.listen h2 {
+  padding-left: 8px;
+  font-size: 16px;
+}
+
+.listen .icon-btn {
+  width: 44px;
+  height: 44px;
+}
+
+.listen-stage {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-height: 200px;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+}
+
+.listen-stage > * {
+  height: 100%;
+  min-height: inherit;
+}
+
+.listen iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: inherit;
+  border: 0;
+}
+
+.listen-failure {
+  display: grid;
+  align-content: safe center;
+  justify-items: center;
+  gap: 8px;
+  overflow: auto;
+  padding: 8px;
+  background: var(--surface-2);
+  font-size: 14px;
+  text-align: center;
+}
+
+.listen > .hint {
+  grid-column: 1 / -1;
+  padding: 6px 8px 0;
+}
+
 /* The controls of the chosen server. */
 .transport {
   position: relative;
@@ -1517,6 +1588,30 @@ progress::-moz-progress-bar {
   gap: 6px;
 }
 
+.listen-btn {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 99px;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: color 0.2s, background-color 0.2s;
+}
+
+.listen-btn:hover:not(:disabled, [aria-disabled="true"]) {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+.listen-btn[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent-text);
+}
+
 .volume {
   display: flex;
   align-items: center;
@@ -1567,13 +1662,13 @@ progress::-moz-progress-bar {
 .notice {
   position: fixed;
   bottom: 112px;
-  left: 50%;
+  left: calc(50% - var(--listen-side) / 2);
   z-index: 20;
   display: flex;
   align-items: center;
   gap: 10px;
   width: max-content;
-  max-width: min(520px, calc(100vw - 24px));
+  max-width: min(520px, calc(100vw - 24px - var(--listen-side)));
   padding: 4px 4px 4px 16px;
   border: 1px solid var(--border);
   border-left: 4px solid var(--accent);
@@ -1598,8 +1693,9 @@ progress::-moz-progress-bar {
 }
 
 dialog {
-  width: min(560px, calc(100vw - 24px));
-  max-height: calc(100dvh - 24px);
+  inset: 0 var(--listen-side) var(--listen-low) 0;
+  width: min(560px, calc(100vw - 24px - var(--listen-side)));
+  max-height: calc(100dvh - 24px - var(--listen-low));
   padding: 0;
   border: 1px solid var(--border);
   border-radius: 20px;
@@ -1608,7 +1704,7 @@ dialog {
 }
 
 #stop-dialog {
-  width: min(400px, calc(100vw - 24px));
+  width: min(400px, calc(100vw - 24px - var(--listen-side)));
 }
 
 dialog[open] {
@@ -1616,6 +1712,7 @@ dialog[open] {
 }
 
 dialog::backdrop {
+  inset: 0 var(--listen-side) var(--listen-low) 0;
   background: rgba(4, 8, 18, 0.6);
   backdrop-filter: blur(8px);
 }
@@ -1721,6 +1818,13 @@ dialog::backdrop {
   font-weight: 600;
 }
 
+/* The extras need more than an equal share of the bar. */
+@media (max-width: 1599px) {
+  .transport {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) max-content;
+  }
+}
+
 /* Narrow desktops: the side columns leave little room in the middle. */
 @media (max-width: 1279px) {
   .queue-head h2 {
@@ -1738,6 +1842,11 @@ dialog::backdrop {
 
 /* Small screens: one column, with the views in tabs. */
 @media (max-width: 999px) {
+  body:has(.listen:not([hidden])) {
+    --listen-side: 0px;
+    --listen-low: var(--listen-foot, 0px);
+  }
+
   .app {
     display: flex;
     flex-direction: column;
@@ -1995,6 +2104,18 @@ dialog::backdrop {
     padding: 0 0 12px;
   }
 
+  /* Over the mini player, or between the controls of Room and the tabs. */
+  .listen {
+    flex: none;
+    align-self: center;
+    width: min(100%, 480px);
+    padding: 0 10px 8px;
+  }
+
+  [data-view="room"] :is(.listen, .tabs) {
+    order: 1;
+  }
+
   /* Outside Room: the mini player. */
   .transport {
     display: flex;
@@ -2165,6 +2286,7 @@ dialog::backdrop {
   #volume-input {
     flex: 1;
     width: 0;
+    min-width: 0;
     height: 44px;
   }
 
@@ -2200,9 +2322,9 @@ dialog::backdrop {
   }
 
   dialog {
-    width: 100%;
+    width: calc(100% - var(--listen-side));
     max-width: none;
-    max-height: calc(100dvh - 40px);
+    max-height: calc(100dvh - 24px - var(--listen-low));
     margin: auto 0 0;
     border-width: 1px 0 0;
     border-radius: 24px 24px 0 0;
@@ -2215,6 +2337,121 @@ dialog::backdrop {
 
   #last-updated {
     flex-basis: 100%;
+  }
+}
+
+/* Phones: the video takes the place of the cover. */
+@media (max-width: 999px) and (max-height: 950px) {
+  .app:has(.listen:not([hidden])) .record {
+    display: none;
+  }
+}
+
+/* Short phones: the words go beside the video, and the rest gives up its air. */
+@media (max-width: 999px) and (max-height: 700px) {
+  #settings .dialog-foot {
+    position: static;
+  }
+
+  .app:has(.listen:not([hidden])) .phone-top {
+    padding-block: 8px;
+  }
+
+  .app:has(.listen:not([hidden])) .queue-head {
+    margin: 4px 0 0;
+  }
+
+  .listen {
+    grid-template: "stage close" 44px "stage title" auto "stage note" 1fr / minmax(200px, 1fr) 84px;
+    align-items: start;
+    column-gap: 10px;
+  }
+
+  .listen-stage {
+    grid-area: stage;
+    height: 200px;
+    aspect-ratio: auto;
+  }
+
+  .listen h2 {
+    grid-area: title;
+    padding: 0;
+    font-size: 14px;
+  }
+
+  .listen .icon-btn {
+    grid-area: close;
+    justify-self: end;
+  }
+
+  .listen-failure,
+  .listen-failure .hint {
+    gap: 4px;
+    font-size: 12.5px;
+  }
+
+  .listen > .hint {
+    grid-area: note;
+    padding: 4px 0 0;
+    font-size: 12px;
+  }
+}
+
+/* Phones on their side: the player goes to the right of everything. */
+@media (max-width: 999px) and (max-height: 480px) and (orientation: landscape) {
+  body:has(.listen:not([hidden])) {
+    --listen-side: clamp(232px, 40vw, 340px);
+    --listen-low: 0px;
+  }
+
+  .app {
+    position: relative;
+    padding-right: var(--listen-side);
+  }
+
+  .listen {
+    position: absolute;
+    inset: 0 0 auto auto;
+    display: block;
+    width: var(--listen-side);
+    padding: 8px;
+  }
+
+  .listen h2 {
+    float: left;
+    padding: 12px 0;
+  }
+
+  .listen .icon-btn {
+    margin-left: auto;
+  }
+}
+
+/* Phones: the slider gives up its icon to fit in the row. */
+@media (max-width: 479px) {
+  .volume .icon {
+    display: none;
+  }
+
+  .volume {
+    padding: 0 4px;
+  }
+}
+
+@media (max-width: 374px) {
+  [data-view="room"] .transport {
+    padding-inline: 12px;
+  }
+
+  .extras {
+    gap: 2px;
+    margin-inline: -6px;
+  }
+
+  .listen-btn {
+    gap: 6px;
+    padding: 0 8px;
+    font-size: 13px;
   }
 }
 
