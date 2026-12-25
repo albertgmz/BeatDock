@@ -31,6 +31,8 @@ Extends `panel-live-view.md` and `web-panel-mcp.md`; what they require still hol
 
 14. The mascot in the hero is the 3D one, with the same behaviour and fallback (`assets/mascot/hero.webp`).
 15. A section shows the control panel (real screenshots, no invented data) and one shows the MCP server with a copyable client configuration. The menu links to them. Both are marked as coming with the next release until it ships.
+17. The first thing after the headline is "Paste this into your AI": a short prompt with a copy button that makes any AI assistant guide a beginner through setting up BeatDock, step by step. It points to `docs/setup.md`, a guide written for agents with the exact steps, checks and common failures, taken from the README. The person types secrets into `.env` themselves, never into the chat. The manual Docker steps stay available below as the second way.
+18. All copy is plain and short: simple words, one idea per sentence, at most two short sentences per block. No clever slogans, jargon or explanations of how it works inside. What does not help someone decide or install is removed.
 16. Everything else keeps its style. No new external request. 390 px and 1440 px without horizontal scroll, contrast of at least 4.5:1, keyboard and reduced motion work.
 
 ## Out of scope
