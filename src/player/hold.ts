@@ -1,5 +1,6 @@
 // Lavalink drops a track nobody has taken audio from for a minute, and lavalink-client then plays the next one. A bot
 // alone in its channel sends no audio, so its queue would run out unheard: the track is kept, and played again when needed.
+// Being alone is not checked: the drop can arrive just after someone joins, before the first audio.
 import type { LavalinkManager, Player } from "lavalink-client";
 import { assertPlayerResponse } from "../lavalink/recovery.ts";
 import { clearRestart, markRestart } from "./events.ts";
@@ -22,13 +23,15 @@ function isCleanup(payload: unknown): payload is TrackEnd {
   return type === "TrackEndEvent" && reason === "cleanup" && typeof guildId === "string";
 }
 
-export function holdTracks(manager: LavalinkManager, isAlone: (guildId: string) => boolean): void {
+export function holdTracks(manager: LavalinkManager): void {
   manager.nodeManager.on("raw", (_node, payload: unknown) => {
-    if (!isCleanup(payload) || !isAlone(payload.guildId)) return;
+    if (!isCleanup(payload)) return;
     const player = manager.getPlayer(payload.guildId);
     const encoded = player?.queue.current?.encoded;
     if (!player || !encoded) return;
     player.setData(HELD_KEY, { encoded, position: player.lastPosition } satisfies TrackPoint);
+    // Stops the clock lavalink-client adds to the last position.
+    player.lastPositionChange = null;
     // lavalink-client handles this same object next, and leaves the queue alone for a replaced track.
     payload.reason = "replaced";
   });
@@ -56,5 +59,10 @@ export async function wakeTrack(player: Player): Promise<void> {
   const held = player.getData<TrackPoint | undefined>(HELD_KEY);
   if (!held) return;
   player.deleteData(HELD_KEY);
-  await replayTrack(player, held);
+  try {
+    await replayTrack(player, held);
+  } catch (error) {
+    player.setData(HELD_KEY, held);
+    throw error;
+  }
 }

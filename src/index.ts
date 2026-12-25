@@ -115,11 +115,10 @@ async function bootstrap(): Promise<void> {
   const db = openDatabase(config.databasePath);
   const ctx = await createContext(config, db);
   wirePlayback(ctx);
-  const alone = (guildId: string): boolean => isAlone(ctx.client.guilds.cache.get(guildId)?.members.me?.voice.channel, ctx.client.user?.id);
-  holdTracks(ctx.lavalink.manager, alone);
+  holdTracks(ctx.lavalink.manager);
   const stopWatchdog = startWatchdog(ctx.lavalink.manager, {
     notify: (guildId, key) => ctx.playerMessages.sendToPlayerChannel(guildId, ctx.t(key)),
-    isAlone: alone,
+    isAlone: (guildId) => isAlone(ctx.client.guilds.cache.get(guildId)?.members.me?.voice.channel, ctx.client.user?.id),
   });
   registerEvents(ctx.client, ctx);
   const running: Running = {};

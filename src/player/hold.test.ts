@@ -13,16 +13,17 @@ afterEach(async () => {
 });
 
 // Lavalink has dropped the first of three tracks because nobody took audio from it.
-async function dropped({ alone = true } = {}) {
+async function dropped() {
   const started = await startPlayerHarness(["One", "Two", "Three"]);
   harness = started;
   const { ctx, fake, player } = started;
-  holdTracks(ctx.lavalink.manager, () => alone);
+  holdTracks(ctx.lavalink.manager);
   fake.sendPlayerUpdate(GUILD, HELD_AT);
   await waitUntil(() => player.lastPosition === HELD_AT);
   const state = fake.players.get(GUILD);
   if (!state) throw new Error("no player");
   const { track } = state;
+  player.lastPositionChange = Date.now() - 60_000;
   state.track = null;
   const ended = new Promise((resolve) => ctx.lavalink.manager.once("trackEnd", resolve));
   fake.sendEvent({ op: "event", type: "TrackEndEvent", guildId: GUILD, track, reason: "cleanup" });
@@ -31,10 +32,11 @@ async function dropped({ alone = true } = {}) {
 }
 
 describe("a track Lavalink drops", () => {
-  test("stays the current one while the bot is alone, and goes back to Lavalink where it was", async () => {
+  test("stays the current one, and goes back to Lavalink where it was", async () => {
     const { fake, player, playing } = await dropped();
     expect(player.queue.current?.info.title).toBe("One");
     expect(player.queue.tracks).toHaveLength(2);
+    expect(player.position).toBe(HELD_AT);
     expect(playing()).toBeUndefined();
     await wakeTrack(player);
     expect(playing()).toBe("One");
@@ -44,9 +46,15 @@ describe("a track Lavalink drops", () => {
     expect(fake.requests).toHaveLength(sent);
   });
 
-  test("gives way to the next one when the bot is not alone", async () => {
-    const { playing } = await dropped({ alone: false });
-    await waitUntil(() => playing() === "Two");
+  test("is still held when Lavalink fails to take it back", async () => {
+    const { fake, player, playing } = await dropped();
+    fake.failWith = () => 500;
+    let failed = false;
+    await wakeTrack(player).catch(() => (failed = true));
+    expect(failed).toBe(true);
+    fake.failWith = undefined;
+    await wakeTrack(player);
+    expect(playing()).toBe("One");
   });
 });
 

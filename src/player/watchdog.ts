@@ -57,10 +57,9 @@ function nodeUsable(player: Player): boolean {
   return player.node.connected && player.node.reconnectionState === ReconnectionState.IDLE;
 }
 
-function watchableTrack(manager: LavalinkManager, player: Player): string | undefined {
-  const track = player.queue.current;
-  if (!track?.encoded || track.info.isStream || !player.playing || player.paused) return undefined;
-  return isLive(manager, player) && nodeUsable(player) ? track.encoded : undefined;
+function shouldSound(manager: LavalinkManager, deps: WatchdogDeps, player: Player): boolean {
+  if (!player.playing || player.paused || deps.isAlone(player.guildId)) return false;
+  return isLive(manager, player) && nodeUsable(player);
 }
 
 // Any position change counts as movement; only movement sustained for a full window undoes the escalation,
@@ -108,19 +107,24 @@ interface WatchState {
   stuckMs: number;
 }
 
-// The first check of a track, also after a pause or an empty channel, which is when it may be on hold.
-function startWatch(player: Player, encoded: string, now: number): Watch {
+function wake(player: Player): void {
   wakeTrack(player).catch((error: unknown) => logger.warn(`Could not resume the held track in guild ${player.guildId}: ${errorMessage(error)}`));
-  return { encoded, position: player.lastPosition, since: now, movingSince: undefined, attempts: 0, gaveUp: false };
+}
+
+function trackToWatch(manager: LavalinkManager, deps: WatchdogDeps, player: Player): string | undefined {
+  if (!shouldSound(manager, deps, player)) return undefined;
+  wake(player);
+  const track = player.queue.current;
+  return track?.encoded && !track.info.isStream ? track.encoded : undefined;
 }
 
 function check(manager: LavalinkManager, deps: WatchdogDeps, state: WatchState, now: number): void {
   const { watches, stuckMs } = state;
   for (const player of manager.players.values()) {
-    const encoded = deps.isAlone(player.guildId) ? undefined : watchableTrack(manager, player);
+    const encoded = trackToWatch(manager, deps, player);
     let watch = watches.get(player.guildId);
     if (encoded === undefined || watch?.encoded !== encoded) {
-      watch = encoded === undefined ? undefined : startWatch(player, encoded, now);
+      watch = encoded === undefined ? undefined : { encoded, position: player.lastPosition, since: now, movingSince: undefined, attempts: 0, gaveUp: false };
       if (watch) watches.set(player.guildId, watch);
       else watches.delete(player.guildId);
       continue;

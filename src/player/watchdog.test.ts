@@ -140,10 +140,11 @@ describe("createWatchdog in an empty channel", () => {
     expect(actions()).toEqual([`seek ${FROZEN_AT}`]);
   });
 
-  test("plays the track Lavalink dropped meanwhile as soon as someone joins", async () => {
-    const { harness: started, fake, actions, alone } = await setup();
+  test.each([false, true])("plays the track Lavalink dropped meanwhile as soon as someone joins (a stream: %p)", async (isStream) => {
+    const { harness: started, fake, player, actions, alone } = await setup();
+    if (player.queue.current) player.queue.current.info.isStream = isStream;
     const { manager } = started.ctx.lavalink;
-    holdTracks(manager, (guildId) => alone.has(guildId));
+    holdTracks(manager);
     alone.add(GUILD);
     const ended = new Promise((resolve) => manager.once("trackEnd", resolve));
     fake.sendEvent({ op: "event", type: "TrackEndEvent", guildId: GUILD, track: fake.players.get(GUILD)?.track, reason: "cleanup" });
@@ -151,6 +152,19 @@ describe("createWatchdog in an empty channel", () => {
     advance(UNTIL_FIRST_STEP);
     expect(actions()).toEqual([]);
     alone.delete(GUILD);
+    advance(INTERVAL_MS);
+    await waitUntil(() => actions().length === 1);
+    expect(actions()).toEqual([`replay ${FROZEN_AT}`]);
+  });
+
+  test("keeps a track Lavalink drops just after someone joined, before the first audio", async () => {
+    const { harness: started, fake, player, actions } = await setup();
+    const { manager } = started.ctx.lavalink;
+    holdTracks(manager);
+    const ended = new Promise((resolve) => manager.once("trackEnd", resolve));
+    fake.sendEvent({ op: "event", type: "TrackEndEvent", guildId: GUILD, track: fake.players.get(GUILD)?.track, reason: "cleanup" });
+    await ended;
+    expect(player.queue.current).not.toBeNull();
     advance(INTERVAL_MS);
     await waitUntil(() => actions().length === 1);
     expect(actions()).toEqual([`replay ${FROZEN_AT}`]);
