@@ -70,8 +70,8 @@ It only prints a count, never the token.
 ## 4. Download the two files
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.0.1/docker-compose.yml
-curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.0.1/application.yml
+curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.1.0/docker-compose.yml
+curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.1.0/application.yml
 ls
 ```
 

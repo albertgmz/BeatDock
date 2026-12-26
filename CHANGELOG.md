@@ -6,6 +6,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). This project us
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-25
+
 ### Added
 - Web control panel, served by the bot at `/` on the web API port when `API_TOKEN` is set
 - Control panel laid out like a music app, on desktop and phones: a Home with a
