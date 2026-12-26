@@ -153,6 +153,22 @@ interface SessionRequest {
   body: unknown;
 }
 
+// Below the range the system hands out by itself (32768 and up), so nothing takes a stopped fake's port before it listens again.
+function stablePort(): number {
+  for (;;) {
+    const port = 20_000 + Math.floor(Math.random() * 12_000);
+    try {
+      Bun.listen({ hostname: "127.0.0.1", port, socket: { data: () => undefined } }).stop(true);
+      return port;
+    } catch (error) {
+      if ((error as { code?: string }).code !== "EADDRINUSE") throw error;
+    }
+  }
+}
+
+// Differs per process: under `bun test --parallel` a client still reconnecting to a freed port may reach another worker's fake.
+export const FAKE_PASSWORD = `fake-${process.pid}`;
+
 export class FakeLavalink {
   readonly password: string;
   readonly requests: RecordedRequest[] = [];
@@ -173,8 +189,8 @@ export class FakeLavalink {
   readonly #plugins: { name: string; version: string }[];
 
   constructor(options: FakeLavalinkOptions = {}) {
-    this.#port = options.port ?? 0;
-    this.password = options.password ?? "youshallnotpass";
+    this.#port = options.port ?? stablePort();
+    this.password = options.password ?? FAKE_PASSWORD;
     this.sessionId = options.sessionId ?? randomSessionId();
     this.sessions.set(this.sessionId, new Map());
     this.#tracks = options.tracks ?? [];

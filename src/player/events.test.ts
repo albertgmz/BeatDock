@@ -96,7 +96,8 @@ async function startPlayer(titles: string[], { autoplayDefault = false, recordPl
     return Promise.resolve();
   });
   const lavalink = new LavalinkManager({
-    nodes: [{ host: "127.0.0.1", port: server.port, authorization: server.password, id: "fake", retryDelay: 50 }],
+    // No request timeout: advancing the fake clock would fire it on requests that already ended.
+    nodes: [{ host: "127.0.0.1", port: server.port, authorization: server.password, id: "fake", retryDelay: 50, requestSignalTimeoutMS: 0 }],
     sendToShard: () => undefined,
     autoSkip: true,
     playerOptions: { onEmptyQueue: { autoPlayFunction: autoplayFunction(state, { autoplayTargetCount: 25 }) } },

@@ -44,9 +44,9 @@ export async function startPlayerHarness(titles: string[], { idle = false } = {}
   if (titles.length > 0 && !idle) {
     const result = await player.search({ query: "Fake Artist" }, { id: "444444444444444444" });
     await player.queue.add(result.tracks);
-    await player.play();
+    // The fake sends the only TrackStartEvent: a second one would land mid-test and clear a pause.
     const started = new Promise((resolve) => manager.once("trackStart", resolve));
-    fake.sendEvent({ op: "event", type: "TrackStartEvent", guildId: GUILD, track: fake.players.get(GUILD)?.track });
+    await player.play();
     await started;
   }
 

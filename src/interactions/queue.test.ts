@@ -155,7 +155,8 @@ describe("queue track picker", () => {
     const interaction = playbackStub({ customId: "queue:select", values: ["1:1"] });
     await handleQueueComponent(interaction, h.ctx);
 
-    await waitUntil(() => h.player.queue.current?.info.title === title);
+    // Asks the fake, not the client: the client names the track before its request ends, and a test must not leave one in flight.
+    await waitUntil(() => h.fake.players.get(h.player.guildId)?.track?.info.title === title);
     expect(interaction.calls.map((call) => call.method)).toEqual(["update", "followUp"]);
     expect(footer(interaction.calls[0]?.options)).toBe("Page 1/1");
     expect(interaction.calls[1]?.options).toEqual({
