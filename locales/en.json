@@ -28,6 +28,7 @@
     "VOLUME_SET": "🔊 Volume set to **{0}%**",
     "SEEKED": "⏩ Moved to that point of the song.",
     "SEEK_UNAVAILABLE": "❌ This song can't be moved to another point.",
+    "SEEK_TRACK_CHANGED": "❌ The song changed, so it was not moved.",
     "ERROR_SAME_VOICE_CHANNEL": "You must be in the same voice channel as me.",
     "ERROR_COMMAND_EXECUTION": "There was an error while executing this command!",
     "PLAYER_TITLE": "🎵 Music Player",
@@ -323,5 +324,6 @@
     "PANEL_ERROR_NO_PREVIOUS_SONG": "No previous song.",
     "PANEL_ERROR_QUEUE_JUMP_INVALID": "That track is no longer in the queue.",
     "PANEL_ERROR_SEEK_UNAVAILABLE": "This song can't be moved to another point.",
+    "PANEL_ERROR_SEEK_TRACK_CHANGED": "The song changed, so it was not moved.",
     "PANEL_ERROR_UNKNOWN_GUILD": "The bot is no longer in that server."
 }

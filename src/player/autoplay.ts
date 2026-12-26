@@ -48,7 +48,7 @@ function recentHistory(player: AutoplayPlayer): Track[] {
   return player.queue.previous.slice(0, HISTORY_WINDOW);
 }
 
-function recentIdentifiers(player: AutoplayPlayer): Set<string | undefined> {
+export function recentIdentifiers(player: AutoplayPlayer): Set<string | undefined> {
   const ids = new Set<string | undefined>();
   if (player.queue.current) ids.add(player.queue.current.info.identifier);
   for (const t of recentHistory(player)) ids.add(t.info.identifier);

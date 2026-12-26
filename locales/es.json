@@ -28,6 +28,7 @@
     "VOLUME_SET": "🔊 Volumen establecido a **{0}%**",
     "SEEKED": "⏩ La canción sigue desde ese punto.",
     "SEEK_UNAVAILABLE": "❌ Esta canción no se puede mover a otro punto.",
+    "SEEK_TRACK_CHANGED": "❌ La canción ha cambiado, así que no se ha movido.",
     "ERROR_SAME_VOICE_CHANNEL": "Debes estar en el mismo canal de voz que yo.",
     "ERROR_COMMAND_EXECUTION": "¡Hubo un error al ejecutar este comando!",
     "PLAYER_TITLE": "🎵 Reproductor de Música",
@@ -323,5 +324,6 @@
     "PANEL_ERROR_NO_PREVIOUS_SONG": "No hay canción anterior.",
     "PANEL_ERROR_QUEUE_JUMP_INVALID": "Esa pista ya no está en la cola.",
     "PANEL_ERROR_SEEK_UNAVAILABLE": "Esta canción no se puede mover a otro punto.",
+    "PANEL_ERROR_SEEK_TRACK_CHANGED": "La canción ha cambiado, así que no se ha movido.",
     "PANEL_ERROR_UNKNOWN_GUILD": "El bot ya no está en ese servidor."
 }

@@ -155,7 +155,7 @@ An invalid value stops the bot at startup with a message naming the variable.
 
 ### Voice channel status
 
-With `VOICE_CHANNEL_STATUS=true` the voice channel shows `🎵 Title - Artist` under its name while a song plays. The bot needs the **Set Voice Channel Status** permission. The link of `/invite` asks for it since 3.1.1; in a server where the bot already was, give the permission to its role or open the link again.
+With `VOICE_CHANNEL_STATUS=true` the voice channel shows `🎵 Title - Artist` under its name while a song plays. The bot needs the **Set Voice Channel Status** permission. The link of `/invite` asks for it since 3.1.1; in a server where the bot already was, give the permission to its role or open the link again. After someone moves or kicks the bot out of the channel, the old status can stay there unless the bot also has the **Manage Channels** permission.
 
 ### SponsorBlock
 
@@ -234,11 +234,11 @@ curl -H "Authorization: Bearer $API_TOKEN" -d '{"query":"daft punk","channelId":
 | POST | `/guilds/{id}/volume` | `{"level": 0-100}` |
 | POST | `/guilds/{id}/autoplay` | `{"enabled": true \| false}` |
 | POST | `/guilds/{id}/jump` | `{"index": 0}` (zero-based position in `/queue`) |
-| POST | `/guilds/{id}/seek` | `{"positionMs": 90000}` (point of the current track, in milliseconds) |
+| POST | `/guilds/{id}/seek` | `{"positionMs": 90000}` (point of the current track, in milliseconds; an optional `trackUri` moves it only if that is still the current track) |
 
 `play` queues at most 100 tracks of a playlist. If the bot is not in voice, `channelId` is required and the bot joins that channel; if it is already in another channel, the request is refused with `OTHER_VOICE_CHANNEL`.
 
-`radio` queues songs like the current one behind what is already queued and turns autoplay on. `seek` takes a point past the end as the end, and refuses live streams.
+`radio` queues songs like the current one behind what is already queued and turns autoplay on. `seek` takes a point past the end as the end, and refuses live streams. With the `trackUri` of the track you mean, it answers `SEEK_TRACK_CHANGED` instead of moving another one.
 
 `/guilds` includes each server's `iconUrl` and the `voiceChannelId` the bot is in, `/channels` lists the voice channels the bot can see with `listeners`, `full` and `joinable`, and tracks in `/player` and `/queue` have an `artworkUrl`. `iconUrl`, `voiceChannelId` and `artworkUrl` can be `null`.
 
@@ -369,14 +369,14 @@ docker compose up -d --force-recreate lavalink
 Note that `MUSIC` initialises under the name `WEB_REMIX`; that is expected, not drift.
 
 To keep the bot usable while waiting on an upstream fix, switch the default source to
-SoundCloud in `.env` and restart the bot:
+SoundCloud in `.env` and recreate the bot container, because a restart does not read `.env` again:
 
 ```env
 DEFAULT_SEARCH_PLATFORM=scsearch
 ```
 
 ```bash
-docker compose restart bot
+docker compose up -d --force-recreate bot
 ```
 
 Autoplay is YouTube-only and stays idle while SoundCloud is the default source.

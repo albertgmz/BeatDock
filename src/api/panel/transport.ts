@@ -109,8 +109,9 @@ function createProgress(act: Act) {
   }
 
   async function send(target: Point): Promise<void> {
-    // Another song started under the finger.
-    const result = target.track === trackKey(props) ? await act(target.guildId, "seek", { positionMs: target.position }) : null;
+    // Another song started under the finger. The bot checks too: the last poll may not know it yet.
+    const body = { positionMs: target.position, trackUri: props.player?.track?.uri ?? undefined };
+    const result = target.track === trackKey(props) ? await act(target.guildId, "seek", body) : null;
     if (point !== target) return;
     if (result?.ok) target.takenAt = Date.now();
     else drop();

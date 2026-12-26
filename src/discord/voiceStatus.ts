@@ -6,7 +6,7 @@ import { finishWithin } from "../runtime.ts";
 import { truncateText } from "./text.ts";
 
 const MAX_STATUS_LENGTH = 500;
-// The bot leaves voice only after its status is cleared, so a slow Discord must not hold it there.
+// Only a shutdown waits for Discord to clear, and not for long.
 const CLEAR_TIMEOUT_MS = 1000;
 const NO_PERMISSION: ReadonlySet<unknown> = new Set([RESTJSONErrorCodes.MissingAccess, RESTJSONErrorCodes.MissingPermissions]);
 
@@ -27,6 +27,7 @@ class VoiceStatus {
   // The channel that shows a status, by guild.
   readonly #channels = new Map<string, string>();
   readonly #warned = new Set<string>();
+  #closed = false;
 
   constructor(private readonly rest: StatusRest) {}
 
@@ -35,14 +36,20 @@ class VoiceStatus {
     const channelId = this.#channels.get(guildId);
     if (!channelId) return;
     this.#channels.delete(guildId);
-    const request = this.#put(channelId, null).catch((error: unknown) => {
+    await this.#put(channelId, null).catch((error: unknown) => {
       logger.debug(`Could not clear the voice channel status in guild ${guildId}:`, error);
     });
-    await finishWithin(request, CLEAR_TIMEOUT_MS);
+  }
+
+  // Clears every status and shows no more.
+  async close(): Promise<void> {
+    this.#closed = true;
+    const clearing = [...this.#channels.keys()].map((guildId) => this.clear(guildId));
+    await finishWithin(Promise.all(clearing).then(() => undefined), CLEAR_TIMEOUT_MS);
   }
 
   show(guildId: string, channelId: string | null, track: Track | null): void {
-    if (!channelId || !track) return;
+    if (this.#closed || !channelId || !track) return;
     if (this.#channels.get(guildId) !== channelId) void this.clear(guildId);
     this.#channels.set(guildId, channelId);
     this.#put(channelId, statusText(track.info)).catch((error: unknown) => this.#report(guildId, error));
@@ -63,19 +70,22 @@ class VoiceStatus {
 }
 
 // Outside the channel Discord asks for one more permission, so the status goes before the bot does. Every way out of
-// voice goes through disconnect(), and lavalink-client has no event before it.
+// voice goes through disconnect(), and lavalink-client has no event before it. Nothing waits for Discord here: until
+// disconnect() ends, a player being destroyed is still the guild's player and would take the next song with it.
 function clearBeforeLeaving(player: Player, status: VoiceStatus): void {
   const disconnect = player.disconnect.bind(player);
-  player.disconnect = async (force) => {
-    await status.clear(player.guildId);
+  player.disconnect = (force) => {
+    void status.clear(player.guildId);
     return disconnect(force);
   };
 }
 
-export function showVoiceStatus(manager: LavalinkManager, rest: StatusRest): void {
+// Returns what a shutdown waits for before the bot leaves.
+export function showVoiceStatus(manager: LavalinkManager, rest: StatusRest): () => Promise<void> {
   const status = new VoiceStatus(rest);
   manager.on("playerCreate", (player) => clearBeforeLeaving(player, status));
   manager.on("trackStart", (player, track) => status.show(player.guildId, player.voiceChannelId, track));
   manager.on("playerMove", (player, _from, channelId) => status.show(player.guildId, channelId, player.queue.current));
   manager.on("queueEnd", (player) => void status.clear(player.guildId));
+  return () => status.close();
 }

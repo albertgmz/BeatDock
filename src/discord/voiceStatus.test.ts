@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { RESTJSONErrorCodes } from "discord.js";
 import type { Player } from "lavalink-client";
+import { play } from "../commands/play.ts";
 import { logger } from "../logger.ts";
 import { fakeTrack } from "../testing/fakeLavalink.ts";
-import { GUILD, type LavalinkHarness, startLavalinkHarness } from "../testing/lavalinkHarness.ts";
+import { GUILD, type LavalinkHarness, recordingInteraction, startLavalinkHarness, testContext } from "../testing/lavalinkHarness.ts";
 import { waitUntil } from "../testing/playerHarness.ts";
 import { showVoiceStatus, statusText } from "./voiceStatus.ts";
 
@@ -20,12 +21,14 @@ afterEach(async () => {
 
 const status = (channelId: string, text: string | null) => ({ path: `/channels/${channelId}/voice-status`, body: { status: text } });
 
+const unanswered = () => new Promise(() => undefined);
+
 // Discord's REST client and gateway are the boundary; the player and its events are real.
 async function setup(titles: string[], answer: () => Promise<unknown> = () => Promise.resolve()) {
   harness = await startLavalinkHarness(titles.map((title) => fakeTrack(title)));
   const { manager } = harness;
   const sent: unknown[] = [];
-  showVoiceStatus(manager, {
+  const close = showVoiceStatus(manager, {
     put: (path, { body }) => {
       sent.push({ path, body });
       return answer();
@@ -33,7 +36,7 @@ async function setup(titles: string[], answer: () => Promise<unknown> = () => Pr
   });
   manager.options.sendToShard = (_guildId, { d }) => void sent.push(d.channel_id === null ? "leave" : "join");
   const player = manager.createPlayer({ guildId: GUILD, voiceChannelId: VOICE });
-  return { harness, manager, player, sent };
+  return { harness, manager, player, sent, close };
 }
 
 const nextStart = (player: Player) => new Promise((resolve) => player.LavalinkManager.once("trackStart", resolve));
@@ -83,32 +86,73 @@ describe("voice channel status", () => {
 });
 
 describe("voice channel status when the bot leaves", () => {
-  test("is cleared first, and the bot waits for Discord", async () => {
-    const answered = Promise.withResolvers<void>();
-    const { player, sent } = await setup(["Song A"], () => answered.promise);
+  test("is cleared before the bot leaves, which does not wait for Discord", async () => {
+    const { player, sent } = await setup(["Song A"], unanswered);
     await start(player);
     const leaving = player.destroy();
     await Bun.sleep(10);
-    expect(sent).toEqual([status(VOICE, SONG_A), status(VOICE, null)]);
-    answered.resolve();
+    expect(sent).toEqual([status(VOICE, SONG_A), status(VOICE, null), "leave"]);
     await leaving;
-    expect(sent.at(-1)).toBe("leave");
-    expect(sent).toHaveLength(3);
   });
 
-  test("the bot leaves anyway when Discord does not answer", async () => {
-    const { player, sent } = await setup(["Song A"], () => new Promise(() => undefined));
+  test("a song asked for right after a stop plays, however slow Discord is", async () => {
+    const { harness, manager, player, sent } = await setup(["Song A"], unanswered);
     await start(player);
-    const before = performance.now();
-    await player.destroy();
-    expect(sent.at(-1)).toBe("leave");
-    expect(performance.now() - before).toBeLessThan(2000);
+    const stopping = player.destroy();
+    await waitUntil(() => sent.length >= 2);
+    const interaction = Object.assign(recordingInteraction(), {
+      guildId: GUILD,
+      channelId: "t1",
+      user: { id: "1" },
+      member: { voice: { channelId: VOICE } },
+      options: { getString: () => "Song A", getBoolean: () => null },
+    });
+    await play(interaction, testContext(manager));
+    await stopping;
+    expect(manager.getPlayer(GUILD)?.queue.current?.info.title).toBe("Song A");
+    expect(harness.fake.players.get(GUILD)?.track?.info.title).toBe("Song A");
+  });
+
+  test("a track that starts while the player is being destroyed shows nothing", async () => {
+    const { harness, player, sent } = await setup(["Song A"], unanswered);
+    await start(player);
+    const { track } = harness.fake.players.get(GUILD) ?? {};
+    const stopping = player.destroy();
+    harness.fake.sendEvent({ op: "event", type: "TrackStartEvent", guildId: GUILD, track });
+    await stopping;
+    await Bun.sleep(10);
+    expect(sent.slice(1)).toEqual([status(VOICE, null), "leave"]);
   });
 
   test("nothing is cleared when nothing was shown", async () => {
     const { player, sent } = await setup([]);
     await player.destroy();
     expect(sent).toEqual(["leave"]);
+  });
+});
+
+describe("voice channel status on shutdown", () => {
+  test("is cleared, waiting for Discord, and nothing is shown after that", async () => {
+    const cleared = Promise.withResolvers<void>();
+    const { player, sent, close } = await setup(["Song A"], () => cleared.promise);
+    await start(player);
+    let closed = false;
+    const closing = close().then(() => (closed = true));
+    await Bun.sleep(10);
+    expect(sent).toEqual([status(VOICE, SONG_A), status(VOICE, null)]);
+    expect(closed).toBe(false);
+    cleared.resolve();
+    await closing;
+    await start(player);
+    expect(sent).toHaveLength(2);
+  });
+
+  test("does not wait for a Discord that never answers", async () => {
+    const { player, close } = await setup(["Song A"], unanswered);
+    await start(player);
+    const before = performance.now();
+    await close();
+    expect(performance.now() - before).toBeLessThan(2000);
   });
 });
 

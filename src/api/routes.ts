@@ -441,9 +441,9 @@ export const ROUTES: readonly Route[] = [
   ),
   action(
     "seek",
-    "Moves the current track to a position; past its end counts as the end",
-    (player, ctx, body) => seek(player, ctx, body.positionMs as number),
-    objectSchema({ positionMs: { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER } }, ["positionMs"]),
+    "Moves the current track to a position; past its end counts as the end. With trackUri, only if that is still the current track",
+    (player, ctx, body) => seek(player, ctx, body.positionMs as number, body.trackUri as string | undefined),
+    objectSchema({ positionMs: { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER }, trackUri: { type: "string" } }, ["positionMs"]),
   ),
   action(
     "loop",

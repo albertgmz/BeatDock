@@ -28,6 +28,7 @@
     "VOLUME_SET": "🔊 Ses seviyesi **%{0}** olarak ayarlandı",
     "SEEKED": "⏩ Şarkı o noktadan devam ediyor.",
     "SEEK_UNAVAILABLE": "❌ Bu şarkı başka bir noktaya alınamaz.",
+    "SEEK_TRACK_CHANGED": "❌ Şarkı değişti, bu yüzden konumu değiştirilmedi.",
     "ERROR_SAME_VOICE_CHANNEL": "Benimle aynı ses kanalında olmalısınız.",
     "ERROR_COMMAND_EXECUTION": "Bu komut çalıştırılırken bir hata oluştu!",
     "PLAYER_TITLE": "🎵 Müzik Çalar",
@@ -323,5 +324,6 @@
     "PANEL_ERROR_NO_PREVIOUS_SONG": "Önceki şarkı yok.",
     "PANEL_ERROR_QUEUE_JUMP_INVALID": "Bu parça artık sırada değil.",
     "PANEL_ERROR_SEEK_UNAVAILABLE": "Bu şarkı başka bir noktaya alınamaz.",
+    "PANEL_ERROR_SEEK_TRACK_CHANGED": "Şarkı değişti, bu yüzden konumu değiştirilmedi.",
     "PANEL_ERROR_UNKNOWN_GUILD": "Bot artık o sunucuda değil."
 }

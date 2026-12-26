@@ -743,6 +743,15 @@ describe("seek", () => {
     expect(h.patches().at(-1)).toEqual({ position: 180_000 });
   });
 
+  test("moves only the track the caller means, when it says which", async () => {
+    const h = await startPlayer(["Song A", "Song B"]);
+    const uri = h.player.queue.current?.info.uri;
+    expect(await seek(h.player, h.ctx, 42_000, uri)).toMatchObject({ ok: true });
+    const sent = h.patches().length;
+    expect(await seek(h.player, h.ctx, 1000, h.player.queue.tracks[0]?.info.uri)).toEqual({ ok: false, key: "SEEK_TRACK_CHANGED" });
+    expect(h.patches()).toHaveLength(sent);
+  });
+
   test("refuses a live stream, a track that cannot be moved and an idle player", async () => {
     const h = await startPlayer(["Song A"]);
     const sent = h.patches().length;
@@ -803,6 +812,28 @@ describe("radio", () => {
     await stop(h.player, h.ctx);
     expect(await started).toEqual({ ok: false, key: "NOTHING_PLAYING" });
     expect(h.playingTitle()).toBeUndefined();
+  });
+
+  test("a 24/7 stop while the mix loads keeps the music and autoplay off", async () => {
+    const h = await startPlayer(["Song A"]);
+    h.fake.addPlaylist(mixUrl("song-a"), "Mix", [fakeTrack("Mix One")]);
+    const started = radio(h.player, h.ctx, { target: 2 });
+    await stopInVoice(h.player, h.ctx);
+    expect(await started).toEqual({ ok: false, key: "NOTHING_PLAYING" });
+    expect(h.playingTitle()).toBeUndefined();
+    expect(titles(h)).toEqual([]);
+    expect(h.ctx.state.isAutoplay(GUILD)).toBe(false);
+  });
+
+  test("two at once queue each track once", async () => {
+    const h = await startPlayer(["Song A"]);
+    h.fake.addPlaylist(mixUrl("song-a"), "Mix", ["Mix One", "Mix Two"].map((title) => fakeTrack(title)));
+    const results = await Promise.all([radio(h.player, h.ctx, { target: 2 }), radio(h.player, h.ctx, { target: 2 })]);
+    expect(titles(h)).toEqual(["Mix One", "Mix Two"]);
+    expect(results).toEqual([
+      { ok: true, key: "RADIO_STARTED", args: ["Song A", 2] },
+      { ok: true, key: "RADIO_STARTED", args: ["Song A", 0] },
+    ]);
   });
 });
 
