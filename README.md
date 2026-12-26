@@ -28,6 +28,8 @@ It plays from YouTube, SoundCloud, Bandcamp and Twitch, and resolves Spotify lin
 - [Configuration](#configuration)
 - [Commands](#commands)
 - [Web API](#web-api)
+- [Web control panel](#web-control-panel)
+- [MCP server and agent skill](#mcp-server-and-agent-skill)
 - [Upgrading from 2.x](#upgrading-from-2x)
 - [FAQ](#faq)
 - [Managing the Bot](#managing-the-bot)
@@ -64,8 +66,8 @@ LAVALINK_HOST=lavalink
 LAVALINK_PORT=2333
 LAVALINK_PASSWORD=youshallnotpass
 EOF
-curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.0.1/docker-compose.yml
-curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.0.1/application.yml
+curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.1.0/docker-compose.yml
+curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.1.0/application.yml
 docker compose up -d
 ```
 
@@ -131,8 +133,8 @@ All configuration is done through the `.env` file. Only `TOKEN` is required.
 | `POT_REFRESH_INTERVAL` | `1800` | Seconds between YouTube poToken refreshes (at least 60) |
 | `BGUTIL_URL` | `http://bgutil-provider:4416` | poToken provider |
 | `DATABASE_PATH` | `data/beatdock.sqlite` | History and 24/7 settings |
-| `API_TOKEN` | - | Enables the [web API](#web-api) (at least 32 characters) |
-| `API_HOST`, `API_PORT` | `127.0.0.1`, `38417` | Web API address |
+| `API_TOKEN` | - | Enables the [web API](#web-api), the [control panel](#web-control-panel) and the [MCP server](#mcp-server-and-agent-skill) (at least 32 characters) |
+| `API_HOST`, `API_PORT` | `127.0.0.1`, `38417` | Address of the web API, control panel and MCP server |
 | `DEV_GUILD_ID` | - | Development only: register commands to this server instead of globally |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 | `HEALTHCHECK_HEARTBEAT_PATH` | `/tmp/beatdock-alive` | File the container healthcheck reads |
@@ -185,7 +187,7 @@ If `ALLOWED_ROLES` is set, only those roles and administrators can use the bot.
 
 ## Web API
 
-Set `API_TOKEN` (at least 32 characters, e.g. `openssl rand -hex 32`) to control the bot from scripts. The API is off without it.
+Set `API_TOKEN` (at least 32 characters, e.g. `openssl rand -hex 32`) to control the bot from scripts, the [control panel](#web-control-panel) or an [MCP client](#mcp-server-and-agent-skill). All three are off without it.
 
 > **The token grants full control of the bot in every server and bypasses Discord role checks.** Keep it secret, and put TLS in front of the API before exposing it beyond the machine.
 
@@ -194,18 +196,89 @@ It listens on `API_HOST:API_PORT` (default `127.0.0.1:38417`). With Docker Compo
 ```bash
 curl -H "Authorization: Bearer $API_TOKEN" http://127.0.0.1:38417/api/v1/guilds
 curl -H "Authorization: Bearer $API_TOKEN" -d '{"query":"daft punk"}' http://127.0.0.1:38417/api/v1/guilds/GUILD_ID/play
+# If the bot is not in voice yet, pick a channel for it to join:
+curl -H "Authorization: Bearer $API_TOKEN" http://127.0.0.1:38417/api/v1/guilds/GUILD_ID/channels
+curl -H "Authorization: Bearer $API_TOKEN" -d '{"query":"daft punk","channelId":"CHANNEL_ID"}' http://127.0.0.1:38417/api/v1/guilds/GUILD_ID/play
 ```
 
 | Method | Path (under `/api/v1`) | Body |
 |---|---|---|
-| GET | `/guilds`, `/status`, `/openapi.json` | |
-| GET | `/guilds/{id}/player`, `/queue`, `/history` | |
-| POST | `/guilds/{id}/pause`, `/resume`, `/skip`, `/back`, `/stop`, `/shuffle` | |
-| POST | `/guilds/{id}/play` | `{"query": "...", "next": false}` |
+| GET | `/guilds`, `/channels`, `/live`, `/stats`, `/status`, `/openapi.json` | |
+| GET | `/guilds/{id}/channels`, `/player`, `/queue`, `/history`, `/stats` | |
+| POST | `/guilds/{id}/pause`, `/resume`, `/skip`, `/back`, `/stop`, `/shuffle`, `/clear` | |
+| POST | `/guilds/{id}/play` | `{"query": "...", "next": false, "channelId": "..."}` (only `query` is required) |
 | POST | `/guilds/{id}/loop` | `{"mode": "off" \| "track" \| "queue"}` |
 | POST | `/guilds/{id}/volume` | `{"level": 0-100}` |
+| POST | `/guilds/{id}/autoplay` | `{"enabled": true \| false}` |
+| POST | `/guilds/{id}/jump` | `{"index": 0}` (zero-based position in `/queue`) |
 
-`play` adds to a bot that is already in a voice channel (start it with `/play` in Discord), and queues at most 100 tracks of a playlist. Errors are `{"error": {"code": "...", "message": "..."}}`. The full schema is at `/api/v1/openapi.json`.
+`play` queues at most 100 tracks of a playlist. If the bot is not in voice, `channelId` is required and the bot joins that channel; if it is already in another channel, the request is refused with `OTHER_VOICE_CHANNEL`.
+
+`/guilds` includes each server's `iconUrl` and the `voiceChannelId` the bot is in, `/channels` lists the voice channels the bot can see with `listeners`, `full` and `joinable`, and tracks in `/player` and `/queue` have an `artworkUrl`. `iconUrl`, `voiceChannelId` and `artworkUrl` can be `null`.
+
+`/live` lists one room per server with a current track, playing or paused: the track, its position, the voice channel and the `listeners` in it, each with `id`, `name`, `avatarUrl` and `deaf`. Bots are left out.
+
+`/channels` lists every server with its member count (`members`), the channel the bot is in (`playerChannelId`, or `null`) and its voice channels, as in `/guilds/{id}/channels` plus the `people` in each.
+
+`/stats` adds up the last 30 days of every server, and `/guilds/{id}/stats` of one: `plays`, `durationMs` (the length of the tracks, not the time somebody listened), the top 5 `tracks`, `artists`, `requesters` and `sources`, and the plays per hour in `hours`. Only the one for a server names who asked for the music. The bot keeps the last 5000 tracks of each server for this and deletes them when it leaves the server; `/history` shows the last 50.
+
+Errors are `{"error": {"code": "...", "message": "..."}}`. The full schema is at `/api/v1/openapi.json`.
+
+## Web control panel
+
+With `API_TOKEN` set, the bot also serves a control panel at `http://API_HOST:API_PORT/` (default <http://127.0.0.1:38417/>). Open it and enter the token. It is laid out like a music app: your servers on the left, the chosen view in the middle, the queue on the right and the player along the bottom. On a phone the views are tabs. The address keeps the view and the server you are in.
+
+- **Live:** a cover for each server with music, with the track, its progress and who is listening. It refreshes every second while the page is visible. Open one to control that server.
+- **Server:** the current track, who asked for it and the people in the channel.
+- **Search:** search or paste a link, to the end of the queue or to play next. If the bot is not in voice, choose the channel it joins; it never moves out of another one.
+- **Player and queue:** previous, pause, skip, shuffle, loop, volume, autoplay and stop, which asks first. Choose a track in the queue to jump to it, or clear the queue.
+- **Listen here:** plays the same YouTube video in your browser, at the same point as the bot, and follows its track, pause and jumps. It can be a few seconds off. The YouTube player loads only when you press the button; from then on YouTube sees your visit and the address of the panel. Open the panel by a name (`localhost` or a domain): YouTube refuses many music videos on a page opened by an IP address.
+- **History:** the songs played recently in the server.
+- **Settings:** language, theme, sign out, and the bot, Lavalink, plugin and poToken diagnostics of `/status`. The panel speaks English, Spanish, Turkish, Italian and Brazilian Portuguese, with a light, dark or system theme. If the bot stops answering, the panel keeps the last known state and reconnects by itself. Animations follow the reduced motion setting of your system.
+
+The panel sends the token only in the `Authorization` header. The browser keeps it for the current tab, or until you sign out if you choose "Remember me on this device".
+
+With Docker Compose, uncomment these lines of the `bot` service in `docker-compose.yml` and run `docker compose up -d`:
+
+```yaml
+    environment:
+      - API_HOST=0.0.0.0
+    ports:
+      - "127.0.0.1:38417:38417"
+```
+
+Keep the `127.0.0.1` prefix, which makes the port reachable only from the host. To use the panel from elsewhere, put a reverse proxy with TLS in front of it. The page itself (`/`, `/panel.css` and its scripts, such as `/panel.js`) loads without the token and holds no data. Other paths outside `/api/v1` and `/mcp` answer 404 and do not count toward the lockout.
+
+## MCP server and agent skill
+
+The same port serves a [Model Context Protocol](https://modelcontextprotocol.io/) endpoint at `/mcp`, so MCP clients can read and control the bot. It uses the same token and lockout as the web API.
+
+> **An MCP client with the token has full control of the bot in every server.** Use the endpoint over loopback or behind TLS.
+
+Most clients take a configuration like this one. The token comes from an environment variable here; if your client does not expand variables, use its own way to store secrets, and never commit the token.
+
+```json
+{
+  "mcpServers": {
+    "beatdock": {
+      "type": "http",
+      "url": "http://127.0.0.1:38417/mcp",
+      "headers": {
+        "Authorization": "Bearer ${BEATDOCK_API_TOKEN}"
+      }
+    }
+  }
+}
+```
+
+| Tools | Names |
+|---|---|
+| Read | `list_guilds`, `get_status`, `get_live`, `list_servers_channels`, `get_stats`, `list_channels`, `get_player`, `get_queue`, `get_history` |
+| Control | `play`, `pause`, `resume`, `skip`, `back`, `stop`, `shuffle`, `set_loop`, `set_volume`, `clear_queue`, `set_autoplay`, `jump_to` |
+
+The transport is stateless Streamable HTTP: one JSON-RPC message per `POST`, no sessions, and `GET` or `DELETE` answer 405. Supported protocol versions are `2026-07-28`, which has no handshake, and `2025-11-25`, `2025-06-18`, `2025-03-26` and `2024-11-05`. Each tool says whether it only reads or can lose music, so a client can ask before it acts. A request with an `Origin` header from another site is refused with 403.
+
+[`skills/beatdock/SKILL.md`](skills/beatdock/SKILL.md) is an agent skill that explains the tools, common tasks and when to ask before acting. To use it, copy the `skills/beatdock` folder into your agent client's skills folder and configure the MCP server as above.
 
 ## Upgrading from 2.x
 
@@ -222,6 +295,8 @@ curl -H "Authorization: Bearer $API_TOKEN" -d '{"query":"daft punk"}' http://127
 **Does YouTube need a Google account or an API key?** No. With your own Lavalink the bot [refreshes the poToken itself](#youtube-potoken-auto-refresh).
 
 **Which languages does it speak?** English, Spanish, Turkish, Italian and Brazilian Portuguese, set per deployment with `DEFAULT_LANGUAGE`. `/about` and the `/filter` menu are English only.
+
+**Can I control it without opening Discord?** Yes, with the [web control panel](#web-control-panel), the [web API](#web-api) or an [MCP client](#mcp-server-and-agent-skill). All of them need `API_TOKEN`.
 
 ## Managing the Bot
 
@@ -277,62 +352,6 @@ docker compose restart bot
 
 Autoplay is YouTube-only and stays idle while SoundCloud is the default source.
 
-### A video plays an English AI dub instead of its original audio
-
-YouTube attaches auto-dubbed audio tracks to some spoken videos (podcasts, vlogs, Shorts) and
-marks the track in the requester's language as the default. Lavalink's `youtube-plugin` sends no
-language, so YouTube picks English, and the plugin only ever plays the default track. Music is
-not affected. The bug is upstream, in `youtube-plugin`; until a fix is released there, you can
-run a patched build. See [#160](https://github.com/albertgmz/BeatDock/issues/160) for the root
-cause and the patch, which makes the plugin prefer the track YouTube labels "original".
-
-1. Build the patched plugin with JDK 17 or 21 (the project's Gradle 8.10 does not run on newer
-   JDKs). Save the diff
-   from #160 as `dub.patch`, then:
-
-   ```bash
-   git clone https://github.com/lavalink-devs/youtube-source.git
-   cd youtube-source
-   git checkout 7e11ffa8e378047f92cf6f61306be769d3bddb80
-   git apply ../dub.patch
-   ./gradlew :plugin:jar
-   ```
-
-   Leave the patch uncommitted: the jar then reports the pinned version, and the startup plugin
-   check stays quiet.
-
-2. Copy the plugins your stack already uses into a `lavalink-plugins/` folder next to
-   `docker-compose.yml`, then replace the YouTube one with your build:
-
-   ```bash
-   docker compose cp lavalink:/opt/Lavalink/plugins/. lavalink-plugins/
-   cp youtube-source/plugin/build/libs/youtube-plugin-7e11ffa8e378047f92cf6f61306be769d3bddb80.jar lavalink-plugins/
-   ```
-
-   The folder and jars must be readable by the container's non-root user (default `755`/`644`
-   permissions are fine).
-
-3. In `application.yml`, delete the whole `lavalink.plugins:` block so Lavalink uses the jars in
-   the folder as they are. Otherwise, when a later BeatDock release bumps the pin, Lavalink tries
-   to replace the patched jar: on the read-only mount below it fails to start.
-
-4. Mount the whole folder, read-only, on the `lavalink` service. With the plugins block gone,
-   Lavalink downloads nothing, so the other plugins have to be in the folder too.
-
-   ```yaml
-       volumes:
-         - ./application.yml:/opt/Lavalink/application.yml:ro
-         - ./lavalink-plugins:/opt/Lavalink/plugins:ro
-   ```
-
-5. Recreate Lavalink (see [Managing the Bot](#managing-the-bot)). On Portainer, use an absolute
-   host path for the plugins folder instead of `./lavalink-plugins`. If the stack deploys from
-   this repository, make the edits from steps 3 and 4 in a fork and deploy from that, since
-   **Pull and redeploy** replaces local edits with the repository's files.
-
-Undo these steps once a `youtube-plugin` release carries the fix, since the manual setup also
-opts you out of the plugin pins that future BeatDock releases ship.
-
 ### Audio not working on Raspberry Pi
 
 Raspberry Pi 5 (Debian 13) may use a 16KB memory page size, which is incompatible with Lavalink's DAVE encryption library. Check with:
@@ -359,7 +378,7 @@ Contributions are welcome: bug fixes, features, translations and docs. See [CONT
 Checks need only [Bun](https://bun.sh/) 1.5.0+:
 
 ```bash
-bun check              # type check
+bun run typecheck      # type check, bot and control panel
 bun lint --type-aware  # lint
 bun test               # tests
 ```

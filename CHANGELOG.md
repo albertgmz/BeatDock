@@ -4,6 +4,53 @@ All notable changes to BeatDock are documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/). This project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+## [3.1.0] - 2026-12-25
+
+### Added
+- Web control panel, served by the bot at `/` on the web API port when `API_TOKEN` is set
+- Control panel laid out like a music app, on desktop and phones: a Home with a
+  3D mascot, what plays in every server and the key numbers, a player with the facts of the track,
+  the queue, the history and a player bar, with motion that respects the reduced motion setting
+- Control panel: statistics of the last 30 days, for one server or all of them
+- Control panel: the server name opens every server with its voice channels, to see who is where and
+  choose where the next song plays
+- Control panel: "Listen here" plays the current YouTube video in your browser, in step with the bot.
+  The YouTube player loads only when the button is pressed
+- Control panel: a message when the bot is alone in its channel, where Lavalink holds the track until
+  someone joins. The API says so with `waiting` in the player
+- Web API: `GET /live` lists the servers with a current track, its position and the people listening
+- MCP server at `/mcp` on the same port and with the same token, and an agent skill for it in
+  `skills/beatdock`
+- Web API: `GET /guilds/{id}/channels` lists voice channels, and `play` takes a `channelId` to join
+  one when the bot is not in voice
+- Web API: `GET /stats` and `GET /guilds/{id}/stats` add up the last 30 days: plays, plays per hour, and
+  the top tracks, artists, people and sources
+- Web API: `GET /channels` lists every server with its voice channels and the people in them
+- MCP: protocol revisions `2026-07-28` and `2025-11-25`, the tools `get_live`, `get_stats` and
+  `list_servers_channels`, and a title and annotations for every tool
+- Web API: `clear`, `autoplay` and `jump` actions
+- Web API: `iconUrl` and `voiceChannelId` for each guild, `artworkUrl` for each track in the player
+  and the queue
+
+### Changed
+- The bot keeps the last 5000 tracks of each server instead of 50, for the statistics. `/history` still
+  shows the last 50
+- Lavalink `youtube-plugin` pinned to upstream snapshot `da1f4715`. Update `application.yml` together
+  with the image. If you added an `oauth` block for the plugin, its format changed: see the
+  [youtube-source README](https://github.com/lavalink-devs/youtube-source#lavalink)
+
+### Fixed
+- A bot alone in its voice channel no longer runs through its queue unheard, nor restarts the track and
+  reports it as stuck: it keeps the track and its position until someone joins
+- Videos with auto-dubbed audio play their original audio instead of the dub (#160). If you installed
+  the patched plugin by hand, undo it: restore the `lavalink.plugins` block and remove the
+  `lavalink-plugins` mount
+- Adding tracks while paused no longer restarts the current track
+- A track that Lavalink fails to start is reported as an error, and playing again retries it instead
+  of queueing it twice
+
 ## [3.0.1] - 2026-12-19
 
 ### Changed

@@ -13,9 +13,18 @@
   const setMenu = open => { burger.setAttribute('aria-expanded', open); menu.hidden = !open; };
   burger.addEventListener('click', () => setMenu(menu.hidden));
   menu.addEventListener('click', e => { if (e.target.closest('a')) setMenu(false); });
+  addEventListener('pointerdown', e => { if (!nav.contains(e.target)) setMenu(false); });
   addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) { setMenu(false); burger.focus(); } });
 
-  // Copy the deploy command, with a small burst on success
+  // The mascot: the page paints with a still picture of the face, and the 3D one takes its place when it is ready
+  const mascot = $('#mascot');
+  const flat = () => { mascot.className = 'mascot flat'; Object.assign($('img', mascot), { src: 'assets/mascot/hero.webp', width: 1016, height: 1200, alt: 'The BeatDock mascot, a violet robot with teal headphones, waving' }); };
+  const wake = () => import('./mascot.js')
+    .then(m => m.mountMascot($('canvas', mascot), flat))
+    .then(face => { if (face) mascot.classList.add('live'); else flat(); }, flat);
+  if (document.readyState === 'complete') wake(); else addEventListener('load', wake);
+
+  // Copy the prompt, the setup commands or the MCP configuration, with a small burst on success
   const CMD = $$('.term .ln').map(l => l.textContent).join('\n');
   const COLORS = ['#9B82FF', '#99FFCC', '#FFD1B8', '#7FC4FF', '#FFECA3'];
   function burst(el) {
@@ -36,13 +45,13 @@
     }
   }
   $$('[data-copy]').forEach(b => {
-    const lbl = $('.lbl', b), orig = lbl.textContent;
+    const lbl = $('.lbl', b), orig = lbl.textContent, source = b.dataset.copy;
     b.addEventListener('click', async () => {
-      const ok = await copy(CMD);
+      const ok = await copy(source ? $(source).textContent : CMD);
       if (ok) burst(b);
-      const inBox = b.classList.contains('copy');
-      lbl.textContent = ok ? (inBox ? 'Copied' : 'Copied. Paste it in a terminal') : (inBox ? 'Select the text to copy' : 'Copy it from the Deploy box');
-      announce(ok ? 'Deploy command copied to the clipboard' : 'Could not copy. The command is in the Deploy section.');
+      else if (source) $(source).hidden = false; // the text to select by hand
+      lbl.textContent = ok ? 'Copied' : 'Select the text to copy';
+      announce(ok ? 'Copied to the clipboard' : 'Could not copy. Select the text to copy it.');
       clearTimeout(b._t); b._t = setTimeout(() => lbl.textContent = orig, 2400);
     });
   });
@@ -60,7 +69,7 @@
   const ICONS = 'headphones mic equalizer radio play pause notes pick drum boombox cd metronome shield link clock plug warning gear knob server wand heart star wave'.split(' ');
   const SPIN = new Set(['cd', 'gear', 'star']);
   // Everything an icon must never cover: every content block, the marquee, the mascots, the nav and the footer
-  const KEEP = 'main .wrap > *, main .rows, .side, footer .wrap > *, .nav-in';
+  const KEEP = 'main .wrap > *, main .rows, footer .wrap > *, .nav-in';
   const hit = (a, b) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
   function scatter() {
     const box = $('.scatter'), vw = document.documentElement.clientWidth;
@@ -69,6 +78,7 @@
     const r = rng(seed), y0 = $('.hero').getBoundingClientRect().bottom + scrollY, y1 = $('footer').getBoundingClientRect().top + scrollY;
     box.style.height = document.documentElement.scrollHeight + 'px';
     const keep = $$(KEEP).map(el => { const b = el.getBoundingClientRect(); return { l: b.left - 28, r: b.right + 28, t: b.top + scrollY - 64, b: b.bottom + scrollY + 28 }; }); // extra room on top: unrevealed blocks still sit 32px low
+    $$('.sec[id]').forEach(el => { const t = el.getBoundingClientRect().top + scrollY; keep.push({ l: 0, r: vw, t, b: t + 112 }); }); // what the menu covers after a jump
     const want = Math.min(42, Math.round((y1 - y0) / (vw >= 1500 ? 230 : vw >= 1100 ? 380 : 650)));
     const bag = [...ICONS].sort(() => r() - .5), placed = [];
     for (let tries = 0; placed.length < want && tries < want * 120; tries++) {
@@ -137,47 +147,9 @@
 
   if (!motion) return;
 
-  // Statement whose words light up as it scrolls through the viewport
-  const lit = $('[data-lit]');
-  const wrapWords = el => [...el.childNodes].forEach(n => {
-    if (n.nodeType === 3) {
-      const frag = document.createDocumentFragment();
-      n.textContent.split(/(\s+)/).forEach(t => t.trim() ? frag.append(Object.assign(document.createElement('span'), { className: 'lw', textContent: t })) : frag.append(t));
-      n.replaceWith(frag);
-    } else wrapWords(n);
-  });
-  wrapWords(lit);
-  const litWords = $$('.lw', lit);
-
-  // Count-up: one whole number at a time, eased, always ending on the exact value; the real value stays for screen readers
-  const counters = $$('[data-odo]').map(el => {
-    const n = +el.textContent.trim();
-    el.innerHTML = `<span class="sr">${n}</span><span class="cnt" aria-hidden="true">${n}</span>`;
-    return { el, n, out: $('.cnt', el), raf: 0 };
-  });
-  function count(c, ms = 1400) {
-    cancelAnimationFrame(c.raf);
-    if (document.hidden || c.n === 0) { c.out.textContent = c.n; return; }
-    const t0 = performance.now();
-    const tick = now => {
-      const p = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - p, 3);
-      c.out.textContent = p < 1 ? Math.floor(e * c.n) : c.n;
-      if (p < 1) c.raf = requestAnimationFrame(tick);
-    };
-    c.out.textContent = 0; c.raf = requestAnimationFrame(tick);
-  }
-  const cio = new IntersectionObserver(es => es.forEach(e => {
-    if (!e.isIntersecting) return;
-    const c = counters.find(x => x.el === e.target); cio.unobserve(e.target); count(c);
-  }), { threshold: .6 });
-  counters.forEach(c => {
-    cio.observe(c.el);
-    if (fine) c.el.closest('.num').addEventListener('pointerenter', () => count(c, 900));
-  });
-
   // Reveal on scroll (content is visible without JS or with reduced motion)
   const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px' });
-  $$('.rv, .num, [data-wall]').forEach(el => io.observe(el));
+  $$('.rv, [data-wall]').forEach(el => io.observe(el));
   $$('[data-wall]').forEach(ul => $$('li', ul).forEach((li, i) => li.style.setProperty('--d', 200 + i * 60 + 'ms')));
 
   // Background tone shifts between sections
@@ -205,13 +177,10 @@
     const vh = innerHeight;
     // reads
     const rowTops = rows.map(r => r.getBoundingClientRect().top);
-    const lr = lit.getBoundingClientRect();
     const cardTops = cards.map(c => c.getBoundingClientRect().top);
     const groupMid = new Map(groups.map(g => { const r = g.getBoundingClientRect(); return [g, r.top + r.height / 2 - vh / 2]; }));
     // writes
     rows.forEach((r, k) => { r.style.transform = `translate3d(${(rowTops[k] - vh) * r.dataset.speed}px,0,0)`; });
-    const p = Math.min(1, Math.max(0, (vh * .85 - lr.top) / (lr.height + vh * .35)));
-    const on = Math.round(p * litWords.length); litWords.forEach((w, k) => w.classList.toggle('on', k < on));
     if (innerWidth > 900) cards.forEach((c, k) => {
       if (k === cards.length - 1) return;
       const d = Math.max(0, Math.min(1, 1 - (cardTops[k + 1] - 160) / 500));

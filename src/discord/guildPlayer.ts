@@ -57,14 +57,22 @@ export function playerInChannel(ctx: PlayerContext, place: PlayerPlace): { playe
 export type TrackSearch = Pick<SearchResult, "loadType" | "tracks" | "playlist">;
 
 // Unresolved tracks (only the client-side Bandcamp search returns them) cannot be queued as they are.
-export async function searchTracks(player: Player, query: string, requester: TrackRequester): Promise<TrackSearch> {
+export async function searchTracks(
+  player: Pick<Player, "search" | "LavalinkManager">,
+  query: string,
+  requester: TrackRequester,
+): Promise<TrackSearch> {
   const result = await player.search({ query }, requester);
   const isTrack = player.LavalinkManager.utils.isTrack.bind(player.LavalinkManager.utils);
   return { loadType: result.loadType, playlist: result.playlist, tracks: result.tracks.filter(isTrack) };
 }
 
 // Refreshes the guild's player message, or posts one in the channel the request came from.
-export async function showPlayer(ctx: PlayerContext, player: Player, channelId: string): Promise<void> {
+export async function showPlayer(
+  ctx: Pick<PlayerContext, "playerMessages" | "client">,
+  player: Player,
+  channelId: string,
+): Promise<void> {
   if (ctx.playerMessages.has(player.guildId)) return ctx.playerMessages.update(player.guildId);
   try {
     const channel = await ctx.client.channels.fetch(channelId);

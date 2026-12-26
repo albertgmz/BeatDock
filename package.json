@@ -1,6 +1,6 @@
 {
   "name": "beatdock",
-  "version": "3.0.1",
+  "version": "3.1.0",
   "description": "A modern and efficient Discord music bot with slash commands, multi-language support, and Docker deployment.",
   "private": true,
   "scripts": {
@@ -9,7 +9,7 @@
     "build": "bun build --compile --sourcemap src/index.ts --outfile dist/beatdock",
     "test": "bun test",
     "lint": "bun lint --type-aware",
-    "typecheck": "bun check"
+    "typecheck": "bun check && bun check -p src/api/panel"
   },
   "keywords": [
     "discord",

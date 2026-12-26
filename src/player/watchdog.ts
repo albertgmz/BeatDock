@@ -3,16 +3,17 @@
 // replay from the last good position, then give up and tell the channel. Presentation-free.
 import { type LavalinkManager, type Player, ReconnectionState } from "lavalink-client";
 import type { MessageKey } from "../i18n.ts";
-import { assertPlayerResponse } from "../lavalink/recovery.ts";
 import { logger } from "../logger.ts";
 import { driftMeter } from "../runtime.ts";
-import { clearRestart, markRestart } from "./events.ts";
+import { replayTrack, wakeTrack } from "./hold.ts";
 
 const DEFAULT_INTERVAL_MS = 5000;
 const DEFAULT_STUCK_MS = 20_000;
 
 export interface WatchdogDeps {
   notify(guildId: string, key: MessageKey): Promise<void>;
+  // A bot alone in its channel does not advance; that is no stall.
+  isAlone(guildId: string): boolean;
 }
 
 export interface WatchdogOptions {
@@ -56,10 +57,9 @@ function nodeUsable(player: Player): boolean {
   return player.node.connected && player.node.reconnectionState === ReconnectionState.IDLE;
 }
 
-function watchableTrack(manager: LavalinkManager, player: Player): string | undefined {
-  const track = player.queue.current;
-  if (!track?.encoded || track.info.isStream || !player.playing || player.paused) return undefined;
-  return isLive(manager, player) && nodeUsable(player) ? track.encoded : undefined;
+function shouldSound(manager: LavalinkManager, deps: WatchdogDeps, player: Player): boolean {
+  if (!player.playing || player.paused || deps.isAlone(player.guildId)) return false;
+  return isLive(manager, player) && nodeUsable(player);
 }
 
 // Any position change counts as movement; only movement sustained for a full window undoes the escalation,
@@ -84,18 +84,7 @@ async function nudge(player: Player, watch: Watch): Promise<string> {
 }
 
 async function replay(player: Player, watch: Watch): Promise<string> {
-  markRestart(player, watch.encoded);
-  try {
-    const result: unknown = await player.node.updatePlayer({
-      guildId: player.guildId,
-      noReplace: false,
-      playerOptions: { track: { encoded: watch.encoded, userData: player.queue.current?.userData }, position: watch.position },
-    });
-    assertPlayerResponse(result);
-  } catch (error) {
-    clearRestart(player);
-    throw error;
-  }
+  await replayTrack(player, watch);
   return `replayed from ${watch.position}ms`;
 }
 
@@ -118,10 +107,21 @@ interface WatchState {
   stuckMs: number;
 }
 
+function wake(player: Player): void {
+  wakeTrack(player).catch((error: unknown) => logger.warn(`Could not resume the held track in guild ${player.guildId}: ${errorMessage(error)}`));
+}
+
+function trackToWatch(manager: LavalinkManager, deps: WatchdogDeps, player: Player): string | undefined {
+  if (!shouldSound(manager, deps, player)) return undefined;
+  wake(player);
+  const track = player.queue.current;
+  return track?.encoded && !track.info.isStream ? track.encoded : undefined;
+}
+
 function check(manager: LavalinkManager, deps: WatchdogDeps, state: WatchState, now: number): void {
   const { watches, stuckMs } = state;
   for (const player of manager.players.values()) {
-    const encoded = watchableTrack(manager, player);
+    const encoded = trackToWatch(manager, deps, player);
     let watch = watches.get(player.guildId);
     if (encoded === undefined || watch?.encoded !== encoded) {
       watch = encoded === undefined ? undefined : { encoded, position: player.lastPosition, since: now, movingSince: undefined, attempts: 0, gaveUp: false };

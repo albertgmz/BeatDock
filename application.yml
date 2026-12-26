@@ -45,12 +45,13 @@ plugins:
 
 lavalink:
   plugins:
-    # TEMPORARY pin: no release has the IOS client fixes yet, and without them YouTube plays
-    # nothing. Bare commit hash, no "-SNAPSHOT" suffix - Lavalink builds the jar URL literally.
+    # TEMPORARY pin: no release has the IOS client fixes yet (without them YouTube plays nothing) or
+    # plays the original audio of auto-dubbed videos (upstream #257). Bare commit hash, no
+    # "-SNAPSHOT" suffix - Lavalink builds the jar URL literally.
     # If tracks repeat or restart, drop back to 34ee4c5f6b4608c19880ff62f80540c0048f537e.
     # Revert to a release once one carries them, and keep EXPECTED_PLUGINS in
     # src/lavalink/pluginCheck.ts in sync: https://github.com/lavalink-devs/youtube-source/releases
-    - dependency: "dev.lavalink.youtube:youtube-plugin:7e11ffa8e378047f92cf6f61306be769d3bddb80"
+    - dependency: "dev.lavalink.youtube:youtube-plugin:da1f471537f83683218efa09d29151497d002549"
       snapshot: true
     - dependency: "com.github.topi314.lavasrc:lavasrc-plugin:4.8.3"
       repository: "https://maven.lavalink.dev/releases"

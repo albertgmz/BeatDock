@@ -5,6 +5,7 @@ import { GUILD, type PlayerHarness, startPlayerHarness, VOICE, waitUntil } from 
 import { registerPlayerEvents } from "./events.ts";
 import { logger } from "../logger.ts";
 import { FailureTracker } from "./failures.ts";
+import { holdTracks } from "./hold.ts";
 import { createWatchdog, type Watchdog } from "./watchdog.ts";
 
 const INTERVAL_MS = 1000;
@@ -81,6 +82,7 @@ async function setup({ connected = true } = {}) {
   const { fake, player } = started;
   await freeze(player, fake, connected);
   const notices: string[] = [];
+  const alone = new Set<string>();
   clock = 0;
   watchdog = createWatchdog(
     started.ctx.lavalink.manager,
@@ -89,11 +91,12 @@ async function setup({ connected = true } = {}) {
         notices.push(`${guildId} ${key}`);
         return Promise.resolve();
       },
+      isAlone: (guildId) => alone.has(guildId),
     },
     { intervalMs: INTERVAL_MS, stuckMs: STUCK_MS, now: () => clock },
   );
   const start = fake.requests.length;
-  return { harness: started, fake, player, notices, actions: (from = start, guildId = GUILD) => actionsSince(fake, from, guildId) };
+  return { harness: started, fake, player, notices, alone, actions: (from = start, guildId = GUILD) => actionsSince(fake, from, guildId) };
 }
 
 // The control guild on the harness's node, frozen.
@@ -118,6 +121,55 @@ async function frozenControlOnSecondNode(target: PlayerHarness): Promise<() => s
   await freeze(player, fake);
   return () => actionsSince(fake, start, CONTROL);
 }
+
+describe("createWatchdog in an empty channel", () => {
+  test("leaves a bot alone in its channel in peace, and gives it a full window once someone joins", async () => {
+    const { harness: started, notices, actions, alone } = await setup();
+    const control = await frozenControl(started);
+    alone.add(GUILD);
+    advance(UNTIL_FIRST_STEP);
+    await waitUntil(() => control().length === 1);
+    expect(actions()).toEqual([]);
+    expect(notices).toEqual([]);
+    alone.delete(GUILD);
+    advance(STUCK_MS);
+    await waitUntil(() => control().length === 2);
+    expect(actions()).toEqual([]);
+    advance(INTERVAL_MS);
+    await waitUntil(() => actions().length === 1);
+    expect(actions()).toEqual([`seek ${FROZEN_AT}`]);
+  });
+
+  test.each([false, true])("plays the track Lavalink dropped meanwhile as soon as someone joins (a stream: %p)", async (isStream) => {
+    const { harness: started, fake, player, actions, alone } = await setup();
+    if (player.queue.current) player.queue.current.info.isStream = isStream;
+    const { manager } = started.ctx.lavalink;
+    holdTracks(manager);
+    alone.add(GUILD);
+    const ended = new Promise((resolve) => manager.once("trackEnd", resolve));
+    fake.sendEvent({ op: "event", type: "TrackEndEvent", guildId: GUILD, track: fake.players.get(GUILD)?.track, reason: "cleanup" });
+    await ended;
+    advance(UNTIL_FIRST_STEP);
+    expect(actions()).toEqual([]);
+    alone.delete(GUILD);
+    advance(INTERVAL_MS);
+    await waitUntil(() => actions().length === 1);
+    expect(actions()).toEqual([`replay ${FROZEN_AT}`]);
+  });
+
+  test("keeps a track Lavalink drops just after someone joined, before the first audio", async () => {
+    const { harness: started, fake, player, actions } = await setup();
+    const { manager } = started.ctx.lavalink;
+    holdTracks(manager);
+    const ended = new Promise((resolve) => manager.once("trackEnd", resolve));
+    fake.sendEvent({ op: "event", type: "TrackEndEvent", guildId: GUILD, track: fake.players.get(GUILD)?.track, reason: "cleanup" });
+    await ended;
+    expect(player.queue.current).not.toBeNull();
+    advance(INTERVAL_MS);
+    await waitUntil(() => actions().length === 1);
+    expect(actions()).toEqual([`replay ${FROZEN_AT}`]);
+  });
+});
 
 describe("createWatchdog", () => {
   test("seeks in place, then replays from the last good position, then gives up with one notice", async () => {

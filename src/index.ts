@@ -9,12 +9,14 @@ import { PlayerMessages } from "./discord/playerMessage.ts";
 import { updatePresence } from "./discord/presence.ts";
 import { translator } from "./discord/text.ts";
 import { registerEvents } from "./events/index.ts";
+import { isAlone } from "./events/voiceStateUpdate.ts";
 import { openHistoryStore, playedEntry } from "./history/store.ts";
 import { createLavalink } from "./lavalink/manager.ts";
 import { startPotRefresher } from "./lavalink/potRefresher.ts";
 import { logger } from "./logger.ts";
 import { autoplayFunction, registerPlayerEvents } from "./player/events.ts";
 import { FailureTracker } from "./player/failures.ts";
+import { holdTracks } from "./player/hold.ts";
 import { PlayerLifecycle } from "./player/lifecycle.ts";
 import { PlayerState } from "./player/state.ts";
 import { startWatchdog } from "./player/watchdog.ts";
@@ -113,8 +115,10 @@ async function bootstrap(): Promise<void> {
   const db = openDatabase(config.databasePath);
   const ctx = await createContext(config, db);
   wirePlayback(ctx);
+  holdTracks(ctx.lavalink.manager);
   const stopWatchdog = startWatchdog(ctx.lavalink.manager, {
     notify: (guildId, key) => ctx.playerMessages.sendToPlayerChannel(guildId, ctx.t(key)),
+    isAlone: (guildId) => isAlone(ctx.client.guilds.cache.get(guildId)?.members.me?.voice.channel, ctx.client.user?.id),
   });
   registerEvents(ctx.client, ctx);
   const running: Running = {};
