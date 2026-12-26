@@ -1,5 +1,5 @@
 // The BeatDock mascot in 3D: one fragment shader on a small canvas, no library.
-// It looks at the pointer or the last touch, blinks, moves to the beat, sleeps, talks, and smiles when touched.
+// It looks at the pointer or the last touch, blinks, sleeps, talks, closes its eyes under the pointer, and dances for a while when clicked.
 const VERTEX = "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
 const FRAGMENT = `precision highp float;
 uniform vec2 size,look;uniform float blink,bob,smile,tilt,talk;
@@ -73,6 +73,7 @@ void main(){vec4 c=vec4(0.);
 
 const MAX_SIDE = 520; // drawn pixels: the shader costs per pixel, and past this the extra sharpness does not show
 const FRAME_MS = 31; // about 30 fps: every second frame at 60 Hz
+const DANCE_MS = 6240; // twelve beats
 const REST = { x: 0, y: 0, blink: 0, bob: 0, smile: 0, tilt: 0, talk: 0 };
 
 function startProgram(gl) {
@@ -117,7 +118,7 @@ function painter(gl, program) {
 // The face over time: call the result once per frame, about 30 times a second, to get the next pose.
 function animator(canvas) {
   const look = { x: 0, y: 0, tx: 0, ty: 0 };
-  let seenAt = -1e9, blinkAt = 1500, happy = 0, happyUntil = 0, groove = 0, talkUntil = 0, talk = 0, sleepy = 0;
+  let seenAt = -1e9, blinkAt = 1500, happy = 0, petted = false, danceUntil = 0, groove = 0, talkUntil = 0, talk = 0, sleepy = 0;
   const watch = (e) => {
     const r = canvas.getBoundingClientRect();
     const dx = e.clientX - r.left - r.width / 2, dy = e.clientY - r.top - r.height / 2;
@@ -128,7 +129,9 @@ function animator(canvas) {
   };
   addEventListener("pointermove", watch, { passive: true });
   addEventListener("pointerdown", watch, { passive: true });
-  canvas.addEventListener("pointerdown", () => (happyUntil = performance.now() + 1100));
+  canvas.addEventListener("pointerenter", () => (petted = true));
+  canvas.addEventListener("pointerleave", () => (petted = false));
+  canvas.addEventListener("click", () => (danceUntil = performance.now() + DANCE_MS));
   const follow = (now) => {
     if (now - seenAt > 4000) { look.tx = Math.sin(now / 1900) * 0.35; look.ty = Math.sin(now / 2700) * 0.12; }
     look.x += (look.tx - look.x) * 0.17;
@@ -140,9 +143,9 @@ function animator(canvas) {
     return phase > 0 && phase < 1 ? Math.sin(phase * Math.PI) : 0;
   };
   const feel = (now) => {
-    const mood = canvas.dataset.mood; // "music", "sleep" or nothing
-    happy += ((now < happyUntil ? 1 : 0) - happy) * 0.28;
-    groove += ((mood === "music" ? 1 : 0) - groove) * 0.12;
+    const mood = canvas.dataset.mood; // "sleep" or nothing
+    happy += ((petted ? 1 : 0) - happy) * 0.28;
+    groove += ((now < danceUntil ? 1 : 0) - groove) * 0.12;
     sleepy += ((mood === "sleep" ? 1 : 0) - sleepy) * 0.12;
     const syllable = now < talkUntil ? Math.max(0, Math.sin(now / 62) * 0.6 + Math.sin(now / 97) * 0.5) : 0;
     talk += (syllable - talk) * 0.58;
@@ -158,7 +161,7 @@ function animator(canvas) {
       y,
       blink: Math.max(blinking(now), happy, sleepy, groove > 0.5 && (now % 9000) > 6200 ? 1 : 0),
       smile: Math.max(happy, groove * 0.6),
-      tilt: Math.sin(now / 1500) * 0.03 + Math.sin(now / 90) * 0.06 * happy + Math.sin(beat) * 0.13 * groove,
+      tilt: Math.sin(now / 1500) * 0.03 + Math.sin(beat) * 0.13 * groove,
       bob: Math.sin(now / 900) * 0.025 - nod * 0.07 * groove + talk * 0.02 + Math.min(0.15, Math.max(0, y) * 0.5), // rises as it looks down, or the canvas cuts the microphone
       talk,
     };

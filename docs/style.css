@@ -99,31 +99,24 @@ main,footer{position:relative;z-index:1}
 .p2{right:-24%;top:38%;background:radial-gradient(closest-side,rgba(200,242,220,.9),rgba(211,246,227,0))}
 .p3{left:20%;top:70%;background:radial-gradient(closest-side,rgba(190,224,255,.9),rgba(204,231,255,0))}
 .float img{width:100%}
-/* stage: the head floats above a cloud, in front of the style's gradient arch and a little wider than it; objects orbit */
+/* stage: the head, with a few objects floating behind it */
 .stage{--face:min(520px,100%,calc(100svh - 230px));position:relative;display:grid;justify-items:center;align-items:center;min-height:min(640px,calc(100svh - 130px))}
 .stage>*{grid-area:1/1}
-.arch{position:relative;overflow:hidden;width:min(440px,82%);height:100%;border-radius:220px 220px 48px 48px;background:linear-gradient(180deg,var(--powder),var(--lavender))}
-.arch::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:3px;background:linear-gradient(var(--violet-hi) 10%,var(--violet) 80%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);pointer-events:none}
-.ring{position:absolute;left:50%;top:50%;border-radius:50%;border:1.5px dashed rgba(107,79,216,.3);transform:translate(-50%,-50%)}
-.ring.r1{width:400px;height:400px}.ring.r2{width:600px;height:600px}
 .mascot{position:relative;z-index:2;width:var(--face);aspect-ratio:1}
 .mascot img,.mascot canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .mascot canvas{opacity:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .mascot.live canvas{opacity:1}.mascot.live img{opacity:0}
 .mascot.flat canvas{display:none}
-.cushion{position:relative;z-index:1;width:calc(var(--face)*.72);align-self:end;margin-bottom:12px;pointer-events:none}
-.orb{position:absolute;z-index:3;pointer-events:none}
+.orb{position:absolute;z-index:1;pointer-events:none}
 .orb img{width:100%}
-.o-speaker{width:92px;left:0;top:10%}
-.o-moon{width:96px;right:0;top:5%}
-.o-note{width:68px;left:3%;bottom:10%}
-.o-vinyl{width:88px;right:3%;bottom:8%}
+.o-speaker{width:92px;left:5%;top:10%}
+.o-moon{width:96px;right:5%;top:5%}
+.o-note{width:68px;left:8%;bottom:10%}
+.o-vinyl{width:88px;right:7%;bottom:8%}
 @media (max-width:900px){
   .hero{text-align:center;padding-top:20px}
   .hero-in{grid-template-columns:minmax(0,1fr);gap:20px;min-height:0}
   .stage{--face:min(420px,76vw,36svh);order:-1;min-height:calc(var(--face)*1.06)}
-  .arch{width:calc(var(--face)*.84);border-radius:calc(var(--face)*.42) calc(var(--face)*.42) 32px 32px}
-  .cushion{display:none}
   .orb{width:clamp(48px,13vw,84px)}
   .hero h1{font-size:clamp(36px,11.2vw,84px)}
   .ask{margin:20px auto 0}
@@ -286,9 +279,6 @@ footer{padding:96px 0 48px;color:var(--text2);font-size:15px}
 @keyframes waves{to{transform:translateX(-50%)}}
 .motion .mascot.flat img{animation:idle 5s ease-in-out infinite alternate}
 @keyframes idle{from{translate:0 0;rotate:-1.5deg}to{translate:0 -14px;rotate:1.5deg}}
-.motion .ring{animation:spin 60s linear infinite}
-.motion .ring.r2{animation-duration:90s;animation-direction:reverse}
-@keyframes spin{to{transform:translate(-50%,-50%) rotate(360deg)}}
 .motion .close .disc{animation:spin2 9s linear infinite}
 @keyframes spin2{to{rotate:360deg}}
 .motion [data-wall] li{opacity:0;transform:translateY(14px) scale(.96);transition:opacity .5s var(--out) var(--d,0ms),transform .5s var(--out) var(--d,0ms)}
