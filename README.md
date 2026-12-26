@@ -334,7 +334,8 @@ docker compose down                                 # Stop
 docker compose pull && docker compose up -d --force-recreate   # Update
 ```
 
-The changelog says when a release also changes `docker-compose.yml` or `application.yml`: download them again first, as in the [Quick Start](#quick-start).
+Before updating, get the new `docker-compose.yml` and `application.yml` too, as in [Quick Start](#quick-start).
+`docker compose pull` only updates the images. Keep any changes you made to them.
 
 `--force-recreate` is required, not optional: `application.yml` is bind-mounted as a single
 file, and Docker binds single files by inode. `docker compose restart` reuses the container,

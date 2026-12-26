@@ -245,4 +245,6 @@ To update, download the two files again as in step 4, with the new version in th
 docker compose pull && docker compose up -d --force-recreate
 ```
 
+Before you update, get the new `docker-compose.yml` and `application.yml` from the [latest release](https://github.com/albertgmz/BeatDock/releases/latest). `docker compose pull` does not update them. If you edited yours, copy your changes into the new files.
+
 All other settings are in the [README](https://github.com/albertgmz/BeatDock#configuration).
