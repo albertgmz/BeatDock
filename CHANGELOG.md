@@ -34,6 +34,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). This project us
 - Web API: `iconUrl` and `voiceChannelId` for each guild, `artworkUrl` for each track in the player
   and the queue
 
+The control panel, joining a voice channel from the web API and the fix for adding tracks while paused
+build on work by [ElKiro1311](https://github.com/ElKiro1311)
+([#183](https://github.com/albertgmz/BeatDock/pull/183)).
+
 ### Changed
 - The bot keeps the last 5000 tracks of each server instead of 50, for the statistics. `/history` still
   shows the last 50
