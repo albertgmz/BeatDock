@@ -154,12 +154,10 @@ interface SessionRequest {
 }
 
 // Below the range the system hands out by itself (32768 and up), so nothing takes a stopped fake's port before it listens again.
-function stablePort(): number {
+function onStablePort<T>(listen: (port: number) => T): T {
   for (;;) {
-    const port = 20_000 + Math.floor(Math.random() * 12_000);
     try {
-      Bun.listen({ hostname: "127.0.0.1", port, socket: { data: () => undefined } }).stop(true);
-      return port;
+      return listen(20_000 + Math.floor(Math.random() * 12_000));
     } catch (error) {
       if ((error as { code?: string }).code !== "EADDRINUSE") throw error;
     }
@@ -189,7 +187,7 @@ export class FakeLavalink {
   readonly #plugins: { name: string; version: string }[];
 
   constructor(options: FakeLavalinkOptions = {}) {
-    this.#port = options.port ?? stablePort();
+    this.#port = options.port ?? 0;
     this.password = options.password ?? FAKE_PASSWORD;
     this.sessionId = options.sessionId ?? randomSessionId();
     this.sessions.set(this.sessionId, new Map());
@@ -207,9 +205,15 @@ export class FakeLavalink {
   }
 
   listen(): void {
-    const server = Bun.serve({
+    const server = this.#port === 0 ? onStablePort((port) => this.#serve(port)) : this.#serve(this.#port);
+    this.#server = server;
+    this.#port = server.port ?? this.#port;
+  }
+
+  #serve(port: number): Server<undefined> {
+    return Bun.serve({
       hostname: "127.0.0.1",
-      port: this.#port,
+      port,
       fetch: (req, srv) => this.#handle(req, srv),
       websocket: {
         open: (ws) => {
@@ -227,8 +231,6 @@ export class FakeLavalink {
         message: () => undefined,
       },
     });
-    this.#server = server;
-    this.#port = server.port ?? this.#port;
   }
 
   async stop(): Promise<void> {

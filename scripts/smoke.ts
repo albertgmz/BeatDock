@@ -30,6 +30,12 @@ const STEPS: Step[] = [
   ["skip", {}, (player) => player?.queueLength === 0 && player.track !== null],
 ];
 
+class Rejected extends Error {
+  constructor(readonly path: string, answer: string) {
+    super(`${path} answered ${answer}`);
+  }
+}
+
 async function call<T>({ url, token }: SmokeTarget, path: string, body?: object): Promise<T> {
   const response = await fetch(`${url}${path}`, {
     method: body ? "POST" : "GET",
@@ -37,7 +43,7 @@ async function call<T>({ url, token }: SmokeTarget, path: string, body?: object)
     body: body && JSON.stringify(body),
     signal: AbortSignal.timeout(20_000),
   });
-  if (!response.ok) throw new Error(`${path} answered ${response.status}: ${await response.text()}`);
+  if (!response.ok) throw new Rejected(path, `${response.status}: ${await response.text()}`);
   return (await response.json()) as T;
 }
 
@@ -61,18 +67,22 @@ async function step(target: SmokeTarget, [name, body, until]: Step): Promise<str
 
 export async function smoke(target: SmokeTarget, log: (line: string) => void): Promise<void> {
   if (await readPlayer(target)) throw new Error("The bot is already in a voice channel of that server; nothing was touched.");
+  let playing = false;
   try {
     for (const [queued, query] of SONGS.entries()) {
       const until: Condition = (player) => player !== null && player.track !== null && player.queueLength === queued;
       log(await step(target, ["play", { query, channelId: target.channelId }, until]));
+      playing = true;
     }
     for (const next of STEPS) log(await step(target, next));
+    log(await step(target, ["stop", {}, (player) => !player?.track]));
   } catch (error) {
+    // A refused first play started nothing, so whatever plays now belongs to someone else.
+    const refused = !playing && error instanceof Rejected && error.path.endsWith("/play");
     // Best effort: the first error is the one to report.
-    await call(target, `/guilds/${target.guildId}/stop`, {}).catch(() => undefined);
+    if (!refused) await call(target, `/guilds/${target.guildId}/stop`, {}).catch(() => undefined);
     throw error;
   }
-  log(await step(target, ["stop", {}, (player) => !player?.track]));
 }
 
 async function main([guildId, channelId]: string[]): Promise<number> {

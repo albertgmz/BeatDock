@@ -14,7 +14,7 @@ interface Bot {
 }
 
 // The API of a bot whose player obeys every action except the ignored one.
-function startBot({ ignores = "", queue = [] as string[] } = {}): Bot {
+function startBot({ ignores = "", rejects = "", queue = [] as string[] } = {}): Bot {
   const calls: string[] = [];
   let paused = false;
   let positionMs = 0;
@@ -35,6 +35,7 @@ function startBot({ ignores = "", queue = [] as string[] } = {}): Bot {
       const name = new URL(request.url).pathname.split("/").at(-1) ?? "";
       if (request.method === "GET") return Response.json({ player: view() });
       calls.push(name);
+      if (name === rejects && calls.filter((made) => made === name).length === 1) return new Response("no", { status: 409 });
       if (name !== ignores) actions[name]?.((await request.json()) as object);
       return Response.json({ ok: true });
     },
@@ -55,6 +56,18 @@ describe("smoke", () => {
     const { target, calls } = startBot({ ignores: "pause" });
     await expect(smoke(target, () => undefined)).rejects.toThrow("pause: the player never got there");
     expect(calls).toEqual(["play", "play", "pause", "stop"]);
+  });
+
+  test("a refused first play stops nothing: the bot belongs to someone else", async () => {
+    const { target, calls } = startBot({ rejects: "play" });
+    await expect(smoke(target, () => undefined)).rejects.toThrow("play answered 409");
+    expect(calls).toEqual(["play"]);
+  });
+
+  test("a final stop that fails is tried once more", async () => {
+    const { target, calls } = startBot({ rejects: "stop" });
+    await expect(smoke(target, () => undefined)).rejects.toThrow("stop answered 409");
+    expect(calls.slice(-2)).toEqual(["stop", "stop"]);
   });
 
   test("touches nothing while the bot is in use", async () => {
