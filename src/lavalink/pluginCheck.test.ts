@@ -71,16 +71,17 @@ describe("verifyNodePlugins against a Lavalink node", () => {
     warn.mockRestore();
   });
 
-  test("warns per drifted plugin and prints the recreate remedy", async () => {
+  test("warns per drifted plugin and says to download application.yml again and recreate the container", async () => {
     const node = await connect([{ name: "youtube-plugin", version: "old" }]);
     const warn = spyOn(console, "warn").mockImplementation(() => undefined);
     const mismatches = await verifyNodePlugins(node);
     const lines = warn.mock.calls.map((args) => args.join(" "));
     warn.mockRestore();
 
-    expect(mismatches.map((m) => m.name)).toEqual(["youtube-plugin", "lavasrc-plugin", "soundy"]);
+    expect(mismatches.map((m) => m.name)).toEqual(["youtube-plugin", "lavasrc-plugin", "soundy", "sponsorblock-plugin"]);
     expect(lines.some((line) => line.includes("youtube-plugin is old"))).toBe(true);
     expect(lines.some((line) => line.includes("lavasrc-plugin is not loaded"))).toBe(true);
+    expect(lines.some((line) => line.includes("Download application.yml again"))).toBe(true);
     expect(lines.some((line) => line.includes("docker compose up -d --force-recreate lavalink"))).toBe(true);
   });
 });

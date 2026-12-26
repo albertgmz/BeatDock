@@ -7,6 +7,7 @@ export const EXPECTED_PLUGINS: Readonly<Record<string, string>> = {
   "youtube-plugin": "da1f471537f83683218efa09d29151497d002549",
   "lavasrc-plugin": "4.8.3",
   soundy: "2.0.0",
+  "sponsorblock-plugin": "a2927b3",
 };
 
 export interface PluginMismatch {
@@ -36,7 +37,7 @@ export async function verifyNodePlugins(node: LavalinkNode): Promise<PluginMisma
     logger.warn(`Lavalink plugin drift: ${name} is ${actual ?? "not loaded"}, this release expects ${expected}`);
   }
   logger.warn(
-    "The deployed Lavalink config does not match this release. Recreate the container so it re-reads application.yml:\n" +
+    "The deployed Lavalink config does not match this release. Download application.yml again for this release, then recreate the container so it reads the new file:\n" +
       "  docker compose up -d --force-recreate lavalink",
   );
   return mismatches;

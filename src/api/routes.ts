@@ -18,7 +18,9 @@ import {
   enqueue,
   jumpTo,
   pause,
+  radio,
   resume,
+  seek,
   setAutoplay,
   setLoop,
   setVolume,
@@ -428,11 +430,20 @@ export const ROUTES: readonly Route[] = [
     (player, ctx, body) => setAutoplay(player, ctx, body.enabled as boolean),
     objectSchema({ enabled: { type: "boolean" } }, ["enabled"]),
   ),
+  action("radio", "Queues songs like the current one behind the queue, and turns autoplay on", (player, ctx) =>
+    radio(player, ctx, { target: ctx.config.autoplayTargetCount }),
+  ),
   action(
     "jump",
     "Skips to a queued track, by its zero-based index in the queue",
     (player, ctx, body) => jumpTo(player, ctx, body.index as number),
     objectSchema({ index: { type: "integer", minimum: 0, maximum: 1_000_000 } }, ["index"]),
+  ),
+  action(
+    "seek",
+    "Moves the current track to a position; past its end counts as the end. With trackUri, only if that is still the current track",
+    (player, ctx, body) => seek(player, ctx, body.positionMs as number, body.trackUri as string | undefined),
+    objectSchema({ positionMs: { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER }, trackUri: { type: "string" } }, ["positionMs"]),
   ),
   action(
     "loop",

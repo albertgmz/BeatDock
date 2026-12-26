@@ -14,7 +14,8 @@ import {
 } from "lavalink-client";
 import type { MessageKey } from "../i18n.ts";
 import { assertPlayerResponse } from "../lavalink/recovery.ts";
-import { wakeTrack } from "./hold.ts";
+import { findRadioTracks, recentIdentifiers } from "./autoplay.ts";
+import { moveHeldTrack, wakeTrack } from "./hold.ts";
 import type { PlayerLifecycle } from "./lifecycle.ts";
 import type { PlayerState } from "./state.ts";
 
@@ -233,9 +234,13 @@ export async function stop(player: Player | undefined, ctx: ActionContext): Prom
   return { ok: true, key: "STOPPED_PLAYBACK" };
 }
 
+// A new object per 24/7 stop: that player stays, so nothing else tells a stop from a song that ended.
+const LAST_STOP_KEY = "beatdock_last_stop";
+
 // 24/7 mode's stop: playback ends and the queue empties, but the bot stays in voice.
 export async function stopInVoice(player: Player | undefined, ctx: ActionContext): Promise<ActionResult> {
   if (!player) return NOTHING_PLAYING;
+  player.setData(LAST_STOP_KEY, {});
   ctx.state.resetAutoplay(player.guildId);
   ctx.lifecycle.clearGuild(player.guildId);
   await wakeTrack(player);
@@ -298,6 +303,29 @@ export function toggleAutoplay(player: Player | undefined, ctx: ActionContext): 
   return setAutoplay(player, ctx, !(player && ctx.state.isAutoplay(player.guildId)));
 }
 
+// Queues the YouTube mix of a song (the current one by default) behind what is queued. Autoplay takes it from there.
+export async function radio(
+  player: Player | undefined,
+  ctx: ActionContext,
+  { target, song = player?.queue.current }: { target: number; song?: Track | null },
+): Promise<ActionResult> {
+  if (!player || !song) return NOTHING_PLAYING;
+  const title = song.info.title || null;
+  const lastStop = player.getData(LAST_STOP_KEY);
+  const found = await findRadioTracks(player, song, target);
+  // Stopped while the mix was loading.
+  const stopped = player.LavalinkManager.getPlayer(player.guildId) !== player || player.getData(LAST_STOP_KEY) !== lastStop;
+  if (stopped) return NOTHING_PLAYING;
+  if (found.length === 0) return { ok: false, key: "RADIO_UNAVAILABLE", args: [title] };
+  await setAutoplay(player, ctx, true);
+  // Another radio may have queued the same mix meanwhile.
+  const known = recentIdentifiers(player);
+  const tracks = found.filter((track) => !known.has(track.info.identifier));
+  await player.queue.add(tracks);
+  if (needsStart(player)) await start(player, tracks);
+  return done(player, ctx, "RADIO_STARTED", [title, tracks.length]);
+}
+
 export async function jumpTo(
   player: Player | undefined,
   ctx: ActionContext,
@@ -312,6 +340,22 @@ export async function jumpTo(
   await player.queue.splice(0, index);
   await player.skip();
   return { ...done(player, ctx, "QUEUE_JUMPED", [target.info.title || null]), track: target };
+}
+
+// player.seek() drops Lavalink's answer, which says whether it moved the track.
+async function movePosition(player: Player, position: number): Promise<void> {
+  assertPlayerResponse(await player.node.updatePlayer({ guildId: player.guildId, playerOptions: { position } }));
+}
+
+// With `trackUri`, only while that track is the current one.
+export async function seek(player: Player | undefined, ctx: ActionContext, positionMs: number, trackUri?: string): Promise<ActionResult> {
+  const info = player?.queue.current?.info;
+  if (!player || !info) return NOTHING_PLAYING;
+  if (trackUri !== undefined && trackUri !== info.uri) return fail("SEEK_TRACK_CHANGED");
+  if (info.isStream || !info.isSeekable) return fail("SEEK_UNAVAILABLE");
+  const position = Math.min(positionMs, info.duration);
+  if (!moveHeldTrack(player, position)) await movePosition(player, position);
+  return done(player, ctx, "SEEKED");
 }
 
 export function queuePage(player: Player | undefined, page: number): ActionResult<{ page: Page<QueueTrack> }> {

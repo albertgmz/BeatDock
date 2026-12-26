@@ -1860,30 +1860,12 @@ li:first-child > .tile .tile-title[data-long="true"] {
   text-align: right;
 }
 
-progress {
+/* Easy to grab, without making the row taller. */
+#progress {
   flex: 1;
   min-width: 0;
-  height: 6px;
-  overflow: hidden;
-  appearance: none;
-  border: 0;
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--text) 18%, transparent);
-}
-
-progress::-webkit-progress-bar {
-  background: none;
-}
-
-progress::-webkit-progress-value {
-  border-radius: 9px;
-  background: linear-gradient(90deg, var(--accent), var(--accent-hover));
-  transition: inline-size 1s linear;
-}
-
-progress::-moz-progress-bar {
-  border-radius: 9px;
-  background: linear-gradient(90deg, var(--accent), var(--accent-hover));
+  height: 24px;
+  margin: -9px 0;
 }
 
 .extras {
@@ -1929,18 +1911,21 @@ progress::-moz-progress-bar {
   width: 110px;
   height: 24px;
   margin: 0;
+}
+
+:is(#progress, #volume-input) {
   appearance: none;
   background: none;
   cursor: pointer;
 }
 
-#volume-input::-webkit-slider-runnable-track {
+:is(#progress, #volume-input)::-webkit-slider-runnable-track {
   height: 6px;
   border-radius: 9px;
   background: linear-gradient(90deg, var(--accent) var(--v, 0%), color-mix(in srgb, var(--text) 18%, transparent) var(--v, 0%));
 }
 
-#volume-input::-webkit-slider-thumb {
+:is(#progress, #volume-input)::-webkit-slider-thumb {
   width: 14px;
   height: 14px;
   margin-top: -4px;
@@ -1949,13 +1934,13 @@ progress::-moz-progress-bar {
   background: var(--text);
 }
 
-#volume-input::-moz-range-track {
+:is(#progress, #volume-input)::-moz-range-track {
   height: 6px;
   border-radius: 9px;
   background: linear-gradient(90deg, var(--accent) var(--v, 0%), color-mix(in srgb, var(--text) 18%, transparent) var(--v, 0%));
 }
 
-#volume-input::-moz-range-thumb {
+:is(#progress, #volume-input)::-moz-range-thumb {
   width: 14px;
   height: 14px;
   border: 0;
@@ -2652,8 +2637,27 @@ dialog::backdrop {
     margin: 0;
   }
 
-  .app:not([data-view="room"]) progress {
+  /* The mini player only shows how far the track is. */
+  .app:not([data-view="room"]) #progress {
     height: 3px;
+    margin: 0;
+    pointer-events: none;
+  }
+
+  .app:not([data-view="room"]) #progress::-webkit-slider-runnable-track {
+    height: 3px;
+  }
+
+  .app:not([data-view="room"]) #progress::-webkit-slider-thumb {
+    visibility: hidden;
+  }
+
+  .app:not([data-view="room"]) #progress::-moz-range-track {
+    height: 3px;
+  }
+
+  .app:not([data-view="room"]) #progress::-moz-range-thumb {
+    visibility: hidden;
   }
 
   .controls .icon-btn {
@@ -2715,7 +2719,7 @@ dialog::backdrop {
     gap: 7px 0;
   }
 
-  [data-view="room"] progress {
+  [data-view="room"] #progress {
     grid-column: 1 / -1;
     grid-row: 1;
     width: 100%;
@@ -2976,8 +2980,7 @@ dialog::backdrop {
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
-  *::after,
-  progress::-webkit-progress-value {
+  *::after {
     animation: none !important;
     transition: none !important;
   }

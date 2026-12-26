@@ -15,7 +15,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BeatDock: the Discord music bot you host yourself</title>
-<meta name="description" content="BeatDock is a free Discord music bot that you run yourself. It plays YouTube, SoundCloud, Bandcamp and Twitch.">
+<meta name="description" content="BeatDock is a free Discord music bot that you run yourself. It plays YouTube, SoundCloud, Bandcamp and Twitch. Control it from Discord, your browser or your AI app.">
 <meta name="theme-color" content="#EBF5FF">
 <meta property="og:title" content="BeatDock: the Discord music bot you host yourself">
 <meta property="og:description" content="A free Discord music bot that you run yourself. Let your AI guide you through the setup.">
@@ -94,7 +94,7 @@
         <a class="tlink" href="https://github.com/albertgmz/BeatDock">GitHub</a>
         <a class="btn btn-soft js-invite" href="#" hidden>Add to Discord</a>
       </div>
-      <p class="fine later" style="--d:.85s">Free and open source. <a href="https://github.com/albertgmz/BeatDock/releases">Version 3.1.0</a>.</p>
+      <p class="fine later" style="--d:.85s">Free and open source. <a href="https://github.com/albertgmz/BeatDock/releases">Version 3.1.1</a>.</p>
       </div>
 
       <div class="stage later" style="--d:.2s" id="stage">
@@ -130,11 +130,15 @@
           <div><span class="kicker">/247</span><h3>Stays in your channel</h3><p>Turn on 24/7 mode. The bot stays in voice when the queue ends.</p></div>
           <img class="pose" src="assets/mascot/night.webp" width="1086" height="1200" alt="" loading="lazy">
         </article>
+        <article class="card c-lav">
+          <div><span class="kicker">/radio</span><h3>Keeps the mood going</h3><p>Start a radio from any song. The bot adds similar songs and does not stop.</p></div>
+          <div class="big-cmd" aria-hidden="true"><span>/</span>radio</div>
+        </article>
         <article class="card c-mint">
           <div><span class="kicker">automatic</span><h3>Recovers by itself</h3><p>If the music server restarts, the bot connects again. The song goes on.</p></div>
           <img class="pose" src="assets/mascot/fix.webp" width="1012" height="1200" alt="" loading="lazy">
         </article>
-        <article class="card c-lav">
+        <article class="card c-butter">
           <div><span class="kicker">/status</span><h3>Tells you if it works</h3><p>One command checks the bot and its music server. Anyone can use it.</p></div>
           <div class="big-cmd" aria-hidden="true"><span>/</span>status</div>
         </article>
@@ -147,6 +151,14 @@
           <img class="pose" src="assets/mascot/dj.webp" width="987" height="1200" alt="" loading="lazy">
         </article>
       </div>
+      <h3 class="opt-h rv">Turn these on if you want them</h3>
+      <div class="hood">
+        <article class="ht t-mint rv"><img class="ico bob" src="assets/icons/wand.webp" width="224" height="224" alt="" loading="lazy"><h3>Skips sponsors</h3><p>Jumps over the sponsor parts of YouTube videos. It uses SponsorBlock.</p></article>
+        <article class="ht t-lav rv"><img class="ico bob" src="assets/icons/notes.webp" width="224" height="224" alt="" loading="lazy"><h3>Shows the song</h3><p>Puts the current song under the name of the voice channel.</p></article>
+        <article class="ht t-pow rv"><img class="ico bob" src="assets/icons/shield.webp" width="224" height="224" alt="" loading="lazy"><h3>Only for some roles</h3><p>Choose the roles that can use the bot.</p></article>
+        <article class="ht t-but rv"><img class="ico bob" src="assets/icons/link.webp" width="224" height="224" alt="" loading="lazy"><h3>Speaks five languages</h3><p>English, Spanish, Turkish, Italian and Brazilian Portuguese.</p></article>
+      </div>
+      <p class="opt-n rv">Each one is a line in the <code>.env</code> file. The <a href="https://github.com/albertgmz/BeatDock#configuration">README</a> lists them all.</p>
     </div>
   </section>
 
@@ -155,7 +167,7 @@
       <div class="head rv"><h2 id="cmd-h">Commands</h2><p class="sub">Point at a command or tap it to see what it does.</p></div>
       <div class="cmds">
         <div class="groups">
-          <div class="grp g-play rv"><h3>Play</h3><ul data-wall><li><button type="button" class="cmd" aria-pressed="false" data-args="&lt;query&gt; [next]">/play<span class="sr">. Play a song. Add next to put it at the front of the queue.</span></button></li><li><button type="button" class="cmd" aria-pressed="false" data-args="&lt;query&gt;">/search<span class="sr">. Search and pick the tracks you want.</span></button></li><li><button type="button" class="cmd" aria-pressed="false" data-args="">/pause<span class="sr">. Pause or resume.</span></button></li><li><button type="button" class="cmd" aria-pressed="false" data-args="">/skip<span class="sr">. Skip the current track.</span></button></li><li><button type="button" class="cmd" aria-pressed="false" data-args="">/back<span class="sr">. Go back to the previous track.</span></button></li><li><button type="button" class="cmd" aria-pressed="false" data-args="">/stop<span class="sr">. Stop and leave the channel. In 24/7 mode the bot stays.</span></button></li></ul></div>
+          <div class="grp g-play rv"><h3>Play</h3><ul data-wall><li><button type="button" class="cmd" aria-pressed="false" data-args="&lt;query&gt; [next]">/play<span class="sr">. Play a song. Add next to put it at the front of the queue.</span></button></li><li><button type="button" class="cmd new" aria-pressed="false" data-args="[song]">/radio<span class="sr">: new in 3.1. Add songs like the current one, or like the one you name.</span></button></li><li><button type="button" class="cmd" aria-pressed="false" data-args="&lt;query&gt;">/search<span class="sr">. Search and pick the tracks you want.</span></button></li><li><button type="button" class="cmd" aria-pressed="false" data-args="">/pause<span class="sr">. Pause or resume.</span></button></li><li><button type="button" class="cmd" aria-pressed="false" data-args="">/skip<span class="sr">. Skip the current track.</span></button></li><li><button type="button" class="cmd" aria-pressed="false" data-args="">/back<span class="sr">. Go back to the previous track.</span></button></li><li><button type="button" class="cmd" aria-pressed="false" data-args="">/stop<span class="sr">. Stop and leave the channel. In 24/7 mode the bot stays.</span></button></li></ul></div>
           <div class="grp g-queue rv"><h3>Queue</h3><ul data-wall><li><button type="button" class="cmd" aria-pressed="false" data-args="">/queue<span class="sr">. Show the queue.</span></button></li><li><button type="button" class="cmd" aria-pressed="false" data-args="">/shuffle<span class="sr">. Shuffle the queue.</span></button></li><li><button type="button" class="cmd" aria-pressed="false" data-args="">/loop<span class="sr">. Turn loop mode on or off.</span></button></li><li><button type="button" class="cmd" aria-pressed="false" data-args="">/autoplay<span class="sr">. Add related songs when the queue ends.</span></button></li><li><button type="button" class="cmd" aria-pressed="false" data-args="">/clear<span class="sr">. Clear the queue.</span></button></li><li><button type="button" class="cmd new" aria-pressed="false" data-args="">/history<span class="sr">: new in 3.0. The songs your server played recently.</span></button></li></ul></div>
           <div class="grp g-sound rv"><h3>Sound</h3><ul data-wall><li><button type="button" class="cmd" aria-pressed="false" data-args="&lt;1-100&gt;">/volume<span class="sr">. Set the volume.</span></button></li><li><button type="button" class="cmd" aria-pressed="false" data-args="">/filter<span class="sr">. Add an effect to the sound.</span></button></li><li><button type="button" class="cmd" aria-pressed="false" data-args="">/lyrics<span class="sr">. Lyrics for the song that is playing.</span></button></li><li><button type="button" class="cmd" aria-pressed="false" data-args="">/nowplaying<span class="sr">. What is playing right now.</span></button></li></ul></div>
           <div class="grp g-server rv"><h3>Server</h3><ul data-wall><li><button type="button" class="cmd new" aria-pressed="false" data-args="&lt;enabled&gt;">/247<span class="sr">: new in 3.0. Keep the bot in the voice channel. Only administrators can use it.</span></button></li><li><button type="button" class="cmd new" aria-pressed="false" data-args="">/status<span class="sr">: new in 3.0. Check if the bot is working. Anyone can use it.</span></button></li><li><button type="button" class="cmd" aria-pressed="false" data-args="">/invite<span class="sr">. Get the invite link for the bot.</span></button></li><li><button type="button" class="cmd" aria-pressed="false" data-args="">/about<span class="sr">. About the bot.</span></button></li></ul></div>
@@ -173,9 +185,8 @@
   <section class="sec" id="panel" aria-labelledby="panel-h" data-tone="#F3F0FF">
     <div class="wrap">
       <div class="head rv">
-        <span class="soon">Coming with the next release</span>
         <h2 id="panel-h">Control it from your browser</h2>
-        <p class="sub">See what is playing and change it from a web page. The <a href="https://github.com/albertgmz/BeatDock#web-control-panel">README</a> explains how to turn it on.</p>
+        <p class="sub">See what is playing and change it from a web page, on a computer or a phone. It comes with the bot. The <a href="https://github.com/albertgmz/BeatDock/blob/main/docs/setup.md#9-optional-turn-on-the-control-panel">setup guide</a> explains how to turn it on.</p>
       </div>
       <div class="shots rv">
         <img class="shot-desk" src="assets/panel/desktop.webp" width="1440" height="900" alt="The control panel on a computer: servers on the left, the current song in the middle, the queue on the right and the player along the bottom" loading="lazy">
@@ -183,7 +194,9 @@
       </div>
       <div class="hood feats">
         <article class="ht t-lav rv"><img class="ico bob" src="assets/icons/play.webp" width="224" height="224" alt="" loading="lazy"><h3>Play and queue</h3><p>Search for a song or paste a link. Choose what plays next.</p></article>
+        <article class="ht t-pow rv"><img class="ico bob" src="assets/icons/knob.webp" width="224" height="224" alt="" loading="lazy"><h3>Any point of the song</h3><p>Drag the bar to the exact second. The bot goes on from there.</p></article>
         <article class="ht t-mint rv"><img class="ico bob" src="assets/icons/radio.webp" width="224" height="224" alt="" loading="lazy"><h3>Every server</h3><p>See what plays in each server. See who is listening.</p></article>
+        <article class="ht t-lav rv"><img class="ico bob" src="assets/icons/equalizer.webp" width="224" height="224" alt="" loading="lazy"><h3>Statistics</h3><p>The songs, artists and hours of the last 30 days.</p></article>
         <article class="ht t-but rv"><img class="ico bob" src="assets/icons/headphones.webp" width="224" height="224" alt="" loading="lazy"><h3>Listen here</h3><p>Hear the YouTube song in your browser too. It can be a few seconds off.</p></article>
         <article class="ht t-pow rv"><img class="ico bob" src="assets/icons/gear.webp" width="224" height="224" alt="" loading="lazy"><h3>Language and theme</h3><p>Use it in five languages. Choose light or dark.</p></article>
       </div>
@@ -193,10 +206,16 @@
   <section class="sec" id="mcp" aria-labelledby="mcp-h" data-tone="#EBF5FF">
     <div class="wrap mcp">
       <div class="mcp-copy rv">
-        <span class="soon">Coming with the next release</span>
         <h2 id="mcp-h">Control it with your AI</h2>
         <p class="sub">Ask your AI app to play a song, skip it or show the queue. The app must support <a href="https://modelcontextprotocol.io/">MCP</a>.</p>
-        <p class="more">Turn on the control panel first. Then add this to the MCP settings of your app.</p>
+        <ul class="asks">
+          <li>What is playing in every server?</li>
+          <li>Start a radio from this song</li>
+          <li>Go to 1:30</li>
+          <li>Which songs did we play most this month?</li>
+        </ul>
+        <p class="more">The MCP server comes with the bot. Turn on the control panel first. Then add this to the MCP settings of your app.</p>
+        <p class="more">There is also an <a href="https://github.com/albertgmz/BeatDock/tree/main/skills/beatdock">agent skill</a> that teaches your app how to use it.</p>
       </div>
       <div class="mcp-conf rv">
         <div class="term">
@@ -232,7 +251,7 @@
       </ol>
       <div class="term rv">
         <div class="term-top"><span>Terminal</span><button class="copy" type="button" data-copy><svg aria-hidden="true"><use href="#i-copy"/></svg><span class="lbl">Copy</span></button></div>
-<pre><code><span class="ln">mkdir beatdock &amp;&amp; cd beatdock</span><span class="ln">cat &gt; .env &lt;&lt;'EOF'</span><span class="ln in">TOKEN=your_discord_bot_token</span><span class="ln in">LAVALINK_HOST=lavalink</span><span class="ln in">LAVALINK_PORT=2333</span><span class="ln in">LAVALINK_PASSWORD=youshallnotpass</span><span class="ln in">EOF</span><span class="ln">curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.1.0/docker-compose.yml</span><span class="ln">curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.1.0/application.yml</span><span class="ln">docker compose up -d</span></code></pre>
+<pre><code><span class="ln">mkdir beatdock &amp;&amp; cd beatdock</span><span class="ln">cat &gt; .env &lt;&lt;'EOF'</span><span class="ln in">TOKEN=your_discord_bot_token</span><span class="ln in">LAVALINK_HOST=lavalink</span><span class="ln in">LAVALINK_PORT=2333</span><span class="ln in">LAVALINK_PASSWORD=youshallnotpass</span><span class="ln in">EOF</span><span class="ln">curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.1.1/docker-compose.yml</span><span class="ln">curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.1.1/application.yml</span><span class="ln">docker compose up -d</span></code></pre>
       </div>
       <p class="after rv">Something does not work? The <a href="https://github.com/albertgmz/BeatDock/blob/main/docs/setup.md#common-problems">setup guide</a> lists common problems and fixes.</p>
     </div>
@@ -246,6 +265,9 @@
         <details class="rv"><summary>Do I need my own Lavalink server?</summary><div class="ans"><p>No, the Docker setup includes this music server. The bot can also use a free public one, which sees what you search for.</p></div></details>
         <details class="rv"><summary>Does YouTube need a Google account?</summary><div class="ans"><p>No. It does not need an API key either.</p></div></details>
         <details class="rv"><summary>Can I run it without Docker?</summary><div class="ans"><p>Yes, with Bun 1.5.0 or newer and a Lavalink server. Run <code>bun install</code> and then <code>bun start</code>.</p></div></details>
+        <details class="rv"><summary>What is new in 3.1?</summary><div class="ans"><p>The control panel, the statistics and the MCP server came with 3.1.0. Version 3.1.1 adds <code>/radio</code>, moving to any point of a song, the song as the status of the voice channel, and SponsorBlock. The <a href="https://github.com/albertgmz/BeatDock/blob/main/CHANGELOG.md">changelog</a> lists everything.</p></div></details>
+        <details class="rv"><summary>Who can open the control panel?</summary><div class="ans"><p>Only people with the access token you choose. The panel is off until you set one, and only the computer that runs the bot can open it. To use it from another place, you need HTTPS in front of it.</p></div></details>
+        <details class="rv"><summary>How do I update?</summary><div class="ans"><p>Download the new <code>docker-compose.yml</code> and <code>application.yml</code>. Then run <code>docker compose pull &amp;&amp; docker compose up -d --force-recreate</code>.</p></div></details>
         <details class="rv"><summary>How do I upgrade from 2.x?</summary><div class="ans"><p>Read the <a href="https://github.com/albertgmz/BeatDock/releases">changelog</a> and download the new <code>docker-compose.yml</code> and <code>application.yml</code>. Then run <code>docker compose pull &amp;&amp; docker compose up -d --force-recreate --remove-orphans</code>.</p></div></details>
       </div>
     </div>
@@ -289,7 +311,7 @@
         <li><span lang="en">English</span></li><li><span lang="es">Español</span></li><li><span lang="tr">Türkçe</span></li><li><span lang="it">Italiano</span></li><li><span lang="pt-BR">Português (Brasil)</span></li>
       </ul></div>
     </div>
-    <div class="legal"><span>BeatDock 3.1.0, Apache-2.0</span><span>Not affiliated with Discord.</span></div>
+    <div class="legal"><span>BeatDock 3.1.1, Apache-2.0</span><span>Not affiliated with Discord.</span></div>
   </div>
 </footer>
 

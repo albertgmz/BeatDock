@@ -48,6 +48,7 @@ export interface FakeLavalinkOptions {
 }
 
 const VERSION = "4.1.1";
+const SPONSORBLOCK_ROUTE = /^PUT \/v4\/sessions\/[^/]+\/players\/[^/]+\/sponsorblock\/categories$/;
 
 type JsonObject = Record<string, unknown>;
 
@@ -275,6 +276,7 @@ export class FakeLavalink {
     if (route === "GET /v4/loadtracks") return Response.json(this.#loadTracks(url.searchParams.get("identifier") ?? ""));
     // youtube-source's poToken hot-swap route.
     if (route === "POST /youtube") return new Response(null, { status: 204 });
+    if (SPONSORBLOCK_ROUTE.test(route)) return new Response(null, { status: 204 });
     return undefined;
   }
 

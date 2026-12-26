@@ -121,6 +121,12 @@ const JUMP_PROPERTIES: Record<string, JsonSchemaProperty> = {
   index: { type: "integer", minimum: 0, description: "Zero-based queue index from get_queue." },
 };
 
+const SEEK_PROPERTIES: Record<string, JsonSchemaProperty> = {
+  guild_id: GUILD_ID_PROP,
+  position_ms: { type: "integer", minimum: 0, description: "Position from the start of the track, in milliseconds. 90000 is 1:30." },
+  track_uri: { type: "string", description: "Only move if this is still the current track: its uri from get_player." },
+};
+
 function guildPath(args: Record<string, unknown>, suffix: string): string {
   return `/guilds/${encodeURIComponent(args.guild_id as string)}${suffix}`;
 }
@@ -325,6 +331,26 @@ const TOOL_SPECS: readonly ToolSpec[] = [
     properties: JUMP_PROPERTIES,
     required: ["guild_id", "index"],
     request: (args) => ({ method: "POST", path: guildPath(args, "/jump"), body: { index: args.index } }),
+  }),
+  defineTool({
+    name: "seek",
+    title: "Move to a point of the track",
+    annotations: SETTING,
+    description:
+      "Moves the current track to an exact position. get_player gives the current position and the track's length; a position past the end counts as the end. Live streams are refused.",
+    properties: SEEK_PROPERTIES,
+    required: ["guild_id", "position_ms"],
+    request: (args) => ({ method: "POST", path: guildPath(args, "/seek"), body: { positionMs: args.position_ms, trackUri: args.track_uri } }),
+  }),
+  defineTool({
+    name: "start_radio",
+    title: "Start a radio",
+    annotations: ADDS_FROM_OUTSIDE,
+    description:
+      "Queues songs like the current one, from its YouTube mix, behind what is already queued, and turns autoplay on. To start from another song, play it first.",
+    properties: GUILD_ONLY,
+    required: ["guild_id"],
+    request: (args) => ({ method: "POST", path: guildPath(args, "/radio") }),
   }),
 ];
 

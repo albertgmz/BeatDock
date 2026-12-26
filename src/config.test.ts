@@ -30,6 +30,8 @@ describe("loadConfig defaults", () => {
       lavalink: { mode: "public" },
       logLevel: "info",
       publicNodeHostAllowlist: [],
+      sponsorBlock: false,
+      voiceChannelStatus: false,
     });
   });
 
@@ -69,6 +71,8 @@ describe("loadConfig parsing", () => {
       HEALTHCHECK_HEARTBEAT_PATH: "/run/alive",
       LOG_LEVEL: "DEBUG",
       PUBLIC_NODE_HOST_ALLOWLIST: " Lava.Example.com. ,*.Nodes.Example ,[::1],",
+      SPONSORBLOCK_ENABLED: "true",
+      VOICE_CHANNEL_STATUS: "true",
     });
     expect(config).toMatchObject({
       allowedRoles: ["123", "456"],
@@ -82,6 +86,8 @@ describe("loadConfig parsing", () => {
       healthcheckHeartbeatPath: "/run/alive",
       logLevel: "debug",
       publicNodeHostAllowlist: ["lava.example.com", "*.nodes.example", "::1"],
+      sponsorBlock: true,
+      voiceChannelStatus: true,
     });
   });
 

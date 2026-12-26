@@ -229,6 +229,8 @@ const TOOL_NAMES = [
   "clear_queue",
   "set_autoplay",
   "jump_to",
+  "seek",
+  "start_radio",
   "get_stats",
   "get_live",
   "list_servers_channels",
@@ -309,7 +311,7 @@ describe("MCP tool annotations", () => {
     }
   });
 
-  test("reads are read-only, what loses or reorders music is destructive, and only play reaches outside", () => {
+  test("reads are read-only, what loses or reorders music is destructive, and only what adds music reaches outside", () => {
     expect(marked("readOnlyHint", true)).toEqual([
       "list_guilds",
       "get_status",
@@ -322,8 +324,8 @@ describe("MCP tool annotations", () => {
       "get_history",
     ]);
     expect(marked("destructiveHint", true)).toEqual(["skip", "back", "stop", "shuffle", "clear_queue", "jump_to"]);
-    expect(marked("idempotentHint", false)).toEqual(["play", "skip", "back", "shuffle", "jump_to"]);
-    expect(marked("openWorldHint", true)).toEqual(["play"]);
+    expect(marked("idempotentHint", false)).toEqual(["play", "skip", "back", "shuffle", "jump_to", "start_radio"]);
+    expect(marked("openWorldHint", true)).toEqual(["play", "start_radio"]);
   });
 });
 
@@ -393,6 +395,15 @@ describe("MCP action tools", () => {
       { tool: "clear_queue", args: { guild_id: GUILD_ID }, method: "POST", path: `/guilds/${GUILD_ID}/clear` },
       { tool: "set_autoplay", args: { guild_id: GUILD_ID, enabled: false }, method: "POST", path: `/guilds/${GUILD_ID}/autoplay`, body: { enabled: false } },
       { tool: "jump_to", args: { guild_id: GUILD_ID, index: 3 }, method: "POST", path: `/guilds/${GUILD_ID}/jump`, body: { index: 3 } },
+      { tool: "seek", args: { guild_id: GUILD_ID, position_ms: 90_000 }, method: "POST", path: `/guilds/${GUILD_ID}/seek`, body: { positionMs: 90_000 } },
+      {
+        tool: "seek",
+        args: { guild_id: GUILD_ID, position_ms: 90_000, track_uri: "https://example.com/a" },
+        method: "POST",
+        path: `/guilds/${GUILD_ID}/seek`,
+        body: { positionMs: 90_000, trackUri: "https://example.com/a" },
+      },
+      { tool: "start_radio", args: { guild_id: GUILD_ID }, method: "POST", path: `/guilds/${GUILD_ID}/radio` },
     ];
     for (const entry of cases) await expectMapping(entry);
   });
@@ -437,6 +448,9 @@ describe("MCP tool validation", () => {
       ["jump_to", { guild_id: GUILD_ID, index: -1 }],
       ["jump_to", { guild_id: GUILD_ID, index: 1.5 }],
       ["jump_to", { guild_id: GUILD_ID, index: "1" }],
+      ["seek", { guild_id: GUILD_ID }],
+      ["seek", { guild_id: GUILD_ID, position_ms: -1 }],
+      ["seek", { guild_id: GUILD_ID, position_ms: "1:30" }],
     ];
     for (const [name, args] of cases) await expectInvalidArguments(toolCall(name, args));
   });

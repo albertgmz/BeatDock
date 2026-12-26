@@ -139,6 +139,7 @@ describe("collectLavalink", () => {
       ["youtube-plugin", "old"],
       ["lavasrc-plugin", null],
       ["soundy", null],
+      ["sponsorblock-plugin", null],
     ]);
   });
 

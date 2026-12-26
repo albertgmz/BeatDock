@@ -7,6 +7,7 @@ const REQUIRED_PERMISSIONS = new PermissionsBitField([
   PermissionFlagsBits.Speak,
   PermissionFlagsBits.ManageMessages,
   PermissionFlagsBits.ReadMessageHistory,
+  PermissionFlagsBits.SetVoiceChannelStatus,
 ]);
 
 export function inviteUrl(clientId: string): string {

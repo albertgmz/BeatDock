@@ -11,7 +11,8 @@ import type { Config } from "../config.ts";
 import { logger } from "../logger.ts";
 import { verifyNodePlugins } from "./pluginCheck.ts";
 import { type PublicNode, PublicNodeProvider } from "./publicNodes.ts";
-import { type KeepIdle, recoverPlayersAfterRestart } from "./recovery.ts";
+import { type RecoveryDeps, recoverPlayersAfterRestart } from "./recovery.ts";
+import { skipSponsors } from "./sponsorBlock.ts";
 
 const NODE_ID = "main-node";
 const DEFAULT_RETRY_DELAY_MS = 5000;
@@ -29,8 +30,7 @@ export interface LavalinkDeps {
   stopTimeoutMs?: number;
   // Defaults to the public node list; only read in public mode.
   publicNodes?: NodeSource;
-  // Guilds whose idle player is re-created after a Lavalink restart (24/7 mode); by default only players with a track are.
-  keepIdlePlayer?: KeepIdle;
+  keepIdlePlayer?: RecoveryDeps["keepIdle"];
 }
 
 export interface Lavalink {
@@ -191,7 +191,7 @@ function warnIfNeverConnected(manager: LavalinkManager): void {
 }
 
 export async function createLavalink(
-  config: Pick<Config, "lavalink" | "publicNodeHostAllowlist">,
+  config: Pick<Config, "lavalink" | "publicNodeHostAllowlist"> & Partial<Pick<Config, "sponsorBlock">>,
   deps: LavalinkDeps,
 ): Promise<Lavalink> {
   const retryDelay = deps.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS;
@@ -204,7 +204,9 @@ export async function createLavalink(
   });
   logConnection(manager, config.lavalink.mode);
   terminateStaleSockets(manager);
-  recoverPlayersAfterRestart(manager, deps.keepIdlePlayer);
+  const prepare = config.sponsorBlock ? skipSponsors : undefined;
+  if (prepare) manager.on("playerCreate", (player) => void prepare(player));
+  recoverPlayersAfterRestart(manager, { keepIdle: deps.keepIdlePlayer, prepare });
   const stopRotation = source ? rotatePublicNodes(manager, source, retryDelay) : undefined;
   let criticalTimer: ReturnType<typeof setTimeout> | undefined;
 

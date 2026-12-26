@@ -45,7 +45,7 @@ export interface ApiGuild {
 
 // What the API reads from the bot. The bot's empty-channel timer needs t, emptyChannelDestroyMs and the player message calls.
 export type ApiContext = Pick<BotContext, "state" | "lifecycle" | "t"> & {
-  config: Pick<BotContext["config"], "token" | "defaultLanguage" | "defaultVolume" | "emptyChannelDestroyMs" | "lavalink" | "publicNodeHostAllowlist">;
+  config: Pick<BotContext["config"], "token" | "defaultLanguage" | "defaultVolume" | "autoplayTargetCount" | "emptyChannelDestroyMs" | "lavalink" | "publicNodeHostAllowlist">;
   lavalink: Pick<Lavalink, "manager" | "isAvailable">;
   history: Pick<HistoryStore, "list" | "stats">;
   settings: Pick<GuildSettingsStore, "get">;

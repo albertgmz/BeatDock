@@ -38,6 +38,15 @@ export function holdTracks(manager: LavalinkManager): void {
   manager.on("trackStart", (player) => player.deleteData(HELD_KEY));
 }
 
+// Lavalink has no track to move while it is held: the new point waits with it. False when nothing is held.
+export function moveHeldTrack(player: Player, position: number): boolean {
+  const held = player.getData<TrackPoint | undefined>(HELD_KEY);
+  if (!held) return false;
+  player.setData(HELD_KEY, { ...held, position });
+  player.lastPosition = position;
+  return true;
+}
+
 // Starts the player's current track again without counting it as played twice.
 export async function replayTrack(player: Player, { encoded, position }: TrackPoint): Promise<void> {
   markRestart(player, encoded);

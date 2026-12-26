@@ -6,6 +6,32 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). This project us
 
 ## [Unreleased]
 
+## [3.1.1] - 2026-12-25
+
+Update `application.yml` together with the image: it brings the SponsorBlock plugin. Then run
+`docker compose pull && docker compose up -d --force-recreate`.
+
+### Added
+- `/radio [song]` queues songs like the current one, or like the one you name, behind what is already
+  queued, and keeps going with autoplay
+- Move to an exact point of the current song: drag, click or use the keyboard on the progress bar of the
+  control panel, `POST /guilds/{id}/seek` in the web API or the MCP tool `seek`
+- `VOICE_CHANNEL_STATUS=true` shows the current song as the status of the voice channel. It needs the
+  "Set Voice Channel Status" permission, which the invite link now asks for; in servers where the bot
+  already was, give it to the bot's role
+- `SPONSORBLOCK_ENABLED=true` skips the sponsor, self-promotion, interaction and non-music parts of
+  YouTube videos with [SponsorBlock](https://sponsor.ajay.app)
+- Web API: `POST /guilds/{id}/radio`
+- MCP: the tools `seek` and `start_radio`, also in the agent skill
+
+`/radio` builds on work by [FranciscoFonseca](https://github.com/FranciscoFonseca), the voice channel
+status on work by [antonynaumovic](https://github.com/antonynaumovic), and moving inside a song and
+SponsorBlock on work by [dvir001](https://github.com/dvir001), each in their own fork of BeatDock.
+
+### Changed
+- The website and the setup guide cover the control panel, the statistics and the MCP server, and the
+  pictures of the panel show real songs
+
 ## [3.1.0] - 2026-12-25
 
 ### Added

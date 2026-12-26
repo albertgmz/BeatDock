@@ -23,6 +23,7 @@ It plays from YouTube, SoundCloud, Bandcamp and Twitch, and resolves Spotify lin
 
 ## Table of Contents
 
+- [What's new in 3.1](#whats-new-in-31)
 - [What's new in 3.0](#whats-new-in-30)
 - [Quick Start](#quick-start)
 - [Configuration](#configuration)
@@ -36,6 +37,15 @@ It plays from YouTube, SoundCloud, Bandcamp and Twitch, and resolves Spotify lin
 - [Troubleshooting](#troubleshooting)
 - [Contributing](#contributing)
 - [License](#license)
+
+## What's new in 3.1
+
+- [Web control panel](#web-control-panel): what plays in every server, the queue, the history and the statistics of the last 30 days, on a computer or a phone
+- [MCP server and agent skill](#mcp-server-and-agent-skill), to control the bot from an AI app
+- `/radio` keeps a mood going with songs like the current one, or like the one you name
+- Move to an exact point of the song from the panel, the web API or an MCP client
+- The current song as the [status of the voice channel](#voice-channel-status) (optional)
+- [SponsorBlock](#sponsorblock) skips sponsors in YouTube videos (optional)
 
 ## What's new in 3.0
 
@@ -66,8 +76,8 @@ LAVALINK_HOST=lavalink
 LAVALINK_PORT=2333
 LAVALINK_PASSWORD=youshallnotpass
 EOF
-curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.1.0/docker-compose.yml
-curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.1.0/application.yml
+curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.1.1/docker-compose.yml
+curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.1.1/application.yml
 docker compose up -d
 ```
 
@@ -129,6 +139,8 @@ All configuration is done through the `.env` file. Only `TOKEN` is required.
 | `QUEUE_EMPTY_DESTROY_MS` | `30000` | Disconnect after queue empties (ms) |
 | `EMPTY_CHANNEL_DESTROY_MS` | `60000` | Disconnect from empty channel (ms) |
 | `AUTOPLAY_TARGET_COUNT` | `25` | Tracks autoplay queues per refill |
+| `VOICE_CHANNEL_STATUS` | `false` | Show the current song as the [status of the voice channel](#voice-channel-status) |
+| `SPONSORBLOCK_ENABLED` | `false` | Skip sponsors in YouTube videos with [SponsorBlock](#sponsorblock) |
 | `LAVALINK_HOST`, `LAVALINK_PORT` | - | Your Lavalink server (`lavalink`, `2333` with the compose stack). Unless host, port and password are all set, the bot uses public nodes |
 | `POT_REFRESH_INTERVAL` | `1800` | Seconds between YouTube poToken refreshes (at least 60) |
 | `BGUTIL_URL` | `http://bgutil-provider:4416` | poToken provider |
@@ -141,6 +153,16 @@ All configuration is done through the `.env` file. Only `TOKEN` is required.
 
 An invalid value stops the bot at startup with a message naming the variable.
 
+### Voice channel status
+
+With `VOICE_CHANNEL_STATUS=true` the voice channel shows `🎵 Title - Artist` under its name while a song plays. The bot needs the **Set Voice Channel Status** permission. The link of `/invite` asks for it since 3.1.1; in a server where the bot already was, give the permission to its role or open the link again. After someone moves or kicks the bot out of the channel, the old status can stay there unless the bot also has the **Manage Channels** permission.
+
+### SponsorBlock
+
+With `SPONSORBLOCK_ENABLED=true` the bot skips the sponsor, self-promotion, interaction reminder and non-music parts of YouTube videos, as marked by the [SponsorBlock](https://sponsor.ajay.app) community. Lavalink asks the SponsorBlock server about each video it plays.
+
+The Lavalink of the compose stack already has the [plugin](https://github.com/topi314/SponsorBlock-Plugin). A public node may not have it: then the log says so and nothing is skipped.
+
 ## Commands
 
 ### Play
@@ -148,6 +170,7 @@ An invalid value stops the bot at startup with a message naming the variable.
 | Command | Description |
 |---------|-------------|
 | `/play <query> [next]` | Play a song; `next` puts it at the front of the queue |
+| `/radio [song]` **(new)** | Queue songs like the current one, or like the one you name, and keep going with autoplay |
 | `/search <query>` | Search and pick tracks |
 | `/pause` | Pause or resume |
 | `/skip` | Skip the current track |
@@ -205,14 +228,17 @@ curl -H "Authorization: Bearer $API_TOKEN" -d '{"query":"daft punk","channelId":
 |---|---|---|
 | GET | `/guilds`, `/channels`, `/live`, `/stats`, `/status`, `/openapi.json` | |
 | GET | `/guilds/{id}/channels`, `/player`, `/queue`, `/history`, `/stats` | |
-| POST | `/guilds/{id}/pause`, `/resume`, `/skip`, `/back`, `/stop`, `/shuffle`, `/clear` | |
+| POST | `/guilds/{id}/pause`, `/resume`, `/skip`, `/back`, `/stop`, `/shuffle`, `/clear`, `/radio` | |
 | POST | `/guilds/{id}/play` | `{"query": "...", "next": false, "channelId": "..."}` (only `query` is required) |
 | POST | `/guilds/{id}/loop` | `{"mode": "off" \| "track" \| "queue"}` |
 | POST | `/guilds/{id}/volume` | `{"level": 0-100}` |
 | POST | `/guilds/{id}/autoplay` | `{"enabled": true \| false}` |
 | POST | `/guilds/{id}/jump` | `{"index": 0}` (zero-based position in `/queue`) |
+| POST | `/guilds/{id}/seek` | `{"positionMs": 90000}` (point of the current track, in milliseconds; an optional `trackUri` moves it only if that is still the current track) |
 
 `play` queues at most 100 tracks of a playlist. If the bot is not in voice, `channelId` is required and the bot joins that channel; if it is already in another channel, the request is refused with `OTHER_VOICE_CHANNEL`.
+
+`radio` queues songs like the current one behind what is already queued and turns autoplay on. `seek` takes a point past the end as the end, and refuses live streams. With the `trackUri` of the track you mean, it answers `SEEK_TRACK_CHANGED` instead of moving another one.
 
 `/guilds` includes each server's `iconUrl` and the `voiceChannelId` the bot is in, `/channels` lists the voice channels the bot can see with `listeners`, `full` and `joinable`, and tracks in `/player` and `/queue` have an `artworkUrl`. `iconUrl`, `voiceChannelId` and `artworkUrl` can be `null`.
 
@@ -231,9 +257,10 @@ With `API_TOKEN` set, the bot also serves a control panel at `http://API_HOST:AP
 - **Live:** a cover for each server with music, with the track, its progress and who is listening. It refreshes every second while the page is visible. Open one to control that server.
 - **Server:** the current track, who asked for it and the people in the channel.
 - **Search:** search or paste a link, to the end of the queue or to play next. If the bot is not in voice, choose the channel it joins; it never moves out of another one.
-- **Player and queue:** previous, pause, skip, shuffle, loop, volume, autoplay and stop, which asks first. Choose a track in the queue to jump to it, or clear the queue.
+- **Player and queue:** previous, pause, skip, shuffle, loop, volume, autoplay and stop, which asks first. Drag or click the progress bar to move to an exact point of the song. Choose a track in the queue to jump to it, or clear the queue.
 - **Listen here:** plays the same YouTube video in your browser, at the same point as the bot, and follows its track, pause and jumps. It can be a few seconds off. The YouTube player loads only when you press the button; from then on YouTube sees your visit and the address of the panel. Open the panel by a name (`localhost` or a domain): YouTube refuses many music videos on a page opened by an IP address.
 - **History:** the songs played recently in the server.
+- **Stats:** plays per day and per hour, and the top tracks, artists, people and sources of the last 30 days, for one server or all of them.
 - **Settings:** language, theme, sign out, and the bot, Lavalink, plugin and poToken diagnostics of `/status`. The panel speaks English, Spanish, Turkish, Italian and Brazilian Portuguese, with a light, dark or system theme. If the bot stops answering, the panel keeps the last known state and reconnects by itself. Animations follow the reduced motion setting of your system.
 
 The panel sends the token only in the `Authorization` header. The browser keeps it for the current tab, or until you sign out if you choose "Remember me on this device".
@@ -274,7 +301,7 @@ Most clients take a configuration like this one. The token comes from an environ
 | Tools | Names |
 |---|---|
 | Read | `list_guilds`, `get_status`, `get_live`, `list_servers_channels`, `get_stats`, `list_channels`, `get_player`, `get_queue`, `get_history` |
-| Control | `play`, `pause`, `resume`, `skip`, `back`, `stop`, `shuffle`, `set_loop`, `set_volume`, `clear_queue`, `set_autoplay`, `jump_to` |
+| Control | `play`, `pause`, `resume`, `skip`, `back`, `stop`, `shuffle`, `set_loop`, `set_volume`, `clear_queue`, `set_autoplay`, `jump_to`, `seek`, `start_radio` |
 
 The transport is stateless Streamable HTTP: one JSON-RPC message per `POST`, no sessions, and `GET` or `DELETE` answer 405. Supported protocol versions are `2026-07-28`, which has no handshake, and `2025-11-25`, `2025-06-18`, `2025-03-26` and `2024-11-05`. Each tool says whether it only reads or can lose music, so a client can ask before it acts. A request with an `Origin` header from another site is refused with 403.
 
@@ -306,6 +333,8 @@ docker compose restart                              # Restart
 docker compose down                                 # Stop
 docker compose pull && docker compose up -d --force-recreate   # Update
 ```
+
+The changelog says when a release also changes `docker-compose.yml` or `application.yml`: download them again first, as in the [Quick Start](#quick-start).
 
 `--force-recreate` is required, not optional: `application.yml` is bind-mounted as a single
 file, and Docker binds single files by inode. `docker compose restart` reuses the container,
@@ -340,14 +369,14 @@ docker compose up -d --force-recreate lavalink
 Note that `MUSIC` initialises under the name `WEB_REMIX`; that is expected, not drift.
 
 To keep the bot usable while waiting on an upstream fix, switch the default source to
-SoundCloud in `.env` and restart the bot:
+SoundCloud in `.env` and recreate the bot container, because a restart does not read `.env` again:
 
 ```env
 DEFAULT_SEARCH_PLATFORM=scsearch
 ```
 
 ```bash
-docker compose restart bot
+docker compose up -d --force-recreate bot
 ```
 
 Autoplay is YouTube-only and stays idle while SoundCloud is the default source.

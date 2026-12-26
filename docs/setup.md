@@ -70,8 +70,8 @@ It only prints a count, never the token.
 ## 4. Download the two files
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.1.0/docker-compose.yml
-curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.1.0/application.yml
+curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.1.1/docker-compose.yml
+curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.1.1/application.yml
 ls
 ```
 
@@ -115,7 +115,75 @@ The person opens that link in the browser, picks their server and accepts. The l
 
 The person joins a voice channel in Discord and types `/play` with the name of a song.
 
-**It worked if:** the bot joins the channel and the music plays. The setup is done.
+**It worked if:** the bot joins the channel and the music plays. The setup is done. Steps 9 and 10 are optional: ask the person if they want them.
+
+Other commands to try: `/radio` adds songs like the current one, `/queue` shows what comes next and `/247` keeps the bot in the channel.
+
+## 9. Optional: turn on the control panel
+
+The bot has a control panel for the browser. It shows what plays in every server, the queue, the history and the statistics of the last 30 days. It needs an access token of its own. **That token controls the bot in every server: never ask for it and never print it**, like the bot token.
+
+Create the token. This saves it in `.env` without showing it:
+
+```bash
+grep -q '^API_TOKEN=.' .env || printf '\nAPI_TOKEN=%s\n' "$(openssl rand -hex 32)" >> .env
+```
+
+Open the port, only for this computer. If there is already a `docker-compose.override.yml`, add these settings to it by hand instead: the command replaces the file.
+
+```bash
+cat > docker-compose.override.yml <<'EOF'
+services:
+  bot:
+    environment:
+      - API_HOST=0.0.0.0
+    ports:
+      - "127.0.0.1:38417:38417"
+EOF
+docker compose up -d --force-recreate
+```
+
+Now the person opens `.env` in a text editor, copies the value after `API_TOKEN=`, opens <http://127.0.0.1:38417/> and pastes it there.
+
+**It worked if:** the panel shows the servers of the bot.
+
+**If the page does not open:** the browser must be on the computer that runs the bot. If the bot runs on another one, run `ssh -L 38417:127.0.0.1:38417 user@that-computer` on your own computer and open the same address. Do not remove `127.0.0.1` from the file: without HTTPS in front of it, anybody on the way can read the token.
+
+## 10. Optional: control the bot from an AI app
+
+The bot is also an MCP server, on the same port and with the same token. Do step 9 first. Then add this to the MCP settings of the app:
+
+```json
+{
+  "mcpServers": {
+    "beatdock": {
+      "type": "http",
+      "url": "http://127.0.0.1:38417/mcp",
+      "headers": {
+        "Authorization": "Bearer ${BEATDOCK_API_TOKEN}"
+      }
+    }
+  }
+}
+```
+
+The person saves the value of `API_TOKEN` as the environment variable `BEATDOCK_API_TOKEN`, or in the place the app has for secrets. They must not paste it in the chat.
+
+If the app supports agent skills, copy the folder [`skills/beatdock`](https://github.com/albertgmz/BeatDock/tree/main/skills/beatdock) into its skills folder. It explains the tools and when to ask before acting.
+
+**It worked if:** the app lists the tools of `beatdock` and answers "what is playing?".
+
+## Optional settings
+
+Each one is a line in `.env`. Recreate the containers after a change, as below.
+
+| Line | What it does |
+|---|---|
+| `VOICE_CHANNEL_STATUS=true` | Shows the current song under the name of the voice channel. The bot needs the "Set Voice Channel Status" permission. The link of step 7 gives it. If the bot was invited before version 3.1.1, open the link again. |
+| `SPONSORBLOCK_ENABLED=true` | Skips the sponsor parts of YouTube videos. The music server asks <https://sponsor.ajay.app> about each video. |
+| `AUTOPLAY_DEFAULT=true` | Adds related songs when the queue ends. |
+| `DEFAULT_LANGUAGE=es` | Language of the bot: `en`, `es`, `tr`, `it` or `pt-BR`. |
+| `ALLOWED_ROLES=` and role IDs with commas | Only those roles and the administrators can use the bot. |
 
 ## Common problems
 
@@ -135,6 +203,8 @@ docker compose up -d --force-recreate
 | `Failed to deploy commands:` in the log of the bot | Discord did not accept the commands. The rest of the line says why. |
 | The bot says "You must be in a voice channel to use this command." | Join a voice channel first, then use `/play`. |
 | No YouTube song plays | See below. |
+| `VOICE_CHANNEL_STATUS` is on and no song shows under the channel | Give the role of the bot the "Set Voice Channel Status" permission. |
+| `Lavalink plugin drift:` in the log of the bot | `application.yml` is from another version. Update as in "Everyday commands". |
 | No sound on a Raspberry Pi 5 | See below. |
 
 ### No YouTube song plays
@@ -167,7 +237,12 @@ If the result is not `4096`, add `kernel=kernel8.img` under `[all]` in `/boot/fi
 docker compose logs -f     # Read the logs. Ctrl+C to leave
 docker compose restart     # Restart
 docker compose down        # Stop
-docker compose pull && docker compose up -d --force-recreate   # Update
+```
+
+To update, download the two files again as in step 4, with the new version in the address (the [releases](https://github.com/albertgmz/BeatDock/releases) list them). `.env` and `docker-compose.override.yml` stay as they are. If the person changed `docker-compose.yml` or `application.yml` by hand, keep a copy first. Then run:
+
+```bash
+docker compose pull && docker compose up -d --force-recreate
 ```
 
 All other settings are in the [README](https://github.com/albertgmz/BeatDock#configuration).

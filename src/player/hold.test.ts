@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { GUILD, type PlayerHarness, startPlayerHarness, waitUntil } from "../testing/playerHarness.ts";
-import { jumpTo, skip, stopInVoice } from "./actions.ts";
+import { jumpTo, seek, skip, stopInVoice } from "./actions.ts";
 import { holdTracks, wakeTrack } from "./hold.ts";
 
 const HELD_AT = 42_000;
@@ -73,6 +73,17 @@ describe("a held track", () => {
     expect(await skip(player, ctx)).toMatchObject({ ok: false, key: "QUEUE_EMPTY" });
     expect(playing()).toBeUndefined();
     expect(player.paused).toBe(true);
+  });
+
+  test("can be moved, and waits at the new point", async () => {
+    const { ctx, fake, player, playing } = await dropped();
+    const sent = fake.requests.length;
+    expect(await seek(player, ctx, 90_000)).toMatchObject({ ok: true });
+    expect(fake.requests).toHaveLength(sent);
+    expect(player.position).toBe(90_000);
+    await wakeTrack(player);
+    expect(playing()).toBe("One");
+    expect(fake.requests.at(-1)?.body).toMatchObject({ position: 90_000 });
   });
 
   test("can be left for a later one", async () => {

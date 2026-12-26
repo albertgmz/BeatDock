@@ -8,6 +8,7 @@ import { type BotContext, createBotContext } from "./discord/context.ts";
 import { PlayerMessages } from "./discord/playerMessage.ts";
 import { updatePresence } from "./discord/presence.ts";
 import { translator } from "./discord/text.ts";
+import { showVoiceStatus } from "./discord/voiceStatus.ts";
 import { registerEvents } from "./events/index.ts";
 import { isAlone } from "./events/voiceStateUpdate.ts";
 import { openHistoryStore, playedEntry } from "./history/store.ts";
@@ -75,6 +76,7 @@ function wirePlayback(ctx: BotContext): void {
     isAlwaysOn: (guildId) => ctx.settings.get(guildId).alwaysOn,
     idleDestroyMs: ctx.config.queueEmptyDestroyMs,
   });
+  if (ctx.config.voiceChannelStatus) showVoiceStatus(lavalink.manager, client.rest);
   rejoinAfterErrorDestroy(ctx);
   // lavalink-client needs the raw voice packets to connect audio.
   client.on("raw", (packet: unknown) => {

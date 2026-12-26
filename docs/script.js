@@ -122,8 +122,10 @@
     cmds.forEach(b => b.setAttribute('aria-pressed', b === btn));
     const name = btn.firstChild.textContent, args = btn.dataset.args;
     pv.cat.textContent = btn.closest('.grp').querySelector('h3').textContent;
-    pv.desc.textContent = $('.sr', btn).textContent.replace(/^(: new in 3\.0)?\. /, '');
-    pv.badge.hidden = !btn.classList.contains('new');
+    const [, since, text] = /^(?:: (new in [\d.]+))?\. (.*)/.exec($('.sr', btn).textContent);
+    pv.desc.textContent = text;
+    pv.badge.textContent = since;
+    pv.badge.hidden = !since;
     pv.args.textContent = args ? ' ' + args : '';
     clearInterval(typing);
     if (!motion) { pv.name.textContent = name; return; }
@@ -138,7 +140,7 @@
     if (fine) b.addEventListener('pointerenter', () => pick(b));
   });
   // A short typed demo of a few commands when the section first scrolls in, until someone interacts
-  const tour = ['/play', '/filter', '/247', '/status', '/history'].map(n => cmds.find(b => b.firstChild.textContent === n));
+  const tour = ['/play', '/radio', '/filter', '/247', '/status'].map(n => cmds.find(b => b.firstChild.textContent === n));
   if (motion) new IntersectionObserver(([e], ob) => {
     if (!e.isIntersecting || touched) return;
     ob.disconnect(); let t = 0; show(tour[0]);
