@@ -76,6 +76,7 @@ function wirePlayback(ctx: BotContext): void {
     isAlwaysOn: (guildId) => ctx.settings.get(guildId).alwaysOn,
     idleDestroyMs: ctx.config.queueEmptyDestroyMs,
   });
+  if (ctx.config.voiceChannelStatus) showVoiceStatus(lavalink.manager, client.rest);
   rejoinAfterErrorDestroy(ctx);
   // lavalink-client needs the raw voice packets to connect audio.
   client.on("raw", (packet: unknown) => {
@@ -83,9 +84,8 @@ function wirePlayback(ctx: BotContext): void {
   });
 }
 
-// The rest is filled in once login succeeds; the shutdown handlers are in place before that.
+// Filled in once login succeeds; the shutdown handlers are in place before that.
 interface Running {
-  closeVoiceStatus?: () => Promise<void>;
   timer?: ReturnType<typeof setInterval>;
   api?: ApiServer | null;
 }
@@ -99,7 +99,6 @@ function handleShutdown(ctx: BotContext, db: Database, running: Running, stopWat
     ctx.lifecycle.clearAll();
     const work = (async () => {
       await running.api?.stop();
-      await running.closeVoiceStatus?.();
       await ctx.lavalink.stop();
       await ctx.client.destroy();
     })();
@@ -125,7 +124,6 @@ async function bootstrap(): Promise<void> {
   });
   registerEvents(ctx.client, ctx);
   const running: Running = {};
-  if (config.voiceChannelStatus) running.closeVoiceStatus = showVoiceStatus(ctx.lavalink.manager, ctx.client.rest);
   handleShutdown(ctx, db, running, stopWatchdog);
   await ctx.client.login(config.token);
   running.api = config.api ? startApi(ctx, config.api) : null;

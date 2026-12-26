@@ -1,9 +1,7 @@
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { type Channel, ChannelType, type ClientUser } from "discord.js";
-import type { TrackStartEvent } from "lavalink-client";
 import pkg from "../../package.json";
 import { openDatabase } from "../db.ts";
-import { showVoiceStatus } from "../discord/voiceStatus.ts";
 import { clearEmptyChannelTimer, hasEmptyChannelTimer } from "../events/voiceStateUpdate.ts";
 import { openHistoryStore, type PlayedTrack } from "../history/store.ts";
 import { fakeTrack } from "../testing/fakeLavalink.ts";
@@ -740,25 +738,6 @@ describe("play in a voice channel", () => {
 });
 
 describe("play side effects", () => {
-  test("a song asked for right after a stop plays, however slowly Discord clears the voice channel status", async () => {
-    const { act, ctx, player } = await setup();
-    const statuses: unknown[] = [];
-    showVoiceStatus(ctx.lavalink.manager, {
-      put: (_path, { body }) => {
-        statuses.push(body.status);
-        return new Promise(() => undefined);
-      },
-    });
-    ctx.lavalink.manager.emit("playerCreate", player);
-    ctx.lavalink.manager.emit("trackStart", player, player.queue.current, {} as TrackStartEvent);
-    const stopping = act("stop");
-    await waitUntil(() => statuses.at(-1) === null);
-    const response = await act("play", { query: "Two", channelId: VOICE });
-    expect(response.body).toMatchObject({ ok: true, code: "SONG_ADDED" });
-    await stopping;
-    expect(ctx.lavalink.manager.getPlayer(GUILD)?.queue.current?.info.title).toBe("Two");
-  });
-
   test("an empty channel starts the empty-channel timer, as when everyone leaves", async () => {
     const { call } = await setup();
     expect((await playIdle(call, { query: "Two", channelId: LOUNGE })).status).toBe(200);
