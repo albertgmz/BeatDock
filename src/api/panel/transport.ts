@@ -139,7 +139,8 @@ function createProgress(act: Act) {
   return {
     render(next: TransportProps) {
       props = next;
-      if (point?.takenAt !== undefined && next.fetchedAt >= point.takenAt) point = null;
+      const taken = point?.takenAt !== undefined && next.fetchedAt >= point.takenAt;
+      if (taken || (point?.released && point.track !== trackKey(next))) point = null;
       tick(Date.now());
     },
     tick,

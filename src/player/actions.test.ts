@@ -743,6 +743,12 @@ describe("seek", () => {
     expect(h.patches().at(-1)).toEqual({ position: 180_000 });
   });
 
+  test("a move Lavalink rejects is not reported as done", async () => {
+    const h = await startPlayer(["Song A"]);
+    h.fake.failWith = () => 500;
+    await expect(seek(h.player, h.ctx, 42_000)).rejects.toThrow("Rejected by the test");
+  });
+
   test("moves only the track the caller means, when it says which", async () => {
     const h = await startPlayer(["Song A", "Song B"]);
     const uri = h.player.queue.current?.info.uri;

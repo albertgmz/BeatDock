@@ -342,6 +342,11 @@ export async function jumpTo(
   return { ...done(player, ctx, "QUEUE_JUMPED", [target.info.title || null]), track: target };
 }
 
+// player.seek() drops Lavalink's answer, which says whether it moved the track.
+async function movePosition(player: Player, position: number): Promise<void> {
+  assertPlayerResponse(await player.node.updatePlayer({ guildId: player.guildId, playerOptions: { position } }));
+}
+
 // With `trackUri`, only while that track is the current one.
 export async function seek(player: Player | undefined, ctx: ActionContext, positionMs: number, trackUri?: string): Promise<ActionResult> {
   const info = player?.queue.current?.info;
@@ -349,7 +354,7 @@ export async function seek(player: Player | undefined, ctx: ActionContext, posit
   if (trackUri !== undefined && trackUri !== info.uri) return fail("SEEK_TRACK_CHANGED");
   if (info.isStream || !info.isSeekable) return fail("SEEK_UNAVAILABLE");
   const position = Math.min(positionMs, info.duration);
-  if (!moveHeldTrack(player, position)) await player.seek(position);
+  if (!moveHeldTrack(player, position)) await movePosition(player, position);
   return done(player, ctx, "SEEKED");
 }
 

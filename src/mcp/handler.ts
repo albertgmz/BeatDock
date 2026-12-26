@@ -124,6 +124,7 @@ const JUMP_PROPERTIES: Record<string, JsonSchemaProperty> = {
 const SEEK_PROPERTIES: Record<string, JsonSchemaProperty> = {
   guild_id: GUILD_ID_PROP,
   position_ms: { type: "integer", minimum: 0, description: "Position from the start of the track, in milliseconds. 90000 is 1:30." },
+  track_uri: { type: "string", description: "Only move if this is still the current track: its uri from get_player." },
 };
 
 function guildPath(args: Record<string, unknown>, suffix: string): string {
@@ -339,7 +340,7 @@ const TOOL_SPECS: readonly ToolSpec[] = [
       "Moves the current track to an exact position. get_player gives the current position and the track's length; a position past the end counts as the end. Live streams are refused.",
     properties: SEEK_PROPERTIES,
     required: ["guild_id", "position_ms"],
-    request: (args) => ({ method: "POST", path: guildPath(args, "/seek"), body: { positionMs: args.position_ms } }),
+    request: (args) => ({ method: "POST", path: guildPath(args, "/seek"), body: { positionMs: args.position_ms, trackUri: args.track_uri } }),
   }),
   defineTool({
     name: "start_radio",

@@ -126,10 +126,10 @@ The bot has a control panel for the browser. It shows what plays in every server
 Create the token. This saves it in `.env` without showing it:
 
 ```bash
-grep -q '^API_TOKEN=' .env || printf '\nAPI_TOKEN=%s\n' "$(openssl rand -hex 32)" >> .env
+grep -q '^API_TOKEN=.' .env || printf '\nAPI_TOKEN=%s\n' "$(openssl rand -hex 32)" >> .env
 ```
 
-Open the port, only for this computer:
+Open the port, only for this computer. If there is already a `docker-compose.override.yml`, add these settings to it by hand instead: the command replaces the file.
 
 ```bash
 cat > docker-compose.override.yml <<'EOF'

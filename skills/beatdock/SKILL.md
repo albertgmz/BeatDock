@@ -67,7 +67,7 @@ Generic MCP client configuration (set `BEATDOCK_API_TOKEN` in your environment; 
 | `clear_queue` | `guild_id` | Clears the queue without stopping the current track. |
 | `set_autoplay` | `guild_id`, `enabled` (boolean) | Turns autoplay on or off. |
 | `jump_to` | `guild_id`, `index` (integer >= 0) | Jumps to a queued track by its index from `get_queue` and plays it. |
-| `seek` | `guild_id`, `position_ms` (integer >= 0) | Moves the current track to an exact position. A position past the end counts as the end. |
+| `seek` | `guild_id`, `position_ms` (integer >= 0), `track_uri` (optional) | Moves the current track to an exact position. A position past the end counts as the end. With `track_uri`, only if that is still the current track. |
 | `start_radio` | `guild_id` | Queues songs like the current one behind what is already queued, and turns autoplay on. |
 
 All tools return their JSON result as text and `structuredContent`. API errors come back as a tool result with `isError: true` and the text `<CODE>: <message>`; read that message and report it instead of retrying blindly. Wrong arguments come back the same way, as `INVALID_ARGUMENTS: <problem>`: correct them and call again.
@@ -166,7 +166,7 @@ Call `clear_queue` with `{"guild_id":"<guild_id>"}`. The current track keeps pla
 
 ### Move to a point of the track
 
-1. `get_player` gives the current `positionMs` and the track's `durationMs`. For "forward 30 seconds", add 30000 to the current position.
+1. `get_player` gives the current `positionMs` and the track's `durationMs`. For "forward 30 seconds", add 30000 to the current position and send the track's `uri` as `track_uri`, so a song that has just changed is left alone.
 2. `seek` with milliseconds from the start of the track. 1:30 is 90000:
 
 ```json

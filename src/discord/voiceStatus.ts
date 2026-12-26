@@ -26,19 +26,23 @@ interface StatusRest {
 class VoiceStatus {
   // The channel that shows a status, by guild.
   readonly #channels = new Map<string, string>();
+  // The last clear, by guild.
+  readonly #clears = new Map<string, Promise<unknown>>();
   readonly #warned = new Set<string>();
 
   constructor(private readonly rest: StatusRest) {}
 
-  // Never rejects.
+  // Never rejects. Also waits for a clear that is already on its way.
   async clear(guildId: string): Promise<void> {
     const channelId = this.#channels.get(guildId);
-    if (!channelId) return;
-    this.#channels.delete(guildId);
-    const request = this.#put(channelId, null).catch((error: unknown) => {
-      logger.debug(`Could not clear the voice channel status in guild ${guildId}:`, error);
-    });
-    await finishWithin(request, CLEAR_TIMEOUT_MS);
+    if (channelId) {
+      this.#channels.delete(guildId);
+      const request = this.#put(channelId, null).catch((error: unknown) => {
+        logger.debug(`Could not clear the voice channel status in guild ${guildId}:`, error);
+      });
+      this.#clears.set(guildId, finishWithin(request, CLEAR_TIMEOUT_MS));
+    }
+    await this.#clears.get(guildId);
   }
 
   show(guildId: string, channelId: string | null, track: Track | null): void {

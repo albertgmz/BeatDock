@@ -185,6 +185,7 @@ describe("findRadioTracks", () => {
       "ytmsearch:Artist Spotify Song": [{ id: "y1", title: "Another Upload Name" }],
       y1: [
         { id: "y1", title: "Another Upload Name" },
+        { id: "y2", title: "Another Upload Name (Official Video)" },
         { id: "a1", title: "Alpha" },
       ],
     });

@@ -167,6 +167,14 @@ describe("the progress bar and the answers of the bot", () => {
     expect(bar.value).toBe("1000");
   });
 
+  test("a song that changes after the release takes the bar at once", () => {
+    const { bar, poll, drag, release } = setup();
+    drag(90_000);
+    release();
+    poll("b", 1000);
+    expect(bar.value).toBe("1000");
+  });
+
   test("a move the bot refuses puts the bar back", async () => {
     const { bar, drag, release } = setup({ ok: false });
     drag(90_000);

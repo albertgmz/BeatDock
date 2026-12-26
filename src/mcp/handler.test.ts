@@ -396,6 +396,13 @@ describe("MCP action tools", () => {
       { tool: "set_autoplay", args: { guild_id: GUILD_ID, enabled: false }, method: "POST", path: `/guilds/${GUILD_ID}/autoplay`, body: { enabled: false } },
       { tool: "jump_to", args: { guild_id: GUILD_ID, index: 3 }, method: "POST", path: `/guilds/${GUILD_ID}/jump`, body: { index: 3 } },
       { tool: "seek", args: { guild_id: GUILD_ID, position_ms: 90_000 }, method: "POST", path: `/guilds/${GUILD_ID}/seek`, body: { positionMs: 90_000 } },
+      {
+        tool: "seek",
+        args: { guild_id: GUILD_ID, position_ms: 90_000, track_uri: "https://example.com/a" },
+        method: "POST",
+        path: `/guilds/${GUILD_ID}/seek`,
+        body: { positionMs: 90_000, trackUri: "https://example.com/a" },
+      },
       { tool: "start_radio", args: { guild_id: GUILD_ID }, method: "POST", path: `/guilds/${GUILD_ID}/radio` },
     ];
     for (const entry of cases) await expectMapping(entry);

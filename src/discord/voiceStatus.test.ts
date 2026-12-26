@@ -98,6 +98,20 @@ describe("voice channel status when the bot leaves", () => {
     expect(sent.at(-1)).toBe("leave");
   });
 
+  test("the bot also waits for the clear of a queue that has just ended", async () => {
+    const cleared = Promise.withResolvers<void>();
+    const { harness, player, sent } = await setup(["Song A"], () => cleared.promise);
+    await start(player);
+    finishTrack(harness);
+    await waitUntil(() => sent.length === 2);
+    const leaving = player.destroy();
+    await Bun.sleep(10);
+    expect(sent).toEqual([status(VOICE, SONG_A), status(VOICE, null)]);
+    cleared.resolve();
+    await leaving;
+    expect(sent.at(-1)).toBe("leave");
+  });
+
   test("a Discord that never answers does not keep the bot in the channel", async () => {
     const { player, sent } = await setup(["Song A"], unanswered);
     await start(player);

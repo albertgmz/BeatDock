@@ -130,7 +130,7 @@ async function collectMixes(player: AutoplayPlayer, last: Track, seeds: readonly
   for (const track of [last, ...seeds]) seen.add(track.info.identifier);
   // Same-song variants with a different identifier must still match the current, queued and just-finished tracks.
   const current = player.queue.current ? [player.queue.current] : [];
-  const batch: Batch = { seen, history: [...current, ...recentHistory(player), ...player.queue.tracks, last], collected: [], nonMusic: [] };
+  const batch: Batch = { seen, history: [...current, ...recentHistory(player), ...player.queue.tracks, last, ...seeds], collected: [], nonMusic: [] };
 
   for (const { info } of seeds) {
     if (batch.collected.length >= target) break;
