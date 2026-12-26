@@ -1,5 +1,5 @@
-// Autoplay from YouTube's native radio (RD mix): seeded from the last played track and recent
-// history, deduplicated, with non-music filtered out. No external services or credentials.
+// Autoplay and /radio from YouTube's native radio (RD mix): autoplay is seeded from the last played track and
+// recent history, /radio from one song. Deduplicated, with non-music filtered out. No external services or credentials.
 import type { Track, UnresolvedTrack } from "lavalink-client";
 import { logger } from "../logger.ts";
 
@@ -7,7 +7,7 @@ type QueueTrack = Track | UnresolvedTrack;
 
 export interface AutoplayPlayer {
   queue: { current: Track | null; previous: readonly Track[]; tracks: readonly QueueTrack[] };
-  search(query: { query: string }, requestUser: unknown): Promise<{ tracks: QueueTrack[] }>;
+  search(query: { query: string; source?: "ytmsearch" }, requestUser: unknown): Promise<{ tracks: QueueTrack[] }>;
 }
 
 const MAX_SEEDS = 3;
@@ -94,13 +94,16 @@ function buildSeeds(lastPlayed: Track, history: readonly Track[]): Track[] {
   return seeds;
 }
 
-async function fetchMix(player: AutoplayPlayer, videoId: string): Promise<QueueTrack[]> {
+async function trySearch(player: AutoplayPlayer, query: Parameters<AutoplayPlayer["search"]>[0]): Promise<QueueTrack[]> {
   try {
-    const result = await player.search({ query: `https://www.youtube.com/watch?v=${videoId}&list=RD${videoId}` }, undefined);
-    return result.tracks;
+    return (await player.search(query, undefined)).tracks;
   } catch {
     return [];
   }
+}
+
+function fetchMix(player: AutoplayPlayer, videoId: string): Promise<QueueTrack[]> {
+  return trySearch(player, { query: `https://www.youtube.com/watch?v=${videoId}&list=RD${videoId}` });
 }
 
 interface Batch {
@@ -121,22 +124,35 @@ function collect(batch: Batch, tracks: QueueTrack[], target: number): void {
   }
 }
 
-// Up to `target` unique related tracks, or [] when there is nothing usable.
-export async function findAutoplayTracks(player: AutoplayPlayer, lastPlayed: Track, target: number): Promise<QueueTrack[]> {
-  const history = recentHistory(player);
+// Up to `target` unique tracks from the seeds' mixes, or [] when there is nothing usable.
+async function collectMixes(player: AutoplayPlayer, last: Track, seeds: readonly QueueTrack[], target: number): Promise<QueueTrack[]> {
   const seen = recentIdentifiers(player);
-  seen.add(lastPlayed.info.identifier);
+  for (const track of [last, ...seeds]) seen.add(track.info.identifier);
   // Same-song variants with a different identifier must still match the current, queued and just-finished tracks.
   const current = player.queue.current ? [player.queue.current] : [];
-  const batch: Batch = { seen, history: [...current, ...history, ...player.queue.tracks, lastPlayed], collected: [], nonMusic: [] };
+  const batch: Batch = { seen, history: [...current, ...recentHistory(player), ...player.queue.tracks, last], collected: [], nonMusic: [] };
 
-  const seeds = buildSeeds(lastPlayed, history);
-  for (const seed of seeds) {
+  for (const { info } of seeds) {
     if (batch.collected.length >= target) break;
-    collect(batch, await fetchMix(player, seed.info.identifier), target);
+    if (info.identifier) collect(batch, await fetchMix(player, info.identifier), target);
   }
 
   const result = (batch.collected.length ? batch.collected : batch.nonMusic).slice(0, target);
   logger.debug(`Autoplay: ${result.length} track(s) from ${seeds.length} seed(s)`);
+  // Object.assign because lavalink-client types userData without booleans; Lavalink stores any JSON.
+  for (const track of result) track.userData = Object.assign({}, track.userData, { autoplay: true });
   return result;
+}
+
+export function findAutoplayTracks(player: AutoplayPlayer, lastPlayed: Track, target: number): Promise<QueueTrack[]> {
+  return collectMixes(player, lastPlayed, buildSeeds(lastPlayed, recentHistory(player)), target);
+}
+
+// The mix of one song. Only YouTube has mixes, so a song from elsewhere uses its YouTube counterpart.
+export async function findRadioTracks(player: AutoplayPlayer, song: Track, target: number): Promise<QueueTrack[]> {
+  if (isYouTubeSource(song)) return collectMixes(player, song, [song], target);
+  // Without ":" and "/" a title can never be taken for a link, which Lavalink would open.
+  const query = `${song.info.author} ${song.info.title}`.replace(/[:/]+/g, " ").trim();
+  const [counterpart] = await trySearch(player, { query, source: "ytmsearch" });
+  return counterpart ? collectMixes(player, song, [counterpart], target) : [];
 }

@@ -158,6 +158,7 @@ async function setup({ titles = ["One", "Two", "Three"], available = true, now }
       token: "discord-token-secret",
       defaultLanguage: "en",
       defaultVolume: 80,
+      autoplayTargetCount: 2,
       emptyChannelDestroyMs: 60_000,
       lavalink: { mode: "local", host: "lavalink", port: 2333, password: "youshallnotpass" },
       publicNodeHostAllowlist: [],
@@ -576,6 +577,20 @@ describe("actions", () => {
 });
 
 describe("actions", () => {
+  test("seek moves the current track", async () => {
+    const { act, player } = await setup();
+    expect((await act("seek", { positionMs: 90_000 })).body.code).toBe("SEEKED");
+    expect(player.lastPosition).toBe(90_000);
+  });
+
+  test("radio queues the current track's mix, within the autoplay size", async () => {
+    const { act, fake, player } = await setup();
+    const mix = ["Mix One", "Mix Two", "Mix Three"].map((title) => fakeTrack(title));
+    fake.addPlaylist("https://www.youtube.com/watch?v=one&list=RDone", "Mix", mix);
+    expect((await act("radio")).body).toMatchObject({ ok: true, code: "RADIO_STARTED" });
+    expect(player.queue.tracks.map((track) => track.info.title)).toEqual(["Two", "Three", "Mix One", "Mix Two"]);
+  });
+
   test("invalid bodies are rejected", async () => {
     const { act } = await setup();
     const cases: [string, unknown][] = [
@@ -585,6 +600,9 @@ describe("actions", () => {
       ["volume", { level: 1.5 }],
       ["volume", { level: "50" }],
       ["volume", { level: 50, extra: 1 }],
+      ["seek", undefined],
+      ["seek", { positionMs: -1 }],
+      ["seek", { positionMs: 1.5 }],
       ["loop", { mode: "all" }],
       ["play", {}],
       ["play", { query: "" }],
@@ -886,7 +904,7 @@ describe("queue actions", () => {
 
   test("without a player they are refused", async () => {
     const { call } = await setup();
-    const cases: [string, object | undefined][] = [["clear", undefined], ["autoplay", { enabled: true }], ["jump", { index: 0 }]];
+    const cases: [string, object | undefined][] = [["clear", undefined], ["autoplay", { enabled: true }], ["jump", { index: 0 }], ["radio", undefined]];
     for (const [action, body] of cases) {
       const response = await call(`/api/v1/guilds/${OTHER_GUILD}/${action}`, { method: "POST", body });
       expect([action, response.status, response.body.error.code]).toEqual([action, 409, "NOTHING_PLAYING"]);
@@ -918,7 +936,7 @@ describe("OpenAPI document", () => {
         "GET /openapi.json",
         "GET /stats",
         "GET /status",
-        ...["autoplay", "back", "clear", "jump", "loop", "pause", "play", "resume", "shuffle", "skip", "stop", "volume"].map((action) => `POST /guilds/{id}/${action}`),
+        ...["autoplay", "back", "clear", "jump", "loop", "pause", "play", "radio", "resume", "seek", "shuffle", "skip", "stop", "volume"].map((action) => `POST /guilds/{id}/${action}`),
       ].sort(),
     );
     const volume = body.paths["/api/v1/guilds/{id}/volume"]?.post;

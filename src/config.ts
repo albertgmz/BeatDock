@@ -39,6 +39,9 @@ export interface Config {
   logLevel: LogLevel;
   potRefresh?: PotRefreshConfig;
   publicNodeHostAllowlist: readonly string[];
+  sponsorBlock: boolean;
+  // Shows the current track as the voice channel's status.
+  voiceChannelStatus: boolean;
 }
 
 export class ConfigError extends Error {
@@ -95,6 +98,10 @@ class Reader {
     if (isValid(normalized)) return normalized;
     this.fail(name, `must be ${hint}`, value);
     return fallback;
+  }
+
+  flag(name: string): boolean {
+    return this.choice(name, "false", { isValid: isBoolean, hint: '"true" or "false"' }) === "true";
   }
 }
 
@@ -159,7 +166,7 @@ export function loadConfig(env: Env): Config {
     api: readApi(reader),
     token: readToken(reader),
     allowedRoles: reader.list("ALLOWED_ROLES"),
-    autoplayDefault: reader.choice("AUTOPLAY_DEFAULT", "false", { isValid: isBoolean, hint: '"true" or "false"' }) === "true",
+    autoplayDefault: reader.flag("AUTOPLAY_DEFAULT"),
     autoplayTargetCount: reader.integer("AUTOPLAY_TARGET_COUNT", 25, 1),
     defaultLanguage: reader.choice("DEFAULT_LANGUAGE", "en", { isValid: isLocale, hint: "one of en, es, tr, it, pt-BR" }),
     defaultSearchPlatform: reader.choice("DEFAULT_SEARCH_PLATFORM", "ytmsearch", {
@@ -177,6 +184,8 @@ export function loadConfig(env: Env): Config {
     logLevel: reader.choice("LOG_LEVEL", "info", { isValid: isLogLevel, hint: "one of debug, info, warn, error", normalize: toLower }),
     potRefresh: readPotRefresh(reader, lavalink),
     publicNodeHostAllowlist: reader.list("PUBLIC_NODE_HOST_ALLOWLIST", normalizeHost),
+    sponsorBlock: reader.flag("SPONSORBLOCK_ENABLED"),
+    voiceChannelStatus: reader.flag("VOICE_CHANNEL_STATUS"),
   };
   if (reader.errors.length > 0) {
     throw new ConfigError(`Invalid configuration:\n- ${reader.errors.join("\n- ")}`);

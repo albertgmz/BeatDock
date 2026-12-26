@@ -58,7 +58,7 @@ export function testContext(manager: LavalinkManager, { available = true, hasPla
   return {
     playerMessageCalls,
     t: translator("en"),
-    config: { defaultVolume: 80 },
+    config: { defaultVolume: 80, autoplayTargetCount: 25 },
     lavalink: { manager, isAvailable: () => available },
     state: new PlayerState(false),
     lifecycle: new PlayerLifecycle(() => Promise.resolve()),

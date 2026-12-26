@@ -4,6 +4,7 @@ import { formatRoute } from "./route.js";
 import { clampVolume, formatDuration, type GuildView, LOOP_LABEL_KEYS, type LoopMode, type PlayerView, progressOf, titleText, type Translate } from "./shared.js";
 
 const VOLUME_DEBOUNCE_MS = 400;
+const SEEK_DEBOUNCE_MS = 200;
 const NEXT_LOOP: Record<LoopMode, LoopMode> = { off: "track", track: "queue", queue: "off" };
 
 export interface TransportProps {
@@ -19,7 +20,8 @@ export interface Transport {
   reset(): void;
 }
 
-export type Act = (guildId: string, action: string, body?: Record<string, unknown>) => Promise<unknown>;
+// null: signed out meanwhile.
+export type Act = (guildId: string, action: string, body?: Record<string, unknown>) => Promise<{ ok: boolean } | null>;
 
 // The level under the finger wins over the one the bot last answered, until the bot has it.
 function createVolume(t: Translate, act: Act) {
@@ -64,6 +66,89 @@ function createVolume(t: Translate, act: Act) {
   };
 }
 
+interface Point {
+  guildId: string;
+  track: string;
+  position: number;
+  released?: boolean;
+  // When the bot took it: anything fetched later already counts from there.
+  takenAt?: number;
+}
+
+const trackKey = ({ guild, player }: TransportProps): string => `${guild?.id} ${player?.track?.uri} ${player?.track?.title}`;
+
+function showProgress(input: HTMLInputElement, position: number, duration: number): void {
+  const [now, length] = [formatDuration(position), formatDuration(duration)];
+  input.style.setProperty("--v", `${(position / (duration || 1)) * 100}%`);
+  input.ariaValueText = `${now} / ${length}`;
+  setText(byId("bar-position"), now);
+  setText(byId("bar-length"), length);
+}
+
+// The point under the finger wins over the clock until the bot has it. The input keeps its value meanwhile:
+// writing it would swallow the browser's "change" event.
+function createProgress(act: Act) {
+  const input = byId<HTMLInputElement>("progress");
+  let props: TransportProps = { guild: undefined, player: undefined, fetchedAt: 0, place: "" };
+  let point: Point | null = null;
+  let timer: number | undefined;
+
+  function tick(now: number): void {
+    const at = props.player && progressOf(props.player, now - props.fetchedAt);
+    const { position, duration } = at ?? { position: 0, duration: 0 };
+    input.disabled = !at;
+    if (point) return;
+    input.max = String(duration || 1);
+    input.value = String(position);
+    showProgress(input, position, duration);
+  }
+
+  function drop(): void {
+    point = null;
+    tick(Date.now());
+  }
+
+  async function send(target: Point): Promise<void> {
+    // Another song started under the finger.
+    const result = target.track === trackKey(props) ? await act(target.guildId, "seek", { positionMs: target.position }) : null;
+    if (point !== target) return;
+    if (result?.ok) target.takenAt = Date.now();
+    else drop();
+  }
+
+  input.addEventListener("input", () => {
+    if (!props.guild) return;
+    window.clearTimeout(timer);
+    const track = point && !point.released ? point.track : trackKey(props);
+    point = { guildId: props.guild.id, track, position: Number(input.value) };
+    showProgress(input, point.position, Number(input.max));
+  });
+  // Several arrow keys in a row are one move.
+  input.addEventListener("change", () => {
+    const target = point;
+    if (!target) return;
+    target.released = true;
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => void send(target), SEEK_DEBOUNCE_MS);
+  });
+  // Let go where it was taken: no "change" comes, and nothing moves.
+  for (const type of ["pointerup", "pointercancel"]) {
+    window.addEventListener(type, () => window.setTimeout(() => point && !point.released && drop()));
+  }
+  return {
+    render(next: TransportProps) {
+      props = next;
+      if (point?.takenAt !== undefined && next.fetchedAt >= point.takenAt) point = null;
+      tick(Date.now());
+    },
+    tick,
+    reset() {
+      window.clearTimeout(timer);
+      point = null;
+    },
+  };
+}
+
 function createStopDialog(t: Translate, act: Act) {
   const dialog = byId<HTMLDialogElement>("stop-dialog");
   let guild: GuildView | undefined;
@@ -103,13 +188,17 @@ function renderTrack({ guild, player, place }: TransportProps, t: Translate): vo
   showCover(byId("bar-cover"), coverUrl(track));
   setText(byId("bar-title"), track ? titleText(track.title, t) : t("PANEL_NOTHING_LOADED"));
   setText(byId("bar-place"), place);
+  const live = track?.isStream === true;
+  byId("bar-live").hidden = !live;
+  byId("bar-time").hidden = live;
   byId<HTMLAnchorElement>("bar-track").href = formatRoute({ view: "room", guildId: guild?.id ?? null });
 }
 
 export function createTransport(t: Translate, act: Act): Transport {
   const bar = byId("transport");
   const buttons = [...bar.querySelectorAll<HTMLButtonElement>("button")];
-  const progress = byId<HTMLProgressElement>("progress");
+  const controls = [...bar.querySelectorAll<HTMLButtonElement | HTMLInputElement>("button, input")];
+  const progress = createProgress(act);
   const volume = createVolume(t, act);
   const stop = createStopDialog(t, act);
   let props: TransportProps = { guild: undefined, player: undefined, fetchedAt: 0, place: "" };
@@ -133,36 +222,25 @@ export function createTransport(t: Translate, act: Act): Transport {
     if (props.guild) stop.open(props.guild);
   });
 
-  function tick(now: number): void {
-    const { player, fetchedAt } = props;
-    const at = (player && progressOf(player, now - fetchedAt)) ?? { position: 0, duration: 0 };
-    const live = player?.track?.isStream === true;
-    byId("bar-live").hidden = !live;
-    byId("bar-time").hidden = live;
-    progress.max = at.duration || 1;
-    progress.value = at.position;
-    const [position, length] = [formatDuration(at.position), formatDuration(at.duration)];
-    setText(byId("bar-position"), position);
-    setText(byId("bar-length"), length);
-    progress.ariaValueText = `${position} / ${length}`;
-  }
-
   return {
     render(next) {
       props = next;
       const { guild, player } = next;
-      const focused = buttons.find((button) => button === document.activeElement);
+      const focused = controls.find((control) => control === document.activeElement);
       for (const button of buttons) button.disabled = !player?.track;
       bar.dataset.paused = String(player?.paused !== false);
       stop.closeUnless(player ? guild : undefined);
       renderTrack(next, t);
       renderLabels(player, t);
       volume.render(guild?.id ?? null, player?.volume);
-      tick(Date.now());
-      // A button that turns off loses the focus.
+      progress.render(next);
+      // A control that turns off loses the focus.
       if (focused?.disabled) byId("query-input").focus({ preventScroll: true });
     },
-    tick,
-    reset: () => volume.reset(),
+    tick: progress.tick,
+    reset() {
+      volume.reset();
+      progress.reset();
+    },
   };
 }

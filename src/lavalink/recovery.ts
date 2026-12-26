@@ -68,13 +68,13 @@ async function recreatePlayer(player: Player, track: Track | null, previousSessi
 }
 
 // Players with a track, and the idle ones of 24/7 guilds.
-async function recoverPlayers(manager: LavalinkManager, node: LavalinkNode, previousSessionId: string, keepIdle: KeepIdle): Promise<void> {
-  const players = [...manager.players.values()].filter(
-    (player) => player.node.id === node.id && (player.queue.current !== null || keepIdle(player.guildId)),
-  );
+async function recoverPlayers(manager: LavalinkManager, node: LavalinkNode, previousSessionId: string, deps: RecoveryDeps): Promise<void> {
+  const players = [...manager.players.values()].filter((player) => player.node.id === node.id);
   await Promise.all(
     players.map(async (player) => {
       try {
+        await deps.prepare?.(player);
+        if (player.queue.current === null && !deps.keepIdle?.(player.guildId)) return;
         await recreatePlayer(player, player.queue.current, previousSessionId);
         logger.info(`Recovered player for guild ${player.guildId} after a Lavalink restart`);
       } catch (error) {
@@ -86,14 +86,19 @@ async function recoverPlayers(manager: LavalinkManager, node: LavalinkNode, prev
   );
 }
 
-export type KeepIdle = (guildId: string) => boolean;
+export interface RecoveryDeps {
+  // Guilds whose idle player is re-created too (24/7 mode); by default only players with a track are.
+  keepIdle?: (guildId: string) => boolean;
+  // What every player needs on a new session before its track starts, the idle ones for their next track.
+  prepare?: (player: Player) => Promise<void>;
+}
 
-export function recoverPlayersAfterRestart(manager: LavalinkManager, keepIdle: KeepIdle = () => false): void {
+export function recoverPlayersAfterRestart(manager: LavalinkManager, deps: RecoveryDeps = {}): void {
   manager.on("trackStart", restorePause);
   manager.nodeManager.on("raw", (node, payload) => {
     const previousSessionId = node.sessionId;
     if (typeof previousSessionId !== "string" || !isFreshSession(node, payload)) return;
     // lavalink-client stores the new sessionId right after emitting raw, in the same tick.
-    queueMicrotask(() => void recoverPlayers(manager, node, previousSessionId, keepIdle));
+    queueMicrotask(() => void recoverPlayers(manager, node, previousSessionId, deps));
   });
 }

@@ -26,6 +26,8 @@
   "RESUMED": "▶️ Ripresa",
   "BUTTON_ERROR": "Errore nell'elaborazione del pulsante",
   "VOLUME_SET": "🔊 Volume impostato a **{0}%**",
+  "SEEKED": "⏩ Il brano continua da quel punto.",
+  "SEEK_UNAVAILABLE": "❌ Questo brano non può essere spostato a un altro punto.",
   "ERROR_SAME_VOICE_CHANNEL": "Devi essere nello stesso canale vocale in cui sono io.",
   "ERROR_COMMAND_EXECUTION": "Si è verificato un errore durante l'esecuzione di questo comando!",
   "PLAYER_TITLE": "🎵 Lettore Musicale",
@@ -88,6 +90,8 @@
   "AUTOPLAY_STATUS": "Riproduzione automatica",
   "AUTOPLAY_REQUESTER": "📻 Riproduzione automatica",
   "AUTOPLAY_BLOCKS_ACTION": "❌ Disattiva la riproduzione automatica prima di usare questa azione.",
+  "RADIO_STARTED": "📻 Radio di **{0}**: {1} brani aggiunti. La riproduzione automatica resta attiva.",
+  "RADIO_UNAVAILABLE": "❌ YouTube non ha una radio per **{0}**. Nessun altro brano è stato aggiunto.",
   "INVITE_TITLE": "Invita BeatDock",
   "INVITE_DESCRIPTION": "Clicca il pulsante qui sotto per aggiungere BeatDock al tuo server.",
   "INVITE_BUTTON": "Aggiungi al server",
@@ -318,5 +322,6 @@
   "PANEL_ERROR_AUTOPLAY_BLOCKS_ACTION": "Disattiva prima l'autoplay.",
   "PANEL_ERROR_NO_PREVIOUS_SONG": "Nessun brano precedente.",
   "PANEL_ERROR_QUEUE_JUMP_INVALID": "Quel brano non è più in coda.",
+  "PANEL_ERROR_SEEK_UNAVAILABLE": "Questo brano non può essere spostato a un altro punto.",
   "PANEL_ERROR_UNKNOWN_GUILD": "Il bot non è più in quel server."
 }

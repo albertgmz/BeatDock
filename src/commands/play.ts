@@ -4,6 +4,7 @@ import { replyEphemeral } from "../discord/guards.ts";
 import { checkPlaybackQuery } from "../guards/query.ts";
 import { enqueue } from "../player/actions.ts";
 import type { Command } from "./index.ts";
+import { radioCommand } from "./radio.ts";
 import { searchCommand } from "./search.ts";
 
 // The reply is public and quotes a track title: no title may ping anyone.
@@ -54,4 +55,4 @@ export const playCommand: Command = {
   },
 };
 
-export const playCommands: readonly Command[] = [playCommand, searchCommand];
+export const playCommands: readonly Command[] = [playCommand, searchCommand, radioCommand];

@@ -15,8 +15,10 @@ import {
   paginate,
   pause,
   queuePage,
+  radio,
   resetFilters,
   resume,
+  seek,
   setAutoplay,
   setLoop,
   setVolume,
@@ -191,6 +193,8 @@ describe("every action without a player", () => {
       await setAutoplay(undefined, ctx, true),
       await toggleAutoplay(undefined, ctx),
       await jumpTo(undefined, ctx, 0),
+      await seek(undefined, ctx, 0),
+      await radio(undefined, ctx, { target: 5 }),
       queuePage(undefined, 1),
       nowPlaying(undefined, ctx),
     ];
@@ -719,6 +723,86 @@ describe("jumpTo", () => {
   test("refuses an empty queue", async () => {
     const h = await startPlayer(["Song A"]);
     expect(await jumpTo(h.player, h.ctx, 0)).toEqual({ ok: false, key: "QUEUE_EMPTY" });
+  });
+});
+
+describe("seek", () => {
+  test("moves the current track, paused or not, and refreshes the player message", async () => {
+    const h = await startPlayer(["Song A"]);
+    await h.player.pause();
+    expect(await seek(h.player, h.ctx, 42_000)).toEqual({ ok: true, key: "SEEKED" });
+    expect(h.patches().at(-1)).toEqual({ position: 42_000 });
+    expect(h.player.lastPosition).toBe(42_000);
+    expect(h.player.paused).toBe(true);
+    await waitUntil(() => h.updates.length > 0);
+  });
+
+  test("a point past the end is the end", async () => {
+    const h = await startPlayer(["Song A"]);
+    expect(await seek(h.player, h.ctx, 999_999)).toMatchObject({ ok: true });
+    expect(h.patches().at(-1)).toEqual({ position: 180_000 });
+  });
+
+  test("refuses a live stream, a track that cannot be moved and an idle player", async () => {
+    const h = await startPlayer(["Song A"]);
+    const sent = h.patches().length;
+    const { current } = h.player.queue;
+    if (!current) throw new Error("nothing playing");
+    current.info.isSeekable = false;
+    expect(await seek(h.player, h.ctx, 1000)).toEqual({ ok: false, key: "SEEK_UNAVAILABLE" });
+    Object.assign(current.info, { isSeekable: true, isStream: true });
+    expect(await seek(h.player, h.ctx, 1000)).toEqual({ ok: false, key: "SEEK_UNAVAILABLE" });
+    h.player.queue.current = null;
+    expect(await seek(h.player, h.ctx, 1000)).toEqual({ ok: false, key: "NOTHING_PLAYING" });
+    expect(h.patches()).toHaveLength(sent);
+  });
+});
+
+// The fake's tracks have the slug of their title as their id.
+const mixUrl = (id: string): string => `https://www.youtube.com/watch?v=${id}&list=RD${id}`;
+
+describe("radio", () => {
+  const titles = (h: Harness): string[] => h.player.queue.tracks.map((track) => track.info.title);
+
+  test("adds the current song's mix behind the queue, as autoplay does, and turns autoplay on and loop off", async () => {
+    const h = await startPlayer(["Song A", "Song B"]);
+    h.fake.addPlaylist(mixUrl("song-a"), "Mix", ["Song A", "Song B", "Mix One", "Mix Two", "Mix Three"].map((title) => fakeTrack(title)));
+    await h.player.setRepeatMode("queue");
+    expect(await radio(h.player, h.ctx, { target: 2 })).toEqual({ ok: true, key: "RADIO_STARTED", args: ["Song A", 2] });
+    expect(titles(h)).toEqual(["Song B", "Mix One", "Mix Two"]);
+    expect(h.player.queue.tracks[1]?.userData).toMatchObject({ autoplay: true });
+    expect(h.ctx.state.isAutoplay(GUILD)).toBe(true);
+    expect(h.player.repeatMode).toBe("off");
+    await waitUntil(() => h.updates.length === 1);
+  });
+
+  test("without a mix it says so and changes nothing", async () => {
+    const h = await startPlayer(["Song A"]);
+    expect(await radio(h.player, h.ctx, { target: 2 })).toEqual({ ok: false, key: "RADIO_UNAVAILABLE", args: ["Song A"] });
+    expect(h.ctx.state.isAutoplay(GUILD)).toBe(false);
+  });
+
+  test("an idle player has no song to start from", async () => {
+    const h = await startPlayer([]);
+    expect(await radio(h.player, h.ctx, { target: 2 })).toEqual({ ok: false, key: "NOTHING_PLAYING" });
+  });
+
+  test("a song that ends while the mix loads is followed by it", async () => {
+    const h = await startPlayer(["Song A"]);
+    h.fake.addPlaylist(mixUrl("song-a"), "Mix", [fakeTrack("Mix One")]);
+    const started = radio(h.player, h.ctx, { target: 2 });
+    h.player.queue.current = null;
+    expect((await started).key).toBe("RADIO_STARTED");
+    expect(h.playingTitle()).toBe("Mix One");
+  });
+
+  test("playback stopped while the mix loads stays stopped", async () => {
+    const h = await startPlayer(["Song A"]);
+    h.fake.addPlaylist(mixUrl("song-a"), "Mix", [fakeTrack("Mix One")]);
+    const started = radio(h.player, h.ctx, { target: 2 });
+    await stop(h.player, h.ctx);
+    expect(await started).toEqual({ ok: false, key: "NOTHING_PLAYING" });
+    expect(h.playingTitle()).toBeUndefined();
   });
 });
 

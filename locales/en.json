@@ -26,6 +26,8 @@
     "RESUMED": "▶️ Resumed",
     "BUTTON_ERROR": "Error processing button",
     "VOLUME_SET": "🔊 Volume set to **{0}%**",
+    "SEEKED": "⏩ Moved to that point of the song.",
+    "SEEK_UNAVAILABLE": "❌ This song can't be moved to another point.",
     "ERROR_SAME_VOICE_CHANNEL": "You must be in the same voice channel as me.",
     "ERROR_COMMAND_EXECUTION": "There was an error while executing this command!",
     "PLAYER_TITLE": "🎵 Music Player",
@@ -88,6 +90,8 @@
     "AUTOPLAY_STATUS": "Autoplay",
     "AUTOPLAY_REQUESTER": "📻 Autoplay",
     "AUTOPLAY_BLOCKS_ACTION": "❌ Disable autoplay first to use this action.",
+    "RADIO_STARTED": "📻 Radio from **{0}**: {1} songs added. Autoplay stays on.",
+    "RADIO_UNAVAILABLE": "❌ YouTube has no radio for **{0}**. No more songs were added.",
     "INVITE_TITLE": "Invite BeatDock",
     "INVITE_DESCRIPTION": "Click the button below to add BeatDock to your server.",
     "INVITE_BUTTON": "Add to Server",
@@ -318,5 +322,6 @@
     "PANEL_ERROR_AUTOPLAY_BLOCKS_ACTION": "Disable autoplay first.",
     "PANEL_ERROR_NO_PREVIOUS_SONG": "No previous song.",
     "PANEL_ERROR_QUEUE_JUMP_INVALID": "That track is no longer in the queue.",
+    "PANEL_ERROR_SEEK_UNAVAILABLE": "This song can't be moved to another point.",
     "PANEL_ERROR_UNKNOWN_GUILD": "The bot is no longer in that server."
 }

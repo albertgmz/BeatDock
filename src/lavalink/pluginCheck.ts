@@ -7,6 +7,7 @@ export const EXPECTED_PLUGINS: Readonly<Record<string, string>> = {
   "youtube-plugin": "da1f471537f83683218efa09d29151497d002549",
   "lavasrc-plugin": "4.8.3",
   soundy: "2.0.0",
+  "sponsorblock-plugin": "a2927b3",
 };
 
 export interface PluginMismatch {

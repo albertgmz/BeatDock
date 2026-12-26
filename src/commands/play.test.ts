@@ -58,7 +58,7 @@ describe("command data", () => {
   });
 
   test("the play group holds /play and /search", () => {
-    expect(playCommands.map((command) => command.data.name)).toEqual(["play", "search"]);
+    expect(playCommands.map((command) => command.data.name)).toEqual(["play", "search", "radio"]);
   });
 });
 

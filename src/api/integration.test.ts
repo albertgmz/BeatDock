@@ -38,6 +38,8 @@ const TOOLS = [
   "clear_queue",
   "set_autoplay",
   "jump_to",
+  "seek",
+  "start_radio",
 ];
 
 let harness: PlayerHarness | undefined;
@@ -82,6 +84,7 @@ function fakeContext(started: PlayerHarness): ApiContext {
       token: "discord-token-secret",
       defaultLanguage: "es",
       defaultVolume: 80,
+      autoplayTargetCount: 25,
       emptyChannelDestroyMs: 60_000,
       lavalink: { mode: "local", host: "lavalink", port: 2333, password: "youshallnotpass" },
       publicNodeHostAllowlist: [],

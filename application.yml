@@ -62,6 +62,12 @@ lavalink:
     - dependency: "com.github.lpaiu-cs.soundy-plugin:plugin:5cf31d03bc0d5a5b87d5f6289997aef8656a8dd4" # loads as soundy 2.0.0
       repository: "https://jitpack.io"
       snapshot: false
+    # Idle unless SPONSORBLOCK_ENABLED=true in .env: the bot tells it what to skip, player by player.
+    # TEMPORARY pin: the last release (3.0.1) trips over YouTube's current answers and skips nothing in those videos.
+    # Revert to a release once one carries the fix: https://github.com/topi314/SponsorBlock-Plugin/releases
+    - dependency: "com.github.topi314.sponsorblock:sponsorblock-plugin:a2927b3"
+      repository: "https://maven.lavalink.dev/snapshots"
+      snapshot: true
   server:
     password: "${LAVALINK_PASSWORD:youshallnotpass}"
     sources:

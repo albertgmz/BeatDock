@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { SourceNames, Track } from "lavalink-client";
-import { type AutoplayPlayer, findAutoplayTracks, normalizeString } from "./autoplay.ts";
+import { type AutoplayPlayer, findAutoplayTracks, findRadioTracks, normalizeString } from "./autoplay.ts";
 
 interface TrackOptions {
   author?: string;
@@ -29,15 +29,16 @@ function track(id: string, title: string, opts: TrackOptions = {}): Track {
 
 type Mix = (TrackOptions & { id: string; title: string })[];
 
-// Stands in for Lavalink: search() answers RD mix URLs with canned tracks keyed by seed id.
+// Stands in for Lavalink: search() answers RD mix URLs with canned tracks keyed by seed id, and searches by "source:words".
 function makePlayer(previous: Track[], mixes: Record<string, Mix>): AutoplayPlayer & { queries: string[] } {
   const queries: string[] = [];
   return {
     queries,
     queue: { current: null, previous, tracks: [] },
-    search: ({ query }) => {
-      queries.push(query);
-      const id = /list=RD([^&]+)/.exec(query)?.[1] ?? "";
+    search: ({ query, source }) => {
+      const asked = source ? `${source}:${query}` : query;
+      queries.push(asked);
+      const id = /list=RD([^&]+)/.exec(asked)?.[1] ?? asked;
       return Promise.resolve({ tracks: (mixes[id] ?? []).map((t) => track(t.id, t.title, t)) });
     },
   };
@@ -162,5 +163,48 @@ describe("normalizeString", () => {
 
   test("keeps distinct songs distinct", () => {
     expect(normalizeString("Video Games")).not.toBe(normalizeString("Games"));
+  });
+});
+
+describe("findRadioTracks", () => {
+  test("uses only the mix of the song asked for, without what was just played", async () => {
+    const player = makePlayer([track("h1", "Old Song")], {
+      s1: [
+        { id: "s1", title: "Seed Song" },
+        { id: "h1", title: "Old Song" },
+        { id: "a1", title: "Alpha" },
+      ],
+      h1: [{ id: "b1", title: "Beta" }],
+    });
+    expect(ids(await findRadioTracks(player, track("s1", "Seed Song"), 25))).toEqual(["a1"]);
+    expect(player.queries).toEqual(["https://www.youtube.com/watch?v=s1&list=RDs1"]);
+  });
+
+  test("a song from another source uses the mix of its YouTube counterpart", async () => {
+    const player = makePlayer([], {
+      "ytmsearch:Artist Spotify Song": [{ id: "y1", title: "Another Upload Name" }],
+      y1: [
+        { id: "y1", title: "Another Upload Name" },
+        { id: "a1", title: "Alpha" },
+      ],
+    });
+    const seed = track("sp1", "Spotify Song", { sourceName: "spotify" });
+    expect(ids(await findRadioTracks(player, seed, 25))).toEqual(["a1"]);
+  });
+
+  test("a title that looks like a link is only ever searched for", async () => {
+    const player = makePlayer([], {});
+    const seed = track("sc1", "http://127.0.0.1/admin", { sourceName: "soundcloud", author: "file://x" });
+    expect(await findRadioTracks(player, seed, 25)).toEqual([]);
+    expect(player.queries).toEqual(["ytmsearch:file x http 127.0.0.1 admin"]);
+  });
+
+  test("a failing search yields no tracks instead of throwing", async () => {
+    const player: AutoplayPlayer = {
+      queue: { current: null, previous: [], tracks: [] },
+      search: () => Promise.reject(new Error("node down")),
+    };
+    expect(await findRadioTracks(player, track("s1", "Seed"), 25)).toEqual([]);
+    expect(await findRadioTracks(player, track("sp1", "Seed", { sourceName: "spotify" }), 25)).toEqual([]);
   });
 });

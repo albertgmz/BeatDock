@@ -1,6 +1,6 @@
 ---
 name: beatdock
-description: Controls a self-hosted BeatDock Discord music bot through its MCP server. Use it to discover guilds and voice channels, check what is playing, queue music and control playback (pause, resume, skip, back, stop, shuffle, loop, volume, autoplay, clear queue, jump to track) and inspect bot status, queue, history, statistics and who is listening where.
+description: Controls a self-hosted BeatDock Discord music bot through its MCP server. Use it to discover guilds and voice channels, check what is playing, queue music and control playback (pause, resume, skip, back, stop, shuffle, loop, volume, autoplay, clear queue, jump to track, move to a point of the track, start a radio) and inspect bot status, queue, history, statistics and who is listening where.
 ---
 
 # BeatDock
@@ -67,6 +67,8 @@ Generic MCP client configuration (set `BEATDOCK_API_TOKEN` in your environment; 
 | `clear_queue` | `guild_id` | Clears the queue without stopping the current track. |
 | `set_autoplay` | `guild_id`, `enabled` (boolean) | Turns autoplay on or off. |
 | `jump_to` | `guild_id`, `index` (integer >= 0) | Jumps to a queued track by its index from `get_queue` and plays it. |
+| `seek` | `guild_id`, `position_ms` (integer >= 0) | Moves the current track to an exact position. A position past the end counts as the end. |
+| `start_radio` | `guild_id` | Queues songs like the current one behind what is already queued, and turns autoplay on. |
 
 All tools return their JSON result as text and `structuredContent`. API errors come back as a tool result with `isError: true` and the text `<CODE>: <message>`; read that message and report it instead of retrying blindly. Wrong arguments come back the same way, as `INVALID_ARGUMENTS: <problem>`: correct them and call again.
 
@@ -161,6 +163,21 @@ Call `clear_queue` with `{"guild_id":"<guild_id>"}`. The current track keeps pla
 ```json
 {"guild_id":"<guild_id>","index":2}
 ```
+
+### Move to a point of the track
+
+1. `get_player` gives the current `positionMs` and the track's `durationMs`. For "forward 30 seconds", add 30000 to the current position.
+2. `seek` with milliseconds from the start of the track. 1:30 is 90000:
+
+```json
+{"guild_id":"<guild_id>","position_ms":90000}
+```
+
+Live streams are refused with `SEEK_UNAVAILABLE`.
+
+### Start a radio
+
+`start_radio` with `{"guild_id":"<guild_id>"}` starts from the current track. To start from another song, `play` it first and call `start_radio` once `get_player` shows it as the current track. `RADIO_UNAVAILABLE` means YouTube has no mix for that song.
 
 ### Report what changed
 

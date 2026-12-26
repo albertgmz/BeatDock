@@ -14,7 +14,8 @@ import {
 } from "lavalink-client";
 import type { MessageKey } from "../i18n.ts";
 import { assertPlayerResponse } from "../lavalink/recovery.ts";
-import { wakeTrack } from "./hold.ts";
+import { findRadioTracks } from "./autoplay.ts";
+import { moveHeldTrack, wakeTrack } from "./hold.ts";
 import type { PlayerLifecycle } from "./lifecycle.ts";
 import type { PlayerState } from "./state.ts";
 
@@ -298,6 +299,24 @@ export function toggleAutoplay(player: Player | undefined, ctx: ActionContext): 
   return setAutoplay(player, ctx, !(player && ctx.state.isAutoplay(player.guildId)));
 }
 
+// Queues the YouTube mix of a song (the current one by default) behind what is queued. Autoplay takes it from there.
+export async function radio(
+  player: Player | undefined,
+  ctx: ActionContext,
+  { target, song = player?.queue.current }: { target: number; song?: Track | null },
+): Promise<ActionResult> {
+  if (!player || !song) return NOTHING_PLAYING;
+  const title = song.info.title || null;
+  const tracks = await findRadioTracks(player, song, target);
+  // Stopped while the mix was loading.
+  if (player.LavalinkManager.getPlayer(player.guildId) !== player) return NOTHING_PLAYING;
+  if (tracks.length === 0) return { ok: false, key: "RADIO_UNAVAILABLE", args: [title] };
+  await setAutoplay(player, ctx, true);
+  await player.queue.add(tracks);
+  if (needsStart(player)) await start(player, tracks);
+  return done(player, ctx, "RADIO_STARTED", [title, tracks.length]);
+}
+
 export async function jumpTo(
   player: Player | undefined,
   ctx: ActionContext,
@@ -312,6 +331,15 @@ export async function jumpTo(
   await player.queue.splice(0, index);
   await player.skip();
   return { ...done(player, ctx, "QUEUE_JUMPED", [target.info.title || null]), track: target };
+}
+
+export async function seek(player: Player | undefined, ctx: ActionContext, positionMs: number): Promise<ActionResult> {
+  const info = player?.queue.current?.info;
+  if (!player || !info) return NOTHING_PLAYING;
+  if (info.isStream || !info.isSeekable) return fail("SEEK_UNAVAILABLE");
+  const position = Math.min(positionMs, info.duration);
+  if (!moveHeldTrack(player, position)) await player.seek(position);
+  return done(player, ctx, "SEEKED");
 }
 
 export function queuePage(player: Player | undefined, page: number): ActionResult<{ page: Page<QueueTrack> }> {

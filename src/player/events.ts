@@ -222,8 +222,6 @@ export function autoplayFunction(
       const tracks = await findAutoplayTracks(player, lastPlayed, config.autoplayTargetCount);
       // The guild may have turned autoplay off while the mix was loading.
       if (!state.isAutoplay(player.guildId) || tracks.length === 0) return;
-      // Object.assign because lavalink-client types userData without booleans; Lavalink stores any JSON.
-      for (const track of tracks) track.userData = Object.assign({}, track.userData, { autoplay: true });
       await player.queue.add(tracks);
     } catch (error) {
       logger.error("Autoplay failed:", error);
