@@ -6,6 +6,18 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). This project us
 
 ## [Unreleased]
 
+## [3.1.2] - 2026-12-26
+
+### Fixed
+- Songs no longer fail one after another for up to 10 minutes when YouTube rejects the visitor id
+  Lavalink is using: the track is retried with a new one (#187). Diagnosed and patched by
+  [ElKiro1311](https://github.com/ElKiro1311)
+
+### Changed
+- Lavalink `youtube-plugin` comes from a [fork](https://github.com/AlbertGMZ/youtube-source/tree/visitor-id-retry)
+  with that patch until [youtube-source](https://github.com/lavalink-devs/youtube-source/issues/261) has a
+  fix. Update `application.yml` together with the image and recreate the Lavalink container
+
 ## [3.1.1] - 2026-12-25
 
 Update `application.yml` together with the image: it brings the SponsorBlock plugin. Then run

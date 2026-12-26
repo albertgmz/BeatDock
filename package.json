@@ -1,6 +1,6 @@
 {
   "name": "beatdock",
-  "version": "3.1.1",
+  "version": "3.1.2",
   "description": "A modern and efficient Discord music bot with slash commands, multi-language support, and Docker deployment.",
   "private": true,
   "scripts": {

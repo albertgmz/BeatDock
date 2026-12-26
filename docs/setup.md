@@ -70,8 +70,8 @@ It only prints a count, never the token.
 ## 4. Download the two files
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.1.1/docker-compose.yml
-curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.1.1/application.yml
+curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.1.2/docker-compose.yml
+curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.1.2/application.yml
 ls
 ```
 
@@ -244,5 +244,7 @@ To update, download the two files again as in step 4, with the new version in th
 ```bash
 docker compose pull && docker compose up -d --force-recreate
 ```
+
+Before you update, get the new `docker-compose.yml` and `application.yml` from the [latest release](https://github.com/albertgmz/BeatDock/releases/latest). `docker compose pull` does not update them. If you edited yours, copy your changes into the new files.
 
 All other settings are in the [README](https://github.com/albertgmz/BeatDock#configuration).
