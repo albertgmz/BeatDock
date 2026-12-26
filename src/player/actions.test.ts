@@ -141,8 +141,9 @@ async function startPlayer(titles: string[], { started = true, idle = false } = 
   if (titles.length > 0 && !idle) {
     const result = await player.search({ query: "Song" }, { id: "u1" });
     await player.queue.add(result.tracks);
+    const firstStart = trackStart(lavalink);
     await player.play();
-    if (started) await startTrack(server, lavalink);
+    if (started) await firstStart;
   }
 
   const updates: string[] = [];
@@ -164,10 +165,9 @@ async function startPlayer(titles: string[], { started = true, idle = false } = 
   };
 }
 
-async function startTrack(server: FakeLavalink, lavalink: LavalinkManager): Promise<void> {
-  const started = new Promise((resolve) => lavalink.once("trackStart", resolve));
-  server.sendEvent({ op: "event", type: "TrackStartEvent", guildId: GUILD, track: server.players.get(GUILD)?.track });
-  await started;
+// Called before the track is asked for: the fake sends the only TrackStartEvent, and a second one would land mid-test.
+function trackStart(lavalink: LavalinkManager): Promise<unknown> {
+  return new Promise((resolve) => lavalink.once("trackStart", resolve));
 }
 
 // After a skip PATCH the fake, like Lavalink, reports the stopped track; then the client plays the next one.
@@ -300,9 +300,7 @@ describe("enqueue on a paused or failing player", () => {
   const rejectPatches = (status: number) => ({ method }: { method: string }) => (method === "PATCH" ? status : undefined);
 
   test("adding to a paused player keeps the paused track and its position", async () => {
-    const h = await startPlayer(["Song A", "Song B"], { started: false });
-    // The fake's own TrackStartEvent clears a pause that lands before it.
-    await waitUntil(() => h.player.playing);
+    const h = await startPlayer(["Song A", "Song B"]);
     await h.player.seek(42_000);
     await h.player.pause();
     const before = h.patches().length;
@@ -427,9 +425,9 @@ describe("back", () => {
 
   test("replays the previous track and puts the current one back in front", async () => {
     const h = await startPlayer(["Song A", "Song B", "Song C"]);
+    const started = trackStart(h.player.LavalinkManager);
     await skip(h.player, h.ctx);
-    await finishSkip(h);
-    await startTrack(h.fake, h.player.LavalinkManager);
+    await started;
     expect(h.player.queue.previous.map((t) => t.info.title)).toEqual(["Song A"]);
 
     const result = await back(h.player, h.ctx);
@@ -443,9 +441,9 @@ describe("back", () => {
 
   test("a previous track Lavalink rejects leaves the current one, the queue and the history as they were", async () => {
     const h = await startPlayer(["Song A", "Song B", "Song C"]);
+    const started = trackStart(h.player.LavalinkManager);
     await skip(h.player, h.ctx);
-    await finishSkip(h);
-    await startTrack(h.fake, h.player.LavalinkManager);
+    await started;
     h.fake.failWith = ({ method }) => (method === "PATCH" ? 500 : undefined);
 
     await expect(back(h.player, h.ctx)).rejects.toThrow("Rejected by the test");
@@ -536,8 +534,9 @@ describe("stopInVoice", () => {
       const [track] = (await h.player.search({ query: "Song A" }, { id: "u1" })).tracks;
       if (!track) throw new Error("no track");
       await h.player.queue.add(track);
+      const started = trackStart(h.player.LavalinkManager);
       await h.player.play();
-      await startTrack(h.fake, h.player.LavalinkManager);
+      await started;
     }
 
     function finishTrack(h: Harness): void {

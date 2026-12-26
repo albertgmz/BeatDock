@@ -121,7 +121,7 @@ describe("/back", () => {
     const title = "**Bold** [x](https://evil.example) `c` ~~s~~ ||p|| > q";
     const h = await start([title, "Song B"]);
     await playback.skip.execute(playbackStub(), h.ctx);
-    await waitUntil(() => h.player.queue.current?.info.title === "Song B");
+    await waitUntil(() => h.fake.players.get(h.player.guildId)?.track?.info.title === "Song B");
 
     const interaction = playbackStub();
     await playback.back.execute(interaction, h.ctx);

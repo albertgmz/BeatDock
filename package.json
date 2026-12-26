@@ -7,7 +7,8 @@
     "start": "bun src/index.ts",
     "dev": "bun scripts/dev.ts",
     "build": "bun build --compile --sourcemap src/index.ts --outfile dist/beatdock",
-    "test": "bun test",
+    "test": "bun test --parallel",
+    "smoke": "bun scripts/smoke.ts",
     "lint": "bun lint --type-aware",
     "typecheck": "bun check && bun check -p src/api/panel"
   },

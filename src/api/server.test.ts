@@ -528,11 +528,10 @@ describe("actions", () => {
   test("skip and back", async () => {
     const { act, player, fake } = await setup();
     expect((await act("skip")).status).toBe(200);
-    await waitUntil(() => player.queue.current?.info.title === "Two");
-    fake.sendEvent({ op: "event", type: "TrackStartEvent", guildId: GUILD, track: fake.players.get(GUILD)?.track });
+    await waitUntil(() => fake.players.get(GUILD)?.track?.info.title === "Two");
     await waitUntil(() => player.queue.previous.length > 0);
     expect((await act("back")).body.code).toBe("PLAYING_PREVIOUS");
-    await waitUntil(() => player.queue.current?.info.title === "One");
+    await waitUntil(() => fake.players.get(GUILD)?.track?.info.title === "One");
   });
 
   test("shuffle, loop and volume", async () => {
@@ -904,11 +903,11 @@ describe("queue actions", () => {
   });
 
   test("jump plays the queued track at a zero-based index, refusing one past the end", async () => {
-    const { act, player } = await setup();
+    const { act, player, fake } = await setup();
     const outside = await act("jump", { index: 2 });
     expect([outside.status, outside.body.error.code]).toEqual([409, "QUEUE_JUMP_INVALID"]);
     expect((await act("jump", { index: 1 })).body.code).toBe("QUEUE_JUMPED");
-    await waitUntil(() => player.queue.current?.info.title === "Three");
+    await waitUntil(() => fake.players.get(GUILD)?.track?.info.title === "Three");
     expect(player.queue.tracks).toEqual([]);
   });
 

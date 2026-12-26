@@ -153,6 +153,20 @@ interface SessionRequest {
   body: unknown;
 }
 
+// Below the range the system hands out by itself (32768 and up), so nothing takes a stopped fake's port before it listens again.
+function onStablePort<T>(listen: (port: number) => T): T {
+  for (;;) {
+    try {
+      return listen(20_000 + Math.floor(Math.random() * 12_000));
+    } catch (error) {
+      if ((error as { code?: string }).code !== "EADDRINUSE") throw error;
+    }
+  }
+}
+
+// Differs per process: under `bun test --parallel` a client still reconnecting to a freed port may reach another worker's fake.
+export const FAKE_PASSWORD = `fake-${process.pid}`;
+
 export class FakeLavalink {
   readonly password: string;
   readonly requests: RecordedRequest[] = [];
@@ -174,7 +188,7 @@ export class FakeLavalink {
 
   constructor(options: FakeLavalinkOptions = {}) {
     this.#port = options.port ?? 0;
-    this.password = options.password ?? "youshallnotpass";
+    this.password = options.password ?? FAKE_PASSWORD;
     this.sessionId = options.sessionId ?? randomSessionId();
     this.sessions.set(this.sessionId, new Map());
     this.#tracks = options.tracks ?? [];
@@ -191,9 +205,15 @@ export class FakeLavalink {
   }
 
   listen(): void {
-    const server = Bun.serve({
+    const server = this.#port === 0 ? onStablePort((port) => this.#serve(port)) : this.#serve(this.#port);
+    this.#server = server;
+    this.#port = server.port ?? this.#port;
+  }
+
+  #serve(port: number): Server<undefined> {
+    return Bun.serve({
       hostname: "127.0.0.1",
-      port: this.#port,
+      port,
       fetch: (req, srv) => this.#handle(req, srv),
       websocket: {
         open: (ws) => {
@@ -211,8 +231,6 @@ export class FakeLavalink {
         message: () => undefined,
       },
     });
-    this.#server = server;
-    this.#port = server.port ?? this.#port;
   }
 
   async stop(): Promise<void> {

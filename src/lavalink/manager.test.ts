@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, jest, mock, spyOn, test } from "bun:test";
 import type { TCPSocketListener } from "bun";
 import type { LavalinkNode } from "lavalink-client";
-import { FakeLavalink, fakeTrack, startFakeLavalink } from "../testing/fakeLavalink.ts";
+import { FAKE_PASSWORD, FakeLavalink, fakeTrack, startFakeLavalink } from "../testing/fakeLavalink.ts";
 import { type FreezableProxy, startFreezableProxy } from "../testing/freezableProxy.ts";
 import { createLavalink, type Lavalink, type LavalinkDeps } from "./manager.ts";
 import type { PublicNode } from "./publicNodes.ts";
@@ -69,7 +69,7 @@ function freeze(port: number): unknown[] {
 
 async function local(port: number, deps: Partial<LavalinkDeps> = {}): Promise<Lavalink> {
   lavalink = await createLavalink(
-    { lavalink: { mode: "local", host: "127.0.0.1", port, password: "youshallnotpass" }, publicNodeHostAllowlist: [] },
+    { lavalink: { mode: "local", host: "127.0.0.1", port, password: FAKE_PASSWORD }, publicNodeHostAllowlist: [] },
     { sendToShard: () => undefined, retryDelayMs: RETRY_MS, ...deps },
   );
   return lavalink;

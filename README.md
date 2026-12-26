@@ -410,7 +410,7 @@ Checks need only [Bun](https://bun.sh/) 1.5.0+:
 ```bash
 bun run typecheck      # type check, bot and control panel
 bun lint --type-aware  # lint
-bun test               # tests
+bun run test           # tests, one worker per CPU core
 ```
 
 `bun run dev up` starts a local stack with its own ports and containers per checkout; see [Running it locally](.github/CONTRIBUTING.md#running-it-locally).
