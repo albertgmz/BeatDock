@@ -31,7 +31,7 @@ export function openApiDocument(routes: readonly Pick<Route, "method" | "path" |
   }
   return {
     openapi: "3.1.0",
-    info: { title: "BeatDock API", version: pkg.version },
+    info: { title: "Music Bot API", version: pkg.version },
     // Paths are absolute, so the document works on whatever address served it.
     servers: [{ url: "/" }],
     components: { securitySchemes: { bearer: { type: "http", scheme: "bearer" } } },

@@ -162,7 +162,7 @@ function poTokenField({ lastSuccessAt, lastError }: PotStatus, t: Translate, cle
 }
 
 // Text from outside (errors, versions) is scrubbed before escaping, which could split a secret, and every field again after.
-export function buildStatusEmbed(snapshot: StatusSnapshot, t: Translate, secrets: readonly string[]): EmbedBuilder {
+export function buildStatusEmbed(snapshot: StatusSnapshot, t: Translate, secrets: readonly string[], botName: string): EmbedBuilder {
   const clean = (text: string): string => scrub(text, secrets);
   const fields = [
     { name: t("STATUS_BOT"), value: botField(snapshot, t) },
@@ -172,7 +172,7 @@ export function buildStatusEmbed(snapshot: StatusSnapshot, t: Translate, secrets
   if (snapshot.poToken) fields.push({ name: t("STATUS_POTOKEN"), value: poTokenField(snapshot.poToken, t, clean) });
   return new EmbedBuilder()
     .setColor(COLOR)
-    .setTitle(t("STATUS_TITLE"))
+    .setTitle(t("STATUS_TITLE", botName))
     .addFields(fields.map((field) => ({ name: clean(field.name), value: clean(field.value) })))
     .setTimestamp();
 }
@@ -213,6 +213,6 @@ export const statusCommand: Command = {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const snapshot = await collectStatus({ ...ctx, client: interaction.client });
     const node = [...ctx.lavalink.manager.nodeManager.nodes.values()][0];
-    await interaction.editReply({ embeds: [buildStatusEmbed(snapshot, ctx.t, statusSecrets(ctx.config, node))] });
+    await interaction.editReply({ embeds: [buildStatusEmbed(snapshot, ctx.t, statusSecrets(ctx.config, node), interaction.client.user.username)] });
   },
 };

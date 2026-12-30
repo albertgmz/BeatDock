@@ -256,7 +256,7 @@ describe("MCP protocol", () => {
     expect(result).toMatchObject({
       protocolVersion: "2025-03-26",
       capabilities: { tools: {} },
-      serverInfo: { name: "beatdock", version: pkg.version },
+      serverInfo: { name: "music-bot", version: pkg.version },
     });
     expect((await rpc("initialize", { protocolVersion: "1999-01-01" })).result.protocolVersion).toBe("2025-11-25");
   });
