@@ -2,7 +2,7 @@
 import pkg from "../../package.json";
 
 export const MODERN_VERSION = "2026-07-28";
-export const SERVER_INFO = { name: "beatdock", version: pkg.version };
+export const SERVER_INFO = { name: "music-bot", version: pkg.version };
 
 const VERSION_KEY = "io.modelcontextprotocol/protocolVersion";
 const CAPABILITIES_KEY = "io.modelcontextprotocol/clientCapabilities";

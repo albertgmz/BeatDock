@@ -364,7 +364,7 @@ const HANDSHAKE_VERSIONS: readonly unknown[] = [LATEST_HANDSHAKE_VERSION, "2025-
 const PROTOCOL_VERSIONS: readonly unknown[] = [MODERN_VERSION, ...HANDSHAKE_VERSIONS];
 const CAPABILITIES = { tools: { listChanged: false } };
 const INSTRUCTIONS =
-  "BeatDock controls a Discord music bot. Call list_guilds to find guild_id values, then list_channels or get_player; get_live shows what every guild plays. Pass channel_id from list_channels to play when the bot is not in voice. stop clears the queue and leaves voice.";
+  "This server controls a Discord music bot. Call list_guilds to find guild_id values, then list_channels or get_player; get_live shows what every guild plays. Pass channel_id from list_channels to play when the bot is not in voice. stop clears the queue and leaves voice.";
 
 const METHOD_NOT_FOUND = -32601;
 

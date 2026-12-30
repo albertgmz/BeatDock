@@ -1,4 +1,4 @@
-// BeatDock web control panel: the session, the polling and what is on screen. Embedded at build time with the
+// Web control panel: the session, the polling and what is on screen. Embedded at build time with the
 // modules next to it. Strict CSP.
 import { errorKeyFor, type FetchResult, firstFailure, isOfflineResult, request, type RequestOptions } from "./api.js";
 import { type ChannelView, type HistoryEntry, parseChannels, parseGuilds, parseHistory, parseQueue, parseStatus, type StatusView } from "./data.js";

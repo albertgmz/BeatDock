@@ -38,14 +38,14 @@ describe("lyricsQuery", () => {
 });
 
 describe("fetchLyrics", () => {
-  test("asks the get endpoint with title, artist, rounded duration and the BeatDock user agent", async () => {
+  test("asks the get endpoint with title, artist, rounded duration and the bot's user agent", async () => {
     const fetch = fakeFetch({ "/api/get": { status: 200, body: { plainLyrics: "la la" } } });
     expect(await fetchLyrics(query, fetch)).toEqual({ plainLyrics: "la la" });
     expect(fetch.calls).toHaveLength(1);
     const [call] = fetch.calls;
     expect(call?.url.origin).toBe("https://lrclib.net");
     expect(Object.fromEntries(call?.url.searchParams ?? [])).toEqual({ track_name: "Song", artist_name: "Artist", duration: "202" });
-    expect(call?.headers.get("User-Agent")).toBe(`BeatDock/${pkg.version}`);
+    expect(call?.headers.get("User-Agent")).toBe(`MusicBot/${pkg.version}`);
     expect(call?.signal).toBeInstanceOf(AbortSignal);
   });
 
@@ -62,7 +62,7 @@ describe("fetchLyrics", () => {
     });
     expect(await fetchLyrics(query, fetch)).toEqual({ syncedLyrics: "[00:01.00] hey" });
     expect(fetch.calls[1]?.url.searchParams.get("q")).toBe("Song Artist");
-    expect(fetch.calls[1]?.headers.get("User-Agent")).toBe(`BeatDock/${pkg.version}`);
+    expect(fetch.calls[1]?.headers.get("User-Agent")).toBe(`MusicBot/${pkg.version}`);
   });
 
   test("falls back to search when get answers 404", async () => {

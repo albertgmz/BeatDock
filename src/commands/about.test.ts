@@ -15,6 +15,7 @@ describe("formatUptime", () => {
 
 describe("buildAboutEmbed", () => {
   const stats: AboutStats = {
+    botName: "Groovy Cat",
     version: "3.0.0",
     servers: 4,
     activePlayers: 2,
@@ -27,14 +28,14 @@ describe("buildAboutEmbed", () => {
 
   test("lists version, servers, players, latency and system info", () => {
     const embed = buildAboutEmbed(stats, t).toJSON();
-    expect(embed.title).toBe("About BeatDock");
+    expect(embed.title).toBe("About Groovy Cat");
     expect(embed.thumbnail?.url).toBe(stats.avatarUrl);
     expect(embed.fields).toEqual([
       { name: "📊 General", value: "**Version:** `v3.0.0`\n**Servers:** `4`\n**Active Players:** `2`", inline: true },
       { name: "📈 Latency", value: "**API:** `43ms`", inline: true },
       { name: "⚙️ System", value: "**Uptime:** `1m 1s`\n**Bun:** `v1.4.4`\n**Platform:** `linux`", inline: false },
     ]);
-    expect(embed.footer?.text).toBe("BeatDock - High-Quality Music Experience");
+    expect(embed.footer?.text).toBe("Groovy Cat - High-Quality Music Experience");
   });
 
   test("a ping of -1 means the first heartbeat has not been acknowledged yet", () => {

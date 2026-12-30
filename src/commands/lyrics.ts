@@ -53,7 +53,7 @@ function parseLyrics(value: unknown): Lyrics | null {
 const hasContent = (lyrics: Lyrics | null): lyrics is Lyrics => Boolean(lyrics?.plainLyrics || lyrics?.syncedLyrics || lyrics?.instrumental);
 
 async function getJson(fetchFn: LyricsFetch, url: string, signal: AbortSignal): Promise<unknown> {
-  const response = await fetchFn(url, { headers: { "User-Agent": `BeatDock/${pkg.version}` }, signal });
+  const response = await fetchFn(url, { headers: { "User-Agent": `MusicBot/${pkg.version}` }, signal });
   return response.ok ? response.json() : undefined;
 }
 

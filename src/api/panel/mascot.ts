@@ -1,4 +1,4 @@
-// The BeatDock mascot in 3D: one fragment shader on a small canvas. It lies over the logo, which stays when there is
+// The mascot in 3D: one fragment shader on a small canvas. It lies over the logo, which stays when there is
 // no WebGL. It draws only while it can be seen.
 import { calm } from "./effects.js";
 import { canvasSide, createMotion, type Mood, type Pose, stillPose } from "./pose.js";
