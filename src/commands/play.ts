@@ -48,7 +48,7 @@ export const playCommand: Command = {
     .setDescription("Plays a song from YouTube.")
     .setContexts(InteractionContextType.Guild)
     .addStringOption((option) =>
-      option.setName("query").setDescription("The song to play (URL or search query).").setRequired(true).setMaxLength(500),
+      option.setName("query").setDescription("The song to play (URL or search query).").setRequired(true).setMaxLength(500).setAutocomplete(true),
     )
     .addBooleanOption((option) => option.setName("next").setDescription("Add the song to play next in the queue.").setRequired(false)),
   async execute(interaction, ctx) {

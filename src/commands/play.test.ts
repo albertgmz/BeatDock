@@ -40,7 +40,7 @@ describe("command data", () => {
       description: "Plays a song from YouTube.",
       contexts: [0],
       options: [
-        { name: "query", description: "The song to play (URL or search query).", type: 3, required: true, max_length: 500 },
+        { name: "query", description: "The song to play (URL or search query).", type: 3, required: true, max_length: 500, autocomplete: true },
         { name: "next", description: "Add the song to play next in the queue.", type: 5, required: false },
       ],
     });
