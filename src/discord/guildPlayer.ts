@@ -1,6 +1,6 @@
 // Player plumbing shared by /play, /search and the search picker: create, search, show, fail.
 import type { Channel, MessageFlags } from "discord.js";
-import type { Player, SearchResult, Track, TrackRequester } from "lavalink-client";
+import { DefaultSources, type Player, type SearchPlatform, type SearchQuery, type SearchResult, type Track, type TrackRequester } from "lavalink-client";
 import type { Config } from "../config.ts";
 import type { Lavalink } from "../lavalink/manager.ts";
 import { logger } from "../logger.ts";
@@ -57,15 +57,38 @@ export function playerInChannel(ctx: PlayerContext, place: PlayerPlace): { playe
 
 export type TrackSearch = Pick<SearchResult, "loadType" | "tracks" | "playlist">;
 
+// "deezer: song" asks for a source by name; lavalink-client reads the same prefixes.
+export function hasSourcePrefix(query: string): boolean {
+  const lower = query.toLowerCase();
+  return Object.keys(DefaultSources).some((source) => lower.startsWith(`${source}:`));
+}
+
+type Searcher = Pick<Player, "search" | "LavalinkManager">;
+
 // Unresolved tracks (only the client-side Bandcamp search returns them) cannot be queued as they are.
-export async function searchTracks(
-  player: Pick<Player, "search" | "LavalinkManager">,
-  query: string,
-  requester: TrackRequester,
-): Promise<TrackSearch> {
-  const result = await player.search({ query }, requester);
+async function searchOn(player: Searcher, query: SearchQuery, requester: TrackRequester): Promise<TrackSearch> {
+  const result = await player.search(query, requester);
   const isTrack = player.LavalinkManager.utils.isTrack.bind(player.LavalinkManager.utils);
   return { loadType: result.loadType, playlist: result.playlist, tracks: result.tracks.filter(isTrack) };
+}
+
+// Asked in turn when the default platform has nothing for a song name.
+const FALLBACKS: readonly SearchPlatform[] = ["ytmsearch", "scsearch"];
+
+export async function searchTracks(player: Searcher, query: string, requester: TrackRequester): Promise<TrackSearch> {
+  const first = await searchOn(player, { query }, requester);
+  // A link, or a source chosen by name, means that one and no other.
+  if (first.tracks.length > 0 || query.includes("://") || hasSourcePrefix(query)) return first;
+  const usual = player.LavalinkManager.options.playerOptions?.defaultSearchPlatform;
+  for (const source of FALLBACKS.filter((platform) => platform !== DefaultSources[usual ?? "ytsearch"])) {
+    try {
+      const found = await searchOn(player, { query, source }, requester);
+      if (found.tracks.length > 0) return found;
+    } catch (error) {
+      logger.debug(`Could not search on ${source}:`, error);
+    }
+  }
+  return first;
 }
 
 // Refreshes the guild's player message, or posts one in the channel the request came from.

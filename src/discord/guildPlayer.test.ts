@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, jest, spyOn, test } from "bun:test";
+import type { SearchPlatform } from "lavalink-client";
 import { play } from "../commands/play.ts";
 import { radio } from "../commands/radio.ts";
 import { search } from "../commands/search.ts";
 import { handleSearchComponent } from "../interactions/search.ts";
 import { fakeTrack } from "../testing/fakeLavalink.ts";
 import { GUILD, type LavalinkHarness, lastContent, recordingInteraction, startLavalinkHarness, testContext } from "../testing/lavalinkHarness.ts";
-import { inTurn } from "./guildPlayer.ts";
+import { inTurn, searchTracks } from "./guildPlayer.ts";
 import { searchSessions } from "./searchSessions.ts";
 
 let harness: LavalinkHarness | undefined;
@@ -146,4 +147,42 @@ test("a failed turn does not block the next one of the server", async () => {
   const next = inTurn(GUILD, () => Promise.resolve("ran"));
   await expect(failed).rejects.toThrow("boom");
   expect(await next).toBe("ran");
+});
+
+describe("searching somewhere else", () => {
+  const empty = () => Promise.resolve({ loadType: "empty", data: {} });
+
+  // The fake answers only for the sources named; the rest find nothing or fail.
+  async function search(query: string, options: { found?: string[]; failing?: string[]; platform?: SearchPlatform } = {}) {
+    const { found = [], failing = [], platform = "ytsearch" } = options;
+    const { h } = await setup();
+    h.manager.options.playerOptions = { ...h.manager.options.playerOptions, defaultSearchPlatform: platform };
+    const asked: string[] = [];
+    h.fake.onLoad = (identifier) => {
+      asked.push(identifier);
+      const source = identifier.split(":")[0] ?? "";
+      if (failing.includes(source)) return Promise.resolve({ loadType: "error", data: { message: "blocked", severity: "common" } });
+      return found.includes(source) ? Promise.resolve(undefined) : empty();
+    };
+    const node = h.manager.nodeManager.leastUsedNodes()[0];
+    if (!node) throw new Error("no node");
+    const result = await searchTracks({ LavalinkManager: h.manager, search: node.search.bind(node) }, query, { id: "u1" });
+    return { asked, titles: result.tracks.map((track) => track.info.title) };
+  }
+
+  test("a name with no result goes to YouTube Music, then SoundCloud", async () => {
+    expect(await search("Song A", { found: ["scsearch"] })).toEqual({ asked: ["ytsearch:Song A", "ytmsearch:Song A", "scsearch:Song A"], titles: ["Song A"] });
+  });
+
+  test("stops at the first platform that has it, and skips the default one", async () => {
+    expect((await search("Song A", { platform: "ytmsearch", found: ["scsearch"] })).asked).toEqual(["ytmsearch:Song A", "scsearch:Song A"]);
+  });
+
+  test("a failing platform reads as no result", async () => {
+    expect(await search("Song A", { failing: ["ytmsearch", "scsearch"] })).toMatchObject({ titles: [] });
+  });
+
+  test.each(["ytsearch:Song A", "soundcloud:Song A", "youtube music:Song A", "https://example.com/a"])("%p is asked for once", async (query) => {
+    expect((await search(query)).asked).toHaveLength(1);
+  });
 });
