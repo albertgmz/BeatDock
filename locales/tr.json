@@ -39,7 +39,7 @@
     "HELP_PLAY": "**Çalma**\n`/play` şarkı, bağlantı veya çalma listesi çalar\n`/search` seçebileceğiniz sonuçları gösterir\n`/radio` benzer şarkılarla devam eder\n`/pause` `/skip` `/back` `/stop` müziği kontrol eder\n`/seek` şarkıda bir noktaya gider",
     "HELP_QUEUE": "**Kuyruk**\n`/queue` sıradakileri gösterir\n`/remove` `/move` kuyruktaki bir şarkıyı değiştirir\n`/shuffle` `/clear` kuyruğu karıştırır veya temizler\n`/loop` `/autoplay` tekrarlar veya benzer şarkılar ekler\n`/history` son çalınan şarkıları gösterir",
     "HELP_SOUND": "**Ses**\n`/volume` ses düzeyini ayarlar\n`/filter` bas güçlendirme gibi efektler ekler\n`/lyrics` şarkının sözlerini gösterir\n`/nowplaying` çalan şarkıyı gösterir",
-    "HELP_SERVER": "**Sunucu**\n`/247` botu ses kanalında tutar (yöneticiler)\n`/status` botun durumunu gösterir (yöneticiler)\n`/about` `/help` bot hakkında bilgi verir\n`/invite` botu başka bir sunucuya ekler",
+    "HELP_SERVER": "**Sunucu**\n`/247` botu ses kanalında tutar (yöneticiler)\n`/status` botun durumunu gösterir\n`/about` `/help` bot hakkında bilgi verir\n`/invite` botu başka bir sunucuya ekler",
     "SKIP_VOTE": "**{0}** şarkısını geçmek istiyor: {1}/{2} oy. Katılmak için ⏭️ düğmesine basın veya `/skip` kullanın.",
     "ALREADY_VOTED": "🗳️ Zaten oy verdiniz: {0}/{1} oy.",
     "STOP_VOTE": "**{0}** çalarken müziği durdurmak istiyor: {1}/{2} oy. Katılmak için ⏹️ düğmesine basın veya `/stop` kullanın.",

@@ -39,7 +39,7 @@
     "HELP_PLAY": "**Tocar**\n`/play` toca uma música, link ou playlist\n`/search` mostra resultados para escolher\n`/radio` continua com músicas parecidas\n`/pause` `/skip` `/back` `/stop` controlam a música\n`/seek` vai para um ponto da música",
     "HELP_QUEUE": "**Fila**\n`/queue` mostra o que vem depois\n`/remove` `/move` mudam uma música da fila\n`/shuffle` `/clear` embaralham ou limpam a fila\n`/loop` `/autoplay` repetem ou adicionam músicas parecidas\n`/history` mostra as músicas recentes",
     "HELP_SOUND": "**Som**\n`/volume` ajusta o volume\n`/filter` adiciona efeitos como mais graves\n`/lyrics` mostra a letra da música\n`/nowplaying` mostra a música atual",
-    "HELP_SERVER": "**Servidor**\n`/247` mantém o bot no canal de voz (administradores)\n`/status` mostra como o bot está (administradores)\n`/about` `/help` mostram informações sobre o bot\n`/invite` adiciona o bot a outro servidor",
+    "HELP_SERVER": "**Servidor**\n`/247` mantém o bot no canal de voz (administradores)\n`/status` mostra como o bot está\n`/about` `/help` mostram informações sobre o bot\n`/invite` adiciona o bot a outro servidor",
     "SKIP_VOTE": "quer pular **{0}**: {1} de {2} votos. Aperte ⏭️ ou use `/skip` para concordar.",
     "ALREADY_VOTED": "🗳️ Você já votou: {0} de {1} votos.",
     "STOP_VOTE": "quer parar a música durante **{0}**: {1} de {2} votos. Aperte ⏹️ ou use `/stop` para concordar.",
