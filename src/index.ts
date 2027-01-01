@@ -9,7 +9,7 @@ import { type BotContext, createBotContext } from "./discord/context.ts";
 import { PlayerMessages } from "./discord/playerMessage.ts";
 import { updatePresence } from "./discord/presence.ts";
 import { translator } from "./discord/text.ts";
-import { showVoiceStatus } from "./discord/voiceStatus.ts";
+import { cleanUpVoiceStatus, showVoiceStatus, VoiceStatus } from "./discord/voiceStatus.ts";
 import { registerEvents } from "./events/index.ts";
 import { isAlone } from "./events/voiceStateUpdate.ts";
 import { openHistoryStore, playedEntry } from "./history/store.ts";
@@ -24,6 +24,7 @@ import { PlayerState } from "./player/state.ts";
 import { startWatchdog } from "./player/watchdog.ts";
 import { errorSummary, finishWithin, isLavalinkPacket, startHeartbeat } from "./runtime.ts";
 import { openGuildSettings } from "./settings/store.ts";
+import { openVoiceStatuses } from "./settings/voiceStatuses.ts";
 
 const SHUTDOWN_TIMEOUT_MS = 5000;
 
@@ -64,7 +65,7 @@ async function createContext(config: Config, db: Database): Promise<BotContext> 
   return createBotContext({ client, config, lavalink, state, lifecycle, failures: new FailureTracker(), playerMessages, history, settings, potRefresher });
 }
 
-function wirePlayback(ctx: BotContext): void {
+function wirePlayback(ctx: BotContext, db: Database): void {
   const { client, lavalink, playerMessages } = ctx;
   registerPlayerEvents(lavalink.manager, {
     state: ctx.state,
@@ -77,7 +78,9 @@ function wirePlayback(ctx: BotContext): void {
     isAlwaysOn: (guildId) => ctx.settings.get(guildId).alwaysOn,
     idleDestroyMs: ctx.config.queueEmptyDestroyMs,
   });
-  if (ctx.config.voiceChannelStatus) showVoiceStatus(lavalink.manager, client.rest);
+  const voiceStatus = new VoiceStatus(client.rest, openVoiceStatuses(db));
+  cleanUpVoiceStatus(client, voiceStatus);
+  if (ctx.config.voiceChannelStatus) showVoiceStatus(lavalink.manager, voiceStatus);
   rejoinAfterErrorDestroy(ctx);
   resetVotesOnStart(lavalink.manager);
   // lavalink-client needs the raw voice packets to connect audio.
@@ -118,7 +121,7 @@ async function bootstrap(): Promise<void> {
   const config = readConfig();
   const db = openDatabase(config.databasePath);
   const ctx = await createContext(config, db);
-  wirePlayback(ctx);
+  wirePlayback(ctx, db);
   holdTracks(ctx.lavalink.manager);
   const stopWatchdog = startWatchdog(ctx.lavalink.manager, {
     notify: (guildId, key) => ctx.playerMessages.sendToPlayerChannel(guildId, ctx.t(key)),
