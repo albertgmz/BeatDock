@@ -23,6 +23,7 @@ It plays from YouTube, SoundCloud, Bandcamp and Twitch, and resolves Spotify lin
 
 ## Table of Contents
 
+- [What's new in 3.2](#whats-new-in-32)
 - [What's new in 3.1](#whats-new-in-31)
 - [What's new in 3.0](#whats-new-in-30)
 - [Quick Start](#quick-start)
@@ -37,6 +38,18 @@ It plays from YouTube, SoundCloud, Bandcamp and Twitch, and resolves Spotify lin
 - [Troubleshooting](#troubleshooting)
 - [Contributing](#contributing)
 - [License](#license)
+
+## What's new in 3.2
+
+- `/remove` and `/move` to tidy up the queue, `/seek` to go to a point of the song, and `/help` with the list of commands
+- `/play` suggests songs while you type
+- A song name with no results is also looked for on YouTube Music and SoundCloud
+- [Vote to skip](#vote-to-skip) when 3 or more people are listening (optional)
+- Messages, the control panel, the web API and the MCP server show your bot's own name, and `HIDE_PROJECT_LINKS=true` removes the GitHub buttons
+- The buttons have their own icons, which the bot uploads to its Discord application by itself
+- Fixes a way around the address checks with links behind a search prefix. Update if other people can use your bot
+
+Most of this started in [ar2hh](https://github.com/ar2hh)'s fork. Thank you!
 
 ## What's new in 3.1
 
@@ -175,7 +188,7 @@ The Lavalink of the compose stack already has the [plugin](https://github.com/to
 
 | Command | Description |
 |---------|-------------|
-| `/play <query> [next]` | Play a song; `next` puts it at the front of the queue |
+| `/play <query> [next]` | Play a song, with suggestions while you type; `next` puts it at the front of the queue |
 | `/radio [song]` **(new)** | Queue songs like the current one, or like the one you name, and keep going with autoplay |
 | `/search <query>` | Search and pick tracks |
 | `/pause` | Pause or resume |
@@ -195,7 +208,7 @@ The Lavalink of the compose stack already has the [plugin](https://github.com/to
 | `/loop` | Toggle loop mode |
 | `/autoplay` | Toggle autoplay |
 | `/clear` | Clear the queue |
-| `/history` **(new)** | Recently played songs |
+| `/history` | Recently played songs |
 
 ### Sound
 
@@ -211,8 +224,8 @@ The Lavalink of the compose stack already has the [plugin](https://github.com/to
 | Command | Description |
 |---------|-------------|
 | `/help` **(new)** | List of commands |
-| `/247 <enabled>` **(new)** | Keep the bot in voice around the clock (**administrators only**) |
-| `/status` **(new)** | Bot and Lavalink diagnostics (**open to every member**) |
+| `/247 <enabled>` | Keep the bot in voice around the clock (**administrators only**) |
+| `/status` | Bot and Lavalink diagnostics (**open to every member**) |
 | `/invite` | Get the invite link |
 | `/about` | Bot info |
 

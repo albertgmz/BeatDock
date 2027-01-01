@@ -6,7 +6,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). This project us
 
 ## [Unreleased]
 
-## [3.2.0] - 2026-12-31
+## [3.2.0] - 2027-01-01
 
 ### Added
 - `HIDE_PROJECT_LINKS=true` removes the GitHub buttons from `/about` and the welcome message
