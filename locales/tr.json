@@ -45,6 +45,7 @@
     "STOP_VOTE": "**{0}** çalarken müziği durdurmak istiyor: {1}/{2} oy. Katılmak için ⏹️ düğmesine basın veya `/stop` kullanın.",
     "VOTE_REQUIRED": "❌ Dinleyen başkaları var: yalnızca yöneticiler veya bu şarkıyı ekleyen kişi başka şarkıya geçebilir. Oy vermek için `/skip` kullanın.",
     "ERROR_SAME_VOICE_CHANNEL": "Benimle aynı ses kanalında olmalısınız.",
+    "TOO_MANY_REQUESTS": "⏳ Zaten aranan birkaç şarkınız var. Biraz bekleyip tekrar deneyin.",
     "ERROR_COMMAND_EXECUTION": "Bu komut çalıştırılırken bir hata oluştu!",
     "PLAYER_TITLE": "🎵 Müzik Çalar",
     "PLAYER_NOW_PLAYING": "Şimdi çalan şarkı",

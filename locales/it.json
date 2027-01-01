@@ -45,6 +45,7 @@
   "STOP_VOTE": "vuole fermare la musica durante **{0}**: {1} voti su {2}. Premi ⏹️ o usa `/stop` se sei d'accordo.",
   "VOTE_REQUIRED": "❌ Altri stanno ascoltando: solo gli amministratori o chi ha aggiunto questo brano possono passare a un altro. Usa `/skip` per votare.",
   "ERROR_SAME_VOICE_CHANNEL": "Devi essere nello stesso canale vocale in cui sono io.",
+  "TOO_MANY_REQUESTS": "⏳ Hai già diverse canzoni in ricerca. Aspetta un momento e riprova.",
   "ERROR_COMMAND_EXECUTION": "Si è verificato un errore durante l'esecuzione di questo comando!",
   "PLAYER_TITLE": "🎵 Lettore Musicale",
   "PLAYER_NOW_PLAYING": "In riproduzione",

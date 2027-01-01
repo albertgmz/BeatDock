@@ -6,7 +6,7 @@ import { search } from "../commands/search.ts";
 import { handleSearchComponent } from "../interactions/search.ts";
 import { fakeTrack } from "../testing/fakeLavalink.ts";
 import { GUILD, type LavalinkHarness, lastContent, recordingInteraction, startLavalinkHarness, testContext } from "../testing/lavalinkHarness.ts";
-import { inTurn, searchTracks } from "./guildPlayer.ts";
+import { inTurn, searchTracks, withLavalinkErrors } from "./guildPlayer.ts";
 import { searchSessions } from "./searchSessions.ts";
 
 let harness: LavalinkHarness | undefined;
@@ -107,6 +107,22 @@ describe("requests for songs", () => {
     held.release();
     await Promise.all([first, second]);
     expect(titles(h)).toEqual(["Song A", "Song B"]);
+  });
+
+  test("a fourth from the same person is refused while three wait, and others still get in", async () => {
+    const { h, ctx } = await setup();
+    const held = holdSearch(h, "Song A");
+    const waiting = [play(slash("Song A"), ctx), play(slash("Song B"), ctx), play(slash("Song B"), ctx)];
+    await held.started;
+    const fourth = slash("Song B");
+    await withLavalinkErrors(fourth, ctx, "play", () => play(fourth, ctx));
+    expect(lastContent(fourth.responses)).toBe(ctx.t("TOO_MANY_REQUESTS"));
+    const other = play(Object.assign(slash("Song B"), { user: { id: "u2" } }), ctx);
+    held.release();
+    await Promise.all([...waiting, other]);
+    expect(titles(h)).toHaveLength(4);
+    await play(slash("Song A"), ctx);
+    expect(titles(h)).toHaveLength(5);
   });
 
   test("one that finds nothing does not take the player from the next", async () => {

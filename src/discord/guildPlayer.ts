@@ -121,6 +121,10 @@ export async function withLavalinkErrors(
       logger.warn(`Interaction expired for /${command} command`);
       return;
     }
+    if (error instanceof TooManyRequests) {
+      await interaction.editReply({ content: ctx.t("TOO_MANY_REQUESTS") });
+      return;
+    }
     logger.error(`Error in ${command} command:`, error);
     await replyLavalinkError(interaction, error, ctx);
   }
@@ -142,6 +146,26 @@ export function inTurn<T>(guildId: string, run: () => Promise<T>): Promise<T> {
 
 function forget(guildId: string, last: Promise<void>): void {
   if (lines.get(guildId) === last) lines.delete(guildId);
+}
+
+const MAX_WAITING = 3;
+const waiting = new Map<string, number>();
+
+class TooManyRequests extends Error {}
+
+// inTurn for a search somebody asked for: one person cannot fill the line and keep the others waiting.
+async function inTurnFor<T>(guildId: string, { id }: { id: string }, run: () => Promise<T>): Promise<T> {
+  const key = `${guildId}:${id}`;
+  const count = waiting.get(key) ?? 0;
+  if (count >= MAX_WAITING) throw new TooManyRequests();
+  waiting.set(key, count + 1);
+  try {
+    return await inTurn(guildId, run);
+  } finally {
+    const left = (waiting.get(key) ?? 1) - 1;
+    if (left > 0) waiting.set(key, left);
+    else waiting.delete(key);
+  }
 }
 
 // Leaving takes about a second at most; this only covers a Lavalink that never confirms.
@@ -177,12 +201,12 @@ async function dropUnused({ player, created }: Target): Promise<void> {
 export interface SongRequest {
   place: PlayerPlace;
   query: string;
-  requester: TrackRequester;
+  requester: { id: string };
 }
 
 // The songs for a picker, without joining voice. Undefined: the bot sits in another voice channel.
 export function findSongs(ctx: PlayerContext, { place, query, requester }: SongRequest): Promise<Track[] | undefined> {
-  return inTurn(place.guildId, async () => {
+  return inTurnFor(place.guildId, requester, async () => {
     const target = await livePlayer(ctx, place);
     if (!target) return undefined;
     let tracks: Track[] = [];
@@ -208,7 +232,7 @@ export function requestSongs<T>(
   { place, query, requester }: SongRequest,
   use: (player: Player, found: TrackSearch) => Promise<T>,
 ): Promise<T | undefined> {
-  return inTurn(place.guildId, async () => {
+  return inTurnFor(place.guildId, requester, async () => {
     let target = await livePlayer(ctx, place);
     if (!target) return undefined;
     try {

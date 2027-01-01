@@ -45,6 +45,7 @@
     "STOP_VOTE": "wants to stop the music during **{0}**: {1} of {2} votes. Press ⏹️ or use `/stop` to agree.",
     "VOTE_REQUIRED": "❌ Others are listening, so only admins or whoever added this song can jump. Use `/skip` to vote.",
     "ERROR_SAME_VOICE_CHANNEL": "You must be in the same voice channel as me.",
+    "TOO_MANY_REQUESTS": "⏳ You already have several songs being searched. Wait a moment and try again.",
     "ERROR_COMMAND_EXECUTION": "There was an error while executing this command!",
     "PLAYER_TITLE": "🎵 Music Player",
     "PLAYER_NOW_PLAYING": "Now playing",

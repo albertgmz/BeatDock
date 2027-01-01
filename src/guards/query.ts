@@ -19,8 +19,9 @@ function hasSearchPrefix(value: string): boolean {
   return SEARCH_PREFIXES.some((prefix) => lower.startsWith(prefix));
 }
 
+// Lowercased like lavalink-client does, which turns signs such as the Kelvin sign into plain letters.
 function stripToken(token: string): string {
-  return token.replace(/^[<("'`]+|[>)"',`]+$/g, "");
+  return token.toLowerCase().replace(/^[<("'`]+|[>)"',`]+$/g, "");
 }
 
 // Throws on a token that looks like a URL but does not parse.

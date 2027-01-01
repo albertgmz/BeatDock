@@ -190,6 +190,8 @@ describe("an address behind a prefix", () => {
   test.each([
     "ytsearch:http://127.0.0.1:9/a.mp3",
     "YTSEARCH:HTTP://127.0.0.1",
+    // U+212A, the Kelvin sign: lavalink-client lowercases it to a plain k.
+    "lin\u212A:http://127.0.0.1:2333/x",
     "link:http://10.0.0.5:8080/x",
     "uri:http://[::1]/x",
     "sp:http://192.168.1.1/",
