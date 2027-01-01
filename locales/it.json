@@ -96,7 +96,7 @@
   "GENERIC_ERROR": "❌ Si è verificato un errore durante il tentativo di riprodurre musica. Riprova.",
   "TRACK_UNPLAYABLE": "⚠️ Impossibile riprodurre **{0}**.",
   "PLAYBACK_UNAVAILABLE": "❌ La riproduzione continua a fallire - la sorgente musicale non è temporaneamente disponibile. Interrompo la coda e disattivo la riproduzione automatica.",
-  "LAVALINK_CONFIG_OUTDATED": "🔧 Il server musicale di questo bot ha la configurazione di un'altra versione, quindi i brani possono non partire. Chi gestisce il bot deve scaricare di nuovo `application.yml` e ricreare i container.",
+  "LAVALINK_CONFIG_OUTDATED": "🔧 Il server musicale di questo bot ha la configurazione di un'altra versione, quindi i brani possono non partire. Chi gestisce il bot deve scaricare di nuovo `application.yml` e riavviare Lavalink (con Docker, ricreare i container).",
   "PLAYBACK_STUCK": "⚠️ La riproduzione si è bloccata e non è stato possibile ripristinarla automaticamente. Usa /skip o /stop.",
   "ABOUT_TITLE": "Informazioni su {0}",
   "ABOUT_DESCRIPTION": "{0} è un bot musicale moderno e open-source per Discord, progettato per una riproduzione audio di alta qualità e un self-hosting semplice.",
