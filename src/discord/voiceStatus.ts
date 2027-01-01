@@ -139,6 +139,7 @@ interface ChannelInfoPacket {
 export function cleanUpVoiceStatus(client: Client, status: VoiceStatus): void {
   const { store } = status;
   client.once("clientReady", () => store.guildIds().forEach((guildId) => askAbout(client, store, guildId)));
+  client.on("guildAvailable", ({ id }) => askAbout(client, store, id));
   // In the channel the bot may clear what Discord refused from outside without "Manage Channels".
   client.on("voiceStateUpdate", (before, { id, channelId, guild }) => {
     if (id !== client.user?.id || before.channelId === channelId) return;

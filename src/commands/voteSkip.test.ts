@@ -202,6 +202,17 @@ describe("stopping", () => {
     expect(await press(h, DAN, [...people, DAN], { action: "stop", admin: true })).toEqual(stopped(h));
   });
 
+  test("a stop pressed together with the last vote to skip stops the music", async () => {
+    const h = await start();
+    const people = [ANN, BOB, CAT, DAN];
+    await press(h, ANN, people);
+    const skipping = press(h, BOB, people);
+    const stopping = press(h, DAN, people, { action: "stop", admin: true });
+    expect(await skipping).toEqual(skipped(h));
+    expect(await stopping).toEqual(stopped(h));
+    expect(alive(h)).toBe(false);
+  });
+
   test("a stop pressed during a skip stops the music", async () => {
     const h = await start();
     const held = holdSkips(h);

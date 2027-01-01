@@ -112,6 +112,15 @@ async function skipDone(player: Player): Promise<void> {
   if (other?.ballot === "skip") await other.work.catch(() => {});
 }
 
+// Another vote may have started it already: then its result is enough, except a skip's for a stop.
+async function runOrJoin(player: Player, ctx: PlaybackContext, ballot: Ballot): Promise<ActionResult> {
+  const other = running.get(player);
+  if (!other) return runOnce(player, ctx, ballot);
+  if (ballot === "skip" || other.ballot === "stop") return other.work;
+  await skipDone(player);
+  return runOrJoin(player, ctx, ballot);
+}
+
 // Counts the press; returns the result once it is enough, or undefined after answering the vote.
 async function tally(interaction: VoteView, player: Player, ctx: PlaybackContext, ballot: Ballot): Promise<ActionResult | undefined> {
   if (ballot === "stop") await skipDone(player);
@@ -121,8 +130,7 @@ async function tally(interaction: VoteView, player: Player, ctx: PlaybackContext
     const voter = ballot === "stop" || hasNext ? voterOf(interaction, player) : undefined;
     if (voter && !(await castVote(interaction, ctx, { player, ballot, voter }))) return undefined;
   }
-  // Looked up again: another vote may have started it while this one was counted.
-  return running.get(player)?.work ?? runOnce(player, ctx, ballot);
+  return runOrJoin(player, ctx, ballot);
 }
 
 async function replyBallot(interaction: VoteView, player: Player, ctx: PlaybackContext, ballot: Ballot): Promise<void> {

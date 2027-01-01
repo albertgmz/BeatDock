@@ -229,7 +229,7 @@ function restart(store: VoiceStatusStore, { answer = (): Promise<unknown> => Pro
     await Bun.sleep(5);
   };
   const joins = (channelId: string, from: string | null = null) => client.emit("voiceStateUpdate", { channelId: from }, { id: BOT, channelId, guild });
-  return { client, sent, asked, report, joins };
+  return { client, guild, sent, asked, report, joins };
 }
 
 const ASK = { op: 43, d: { guild_id: GUILD, fields: ["status"] } };
@@ -374,4 +374,11 @@ describe("voice channel status rows that cannot be cleared yet or ever", () => {
     expect(sent).toEqual([status(VOICE, SONG_A)]);
     expect(channelsWithRows(store)).toEqual([VOICE]);
   });
+});
+
+test("a server that was down at the start is asked about once it is back", () => {
+  const { client, guild, asked } = restart(leftover(), { available: false });
+  guild.available = true;
+  client.emit("guildAvailable", guild);
+  expect(asked).toEqual([ASK]);
 });
