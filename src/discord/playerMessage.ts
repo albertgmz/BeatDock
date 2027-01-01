@@ -83,11 +83,13 @@ export function buildPlayerButtons(player: PlayerView): ActionRowBuilder<ButtonB
   return [
     new ActionRowBuilder<ButtonBuilder>().addComponents(
       button("player:back", "⏮️", ButtonStyle.Secondary),
+      button("player:rewind", "⏪", ButtonStyle.Secondary),
       button("player:playpause", player.paused ? "▶️" : "⏸️", ButtonStyle.Primary),
+      button("player:forward", "⏩", ButtonStyle.Secondary),
       button("player:skip", "⏭️", ButtonStyle.Secondary),
-      button("player:stop", "⏹️", ButtonStyle.Danger),
     ),
     new ActionRowBuilder<ButtonBuilder>().addComponents(
+      button("player:stop", "⏹️", ButtonStyle.Danger),
       button("player:shuffle", "🔀", ButtonStyle.Secondary),
       button("player:loop", LOOP_EMOJI[player.repeatMode], player.repeatMode === "off" ? ButtonStyle.Secondary : ButtonStyle.Success),
       button("player:queue", "📜", ButtonStyle.Secondary),

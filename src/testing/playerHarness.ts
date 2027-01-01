@@ -19,6 +19,7 @@ export interface PlayerHarness {
     state: PlayerState;
     lifecycle: PlayerLifecycle;
     settings: GuildSettingsStore;
+    config: { voteSkip: boolean };
   };
   close(): Promise<void>;
 }
@@ -55,7 +56,7 @@ export async function startPlayerHarness(titles: string[], { idle = false } = {}
   return {
     fake,
     player,
-    ctx: { t: translator("en"), lavalink: { manager, isAvailable: () => true }, state: new PlayerState(false), lifecycle, settings: openGuildSettings(db) },
+    ctx: { t: translator("en"), lavalink: { manager, isAvailable: () => true }, state: new PlayerState(false), lifecycle, settings: openGuildSettings(db), config: { voteSkip: false } },
     async close() {
       lifecycle.clearAll();
       for (const node of [...manager.nodeManager.nodes.values()]) node.destroy();

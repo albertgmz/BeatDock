@@ -1,9 +1,10 @@
 // The player message buttons (player:<action>). Rules live in player/actions.ts.
 import type { APIInteractionGuildMember, GuildMember } from "discord.js";
 import type { Player } from "lavalink-client";
-import { type PlaybackContext, type PlaybackView, type PlayerAction, resultText, stopPlayback } from "../commands/playbackContext.ts";
+import { type PlaybackContext, type PlaybackView, type PlayerAction, resultText } from "../commands/playbackContext.ts";
+import { replyBack, replySkip, replyStop } from "../commands/voteSkip.ts";
 import { replyEphemeral, requirePlayer, requireSameVoice } from "../discord/guards.ts";
-import { back, clear, cycleLoop, shuffle, skip, togglePause } from "../player/actions.ts";
+import { clear, cycleLoop, endsSong, seekBy, shuffle, togglePause } from "../player/actions.ts";
 import type { ComponentHandler } from "./index.ts";
 import { replyQueue } from "./queue.ts";
 
@@ -19,11 +20,21 @@ const answer =
   async (interaction, player, ctx) =>
     replyEphemeral(interaction, resultText(ctx.t, await action(player, ctx)));
 
+const SEEK_STEP_MS = 10_000;
+
+const rewind = answer((player, ctx) => seekBy(player, ctx, -SEEK_STEP_MS));
+
+// Past the end it is a skip, which also wakes a paused song.
+const seekForward = answer((player, ctx) => seekBy(player, ctx, SEEK_STEP_MS));
+const forward: Press = (interaction, player, ctx) => (endsSong(player, SEEK_STEP_MS) ? replySkip : seekForward)(interaction, player, ctx);
+
 const BUTTONS = new Map<string, Press>([
-  ["back", answer(back)],
+  ["back", replyBack],
   ["playpause", answer(togglePause)],
-  ["skip", answer(skip)],
-  ["stop", answer(stopPlayback)],
+  ["skip", replySkip],
+  ["rewind", rewind],
+  ["forward", forward],
+  ["stop", replyStop],
   ["shuffle", answer(shuffle)],
   ["clear", answer(clear)],
   ["loop", answer(cycleLoop)],

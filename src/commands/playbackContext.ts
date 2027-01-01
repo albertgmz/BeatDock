@@ -1,6 +1,7 @@
 // What playback commands and the player/queue components share: their context, interaction view and reply text.
 import type { InteractionReplyOptions } from "discord.js";
 import type { Player } from "lavalink-client";
+import type { Config } from "../config.ts";
 import type { BotContext } from "../discord/context.ts";
 import type { Repliable } from "../discord/guards.ts";
 import type { Translate } from "../discord/text.ts";
@@ -12,6 +13,7 @@ import type { GuildSettingsStore } from "../settings/store.ts";
 export type PlaybackContext = Pick<BotContext, "t" | "state" | "lifecycle"> & {
   lavalink: Pick<Lavalink, "manager" | "isAvailable">;
   settings: Pick<GuildSettingsStore, "get">;
+  config: Pick<Config, "voteSkip">;
 };
 
 // What these commands and the player/queue components read from an interaction.

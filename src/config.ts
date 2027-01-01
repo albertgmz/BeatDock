@@ -44,6 +44,8 @@ export interface Config {
   sponsorBlock: boolean;
   // Shows the current track as the voice channel's status.
   voiceChannelStatus: boolean;
+  // With 3 or more listeners, skip and stop need half of them to agree.
+  voteSkip: boolean;
 }
 
 export class ConfigError extends Error {
@@ -189,6 +191,7 @@ export function loadConfig(env: Env): Config {
     hideProjectLinks: reader.flag("HIDE_PROJECT_LINKS"),
     sponsorBlock: reader.flag("SPONSORBLOCK_ENABLED"),
     voiceChannelStatus: reader.flag("VOICE_CHANNEL_STATUS"),
+    voteSkip: reader.flag("VOTE_SKIP"),
   };
   if (reader.errors.length > 0) {
     throw new ConfigError(`Invalid configuration:\n- ${reader.errors.join("\n- ")}`);
