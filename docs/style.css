@@ -225,7 +225,7 @@ main,footer{position:relative;z-index:1}
 .mcp .term pre:focus-visible{outline-offset:-6px;outline-color:var(--violet-hi)}
 @media (max-width:900px){.mcp{grid-template-columns:minmax(0,1fr)}.mcp pre code{white-space:pre-wrap;overflow-wrap:anywhere}}
 @media (max-width:560px){.hood .ht{padding:24px 108px 24px 24px;min-height:128px}}
-@media (max-width:760px){.shots{padding:24px 24px 32px}.shot-desk{width:100%;border-radius:8px}.shots .shot-phone{position:relative;right:auto;bottom:auto;width:min(240px,76%);margin:-40px auto 0}.shots img{box-shadow:0 0 0 5px var(--btn),0 16px 32px rgba(43,28,110,.28)}}
+@media (max-width:760px){.shots{padding:24px 24px 32px}.shot-desk{width:100%;border-radius:8px}.shots .shot-phone{position:relative;right:auto;bottom:auto;width:min(240px,76%);margin:24px auto 0}.shots img{box-shadow:0 0 0 5px var(--btn),0 16px 32px rgba(43,28,110,.28)}}
 /* questions */
 .faq{max-width:960px;margin:0 auto;display:grid;gap:16px}
 .faq details{border-radius:var(--r-card);background:var(--paper);transition:background-color .3s}
