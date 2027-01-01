@@ -28,18 +28,19 @@ export const guildCreate = defineEvent({
   async execute(ctx, guild) {
     const channel = findWelcomeChannel(guild);
     if (!channel) return;
+    const { user } = guild.client;
     const embed = new EmbedBuilder()
       .setColor(0x0099ff)
-      .setTitle(ctx.t("WELCOME_TITLE"))
-      .setDescription(ctx.t("WELCOME_DESCRIPTION"))
-      .setThumbnail(guild.client.user.displayAvatarURL())
-      .setFooter({ text: "BeatDock" })
+      .setTitle(ctx.t("WELCOME_TITLE", user.username))
+      .setDescription(ctx.t("WELCOME_DESCRIPTION", user.username))
+      .setThumbnail(user.displayAvatarURL())
+      .setFooter({ text: user.username })
       .setTimestamp();
     const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder().setLabel("GitHub").setStyle(ButtonStyle.Link).setURL("https://github.com/albertgmz/BeatDock"),
     );
     try {
-      await channel.send({ embeds: [embed], components: [row] });
+      await channel.send({ embeds: [embed], components: ctx.config.hideProjectLinks ? [] : [row] });
     } catch (error) {
       logger.warn(`Could not send welcome message in ${guild.name}: ${error instanceof Error ? error.message : String(error)}`);
     }

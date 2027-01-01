@@ -30,8 +30,10 @@ describe("loadConfig defaults", () => {
       lavalink: { mode: "public" },
       logLevel: "info",
       publicNodeHostAllowlist: [],
+      hideProjectLinks: false,
       sponsorBlock: false,
       voiceChannelStatus: false,
+      voteSkip: false,
     });
   });
 
@@ -73,9 +75,11 @@ describe("loadConfig parsing", () => {
       PUBLIC_NODE_HOST_ALLOWLIST: " Lava.Example.com. ,*.Nodes.Example ,[::1],",
       SPONSORBLOCK_ENABLED: "true",
       VOICE_CHANNEL_STATUS: "true",
+      HIDE_PROJECT_LINKS: "true",
     });
     expect(config).toMatchObject({
       allowedRoles: ["123", "456"],
+      hideProjectLinks: true,
       autoplayDefault: true,
       autoplayTargetCount: 10,
       defaultLanguage: "pt-BR",
@@ -255,4 +259,9 @@ describe("loadConfig web API", () => {
     expect(loadConfig({ ...env, API_PORT: "8080" }).api).toMatchObject({ host: "0.0.0.0", port: 8080 });
     expect(errorOf({ ...env, API_PORT: "70000" }).message).toContain("API_PORT");
   });
+});
+
+test("VOTE_SKIP is off unless set to true", () => {
+  expect(loadConfig({ TOKEN: "t" }).voteSkip).toBe(false);
+  expect(loadConfig({ TOKEN: "t", VOTE_SKIP: "true" }).voteSkip).toBe(true);
 });

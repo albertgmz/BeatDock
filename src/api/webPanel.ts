@@ -54,22 +54,35 @@ function panelStrings(strings: Record<string, Record<string, string>>): Record<s
 
 const DEFAULT_STRINGS = panelStrings(RAW);
 
-// JSON in a script data block: escape `<` so no string can close the tag, and insert it without replacement patterns.
-function embeddedStrings(strings: Record<string, Record<string, string>>): string {
-  return JSON.stringify(panelStrings(strings))
+// JSON in a script data block: escape `<` so no string can close the tag.
+function embeddedStrings(strings: Record<string, Record<string, string>>, name: string): string {
+  return JSON.stringify(panelStrings(strings), (key, value: unknown) =>
+    key === "PANEL_TITLE" && typeof value === "string" ? value.replace("{0}", () => name) : value,
+  )
     .replaceAll("<", "\\u003c")
     .replaceAll("\u2028", "\\u2028")
     .replaceAll("\u2029", "\\u2029");
 }
 
-export function renderPage(locale: Locale, strings?: Record<string, Record<string, string>>): string {
-  const embedded = embeddedStrings(strings ?? DEFAULT_STRINGS);
-  return indexHtml.replace("__PANEL_LOCALE__", locale).replace("__PANEL_STRINGS__", () => embedded);
+export function renderPage(locale: Locale, name: string, strings?: Record<string, Record<string, string>>): string {
+  const values: Record<string, string> = {
+    __PANEL_LOCALE__: locale,
+    __PANEL_STRINGS__: embeddedStrings(strings ?? DEFAULT_STRINGS, name),
+    __BOT_NAME__: Bun.escapeHTML(name),
+  };
+  // One pass, so a name that looks like a placeholder stays text; a function, so `$&` does too.
+  return indexHtml.replace(/__(?:PANEL_LOCALE|PANEL_STRINGS|BOT_NAME)__/g, (placeholder) => values[placeholder] ?? placeholder);
 }
 
-export function panelFiles(locale: Locale): ReadonlyMap<string, PanelFile> {
+export function panelFiles(locale: Locale, name: () => string): ReadonlyMap<string, PanelFile> {
   const files = new Map<string, PanelFile>();
-  files.set("/", { body: renderPage(locale), type: "text/html; charset=utf-8" });
+  // Rendered on each read, so a renamed bot needs no restart.
+  files.set("/", {
+    get body() {
+      return renderPage(locale, name());
+    },
+    type: "text/html; charset=utf-8",
+  });
   files.set("/panel.css", { body: panelCss, type: "text/css; charset=utf-8" });
   files.set("/logo.webp", { body: Bun.file(logoPath), type: "image/webp" });
   for (const [path, body] of Object.entries(SCRIPTS)) files.set(path, { body, type: "text/javascript; charset=utf-8" });

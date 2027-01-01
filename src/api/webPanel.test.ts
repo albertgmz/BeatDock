@@ -51,7 +51,7 @@ describe("panel locales", () => {
 const textOf = (file: PanelFile): string => (typeof file.body === "string" ? file.body : "");
 
 test("the panel uses every PANEL_ string, and only strings that exist", () => {
-  const files = [...panelFiles("en").values()].map((file) => textOf(file).replace(STRINGS_BLOCK, ""));
+  const files = [...panelFiles("en", () => "Groovy Cat").values()].map((file) => textOf(file).replace(STRINGS_BLOCK, ""));
   const used = new Set(files.join("\n").match(/PANEL_[A-Z0-9_]+/g));
   used.delete("PANEL_");
   expect([...used].sort()).toEqual(panelKeys(RAW.en));
@@ -59,7 +59,7 @@ test("the panel uses every PANEL_ string, and only strings that exist", () => {
 
 describe("renderPage", () => {
   test("embeds all five locales and uses the requested locale for the page", () => {
-    const html = renderPage("pt-BR");
+    const html = renderPage("pt-BR", "Groovy Cat");
     expect(html).toContain('<html lang="pt-BR">');
     expect(html).toContain('href="/panel.css"');
     expect(html).toContain('<script type="module" src="/panel.js">');
@@ -67,16 +67,16 @@ describe("renderPage", () => {
     expect(Object.keys(strings)).toEqual([...LOCALES]);
     for (const locale of LOCALES) {
       expect(typeof strings[locale]?.PANEL_TITLE).toBe("string");
-      expect(strings[locale]?.PANEL_TITLE).toBe(RAW[locale].PANEL_TITLE);
+      expect(strings[locale]?.PANEL_TITLE).toBe(RAW[locale].PANEL_TITLE?.replace("{0}", "Groovy Cat"));
     }
-    const defaults = renderPage("en");
+    const defaults = renderPage("en", "Groovy Cat");
     expect(defaults).toContain('<html lang="en">');
     expect(Object.keys(embeddedStrings(defaults))).toEqual([...LOCALES]);
   });
 
   test("escapes script breakouts and replacement patterns in embedded strings", () => {
     const nasty = "</script><script>alert(1)</script> $& $' $` $1 \u2028\u2029";
-    const html = renderPage("en", { en: { PANEL_TITLE: nasty }, es: { PANEL_TITLE: nasty } });
+    const html = renderPage("en", "Groovy Cat", { en: { PANEL_TITLE: nasty }, es: { PANEL_TITLE: nasty } });
     expect(html).not.toContain("</script><script>alert(1)</script>");
     expect(html).toContain("\\u003c/script>");
     expect(html).toContain("$&");
@@ -85,9 +85,27 @@ describe("renderPage", () => {
   });
 });
 
+describe("the bot's name in the page", () => {
+  test("is in the title, the sign-in screen, the header and the panel title", () => {
+    const html = renderPage("en", "Groovy Cat");
+    expect(html).toContain("<title>Groovy Cat</title>");
+    expect(html.match(/alt="">(?:<\/span>)?Groovy Cat<\/span>/g)).toHaveLength(2);
+    expect(embeddedStrings(html).es?.PANEL_TITLE).toBe("Panel de control de Groovy Cat");
+  });
+
+  test("is plain text, whatever it holds", () => {
+    const name = `<img src=x>$&" </script> __PANEL_STRINGS__ __BOT_NAME__`;
+    const html = renderPage("en", name);
+    expect(html).toContain(`<title>${Bun.escapeHTML(name)}</title>`);
+    expect(html).not.toContain("<img src=x>");
+    expect(html.match(/<\/script>/g)).toHaveLength(2);
+    expect(embeddedStrings(html).en?.PANEL_TITLE).toBe(`${name} Control Panel`);
+  });
+});
+
 describe("panelFiles", () => {
   test("serves the page, styles and browser script", () => {
-    const files = panelFiles("es");
+    const files = panelFiles("es", () => "Groovy Cat");
     expect([...files.keys()]).toEqual(["/", "/panel.css", "/logo.webp", ...MODULES.map((name) => `/${name}.js`)]);
     const page = files.get("/");
     const css = files.get("/panel.css");
@@ -95,14 +113,14 @@ describe("panelFiles", () => {
     expect(page?.type).toBe("text/html; charset=utf-8");
     expect(css?.type).toBe("text/css; charset=utf-8");
     expect(script?.type).toBe("text/javascript; charset=utf-8");
-    expect(page?.body).toBe(renderPage("es"));
+    expect(page?.body).toBe(renderPage("es", "Groovy Cat"));
     expect(css ? textOf(css).length : 0).toBeGreaterThan(100);
     expect(script ? textOf(script).length : 0).toBeGreaterThan(100);
     expect(script?.body).toContain("PANEL_TITLE");
   });
 
   test("every module a script imports is served next to it", () => {
-    const files = panelFiles("en");
+    const files = panelFiles("en", () => "Groovy Cat");
     const scripts = [...files].filter(([path]) => path.endsWith(".js"));
     const imports = scripts.flatMap(([, file]) => new Bun.Transpiler({ loader: "js" }).scanImports(textOf(file)));
     expect(imports.length).toBeGreaterThan(0);
@@ -112,7 +130,7 @@ describe("panelFiles", () => {
 
 describe("panelResponse", () => {
   test("sets the strict CSP and safety headers on every panel file", async () => {
-    const files = panelFiles("en");
+    const files = panelFiles("en", () => "Groovy Cat");
     for (const file of files.values()) {
       const response = panelResponse(file);
       expect(response.headers.get("content-type")).toBe(file.type);

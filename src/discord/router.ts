@@ -7,6 +7,7 @@ import { components } from "../interactions/index.ts";
 import { logger } from "../logger.ts";
 import type { BotContext } from "./context.ts";
 import { checkPermission, isExpiredInteraction, type PermissionSubject, type Repliable, replyEphemeral } from "./guards.ts";
+import { suggestSongs } from "./suggestions.ts";
 import type { Translate } from "./text.ts";
 
 export interface RouterContext {
@@ -92,4 +93,6 @@ const commandsByName: ReadonlyMap<string, Command> = new Map(commands.map((comma
 export async function routeInteraction(interaction: Interaction, ctx: BotContext): Promise<void> {
   if (interaction.isChatInputCommand()) await routeCommand(interaction, ctx, commandsByName);
   else if (interaction.isButton() || interaction.isStringSelectMenu()) await routeComponent(interaction, ctx, components);
+  // Only /play has suggestions. Discord refuses late ones, and that person is typing on anyway.
+  else if (interaction.isAutocomplete()) await suggestSongs(interaction, ctx).catch((error: unknown) => logger.debug("Could not send song suggestions:", error));
 }

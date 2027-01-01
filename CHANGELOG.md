@@ -6,6 +6,33 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). This project us
 
 ## [Unreleased]
 
+## [3.2.0] - 2027-01-01
+
+### Added
+- `HIDE_PROJECT_LINKS=true` removes the GitHub buttons from `/about` and the welcome message
+- `/remove`, `/move`, `/seek` and `/help` commands
+- `/play` suggests songs while you type, from your server's history and from a search
+- A song name with no results is also looked for on YouTube Music and SoundCloud
+- Buttons have their own icons. The bot uploads them to its Discord application on its first start
+- `VOTE_SKIP=true` asks for the votes of half the listeners to skip or stop when 3 or more are listening
+
+All of these come from ideas in [ar2hh](https://github.com/ar2hh)'s fork.
+
+### Security
+- A link behind a search prefix, such as `ytsearch:http://10.0.0.1`, no longer skips the address checks.
+  Found and fixed by [ar2hh](https://github.com/ar2hh)
+
+### Fixed
+- A song asked for while the bot is being stopped is no longer lost, and two requests at the same time both
+  reach the queue. Found by [ar2hh](https://github.com/ar2hh)
+- The voice channel status left behind by a crash is cleared at the next start. Found by
+  [ar2hh](https://github.com/ar2hh)
+- Song titles with `$&` or similar signs show as they are
+
+### Changed
+- Messages, the control panel, the web API and the MCP server show your bot's own name instead of
+  BeatDock. Suggested by [ar2hh](https://github.com/ar2hh) (#191)
+
 ## [3.1.2] - 2026-12-26
 
 ### Fixed

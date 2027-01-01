@@ -13,6 +13,8 @@ import {
 } from "discord.js";
 import type { Player } from "lavalink-client";
 import { type PlaybackContext, type PlaybackView, resultText } from "../commands/playbackContext.ts";
+import { refuseWithoutVote } from "../commands/voteSkip.ts";
+import { type IconName, icon } from "../discord/icons.ts";
 import { replyEphemeral, requirePlayer, requireSameVoice } from "../discord/guards.ts";
 import { escapeTruncated, type Translate } from "../discord/text.ts";
 import { createTrackSelectMenu } from "../discord/trackSelectMenu.ts";
@@ -41,17 +43,17 @@ function trackLine(track: QueueItem, position: number): string {
   return `${position}. ${title} — ${escapeTruncated(track.info.author ?? "", ARTIST_LENGTH)}`;
 }
 
-function navButton(customId: string, emoji: string, disabled: boolean): ButtonBuilder {
-  return new ButtonBuilder().setCustomId(customId).setEmoji(emoji).setStyle(ButtonStyle.Secondary).setDisabled(disabled);
+function navButton(customId: string, name: IconName, disabled: boolean): ButtonBuilder {
+  return new ButtonBuilder().setCustomId(customId).setEmoji(icon(name)).setStyle(ButtonStyle.Secondary).setDisabled(disabled);
 }
 
 // Built from the page actually shown, so a stale page number never points past the end.
 function navRow({ currentPage, totalPages, hasPrevious, hasNext }: Page<QueueItem>): ActionRowBuilder<ButtonBuilder> {
   return new ActionRowBuilder<ButtonBuilder>().addComponents(
-    navButton("queue:first:1", "⏮️", currentPage === 1),
-    navButton(`queue:prev:${currentPage - 1}`, "◀️", !hasPrevious),
-    navButton(`queue:next:${currentPage + 1}`, "▶️", !hasNext),
-    navButton(`queue:last:${totalPages}`, "⏭️", currentPage === totalPages),
+    navButton("queue:first:1", "first", currentPage === 1),
+    navButton(`queue:prev:${currentPage - 1}`, "previous", !hasPrevious),
+    navButton(`queue:next:${currentPage + 1}`, "next", !hasNext),
+    navButton(`queue:last:${totalPages}`, "last", currentPage === totalPages),
   );
 }
 
@@ -94,11 +96,13 @@ async function showPage(interaction: QueueComponentView, ctx: PlaybackContext, p
 }
 
 // The picker value is `index:page`; only the index matters.
+const pickedIndex = (values: readonly string[] | undefined): number => Number.parseInt(values?.[0]?.split(":")[0] ?? "", 10);
+
 async function jump(interaction: QueueComponentView, ctx: PlaybackContext): Promise<void> {
   const player = await requirePlayer(interaction, ctx);
   if (!player || !(await requireSameVoice(interaction, player, ctx))) return;
-  const index = Number.parseInt(interaction.values?.[0]?.split(":")[0] ?? "", 10);
-  if (Number.isNaN(index)) return;
+  const index = pickedIndex(interaction.values);
+  if (Number.isNaN(index) || (await refuseWithoutVote(interaction, player, ctx))) return;
   const result = await jumpTo(player, ctx, index);
   if (!result.ok && result.key !== "QUEUE_EMPTY") {
     await replyEphemeral(interaction, resultText(ctx.t, result));

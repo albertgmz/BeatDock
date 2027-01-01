@@ -358,6 +358,33 @@ export async function seek(player: Player | undefined, ctx: ActionContext, posit
   return done(player, ctx, "SEEKED");
 }
 
+// Positions count from 1, as /queue shows them. Single-song edits are allowed during autoplay.
+function positionRefusal(player: Player, positions: readonly number[]): Failure | undefined {
+  const { length } = player.queue.tracks;
+  if (length === 0) return fail("QUEUE_EMPTY");
+  const valid = positions.every((position) => Number.isInteger(position) && position >= 1 && position <= length);
+  return valid ? undefined : { ok: false, key: "QUEUE_POSITION_INVALID", args: [length] };
+}
+
+export async function removeTrack(player: Player, ctx: ActionContext, position: number): Promise<ActionResult> {
+  const refusal = positionRefusal(player, [position]);
+  if (refusal) return refusal;
+  const title = player.queue.tracks[position - 1]?.info.title || null;
+  await player.queue.splice(position - 1, 1);
+  return done(player, ctx, "SONG_REMOVED", [title]);
+}
+
+export async function moveTrack(player: Player, ctx: ActionContext, { from, to }: { from: number; to: number }): Promise<ActionResult> {
+  const refusal = positionRefusal(player, [from, to]);
+  if (refusal) return refusal;
+  const tracks = [...player.queue.tracks];
+  const moved = tracks.splice(from - 1, 1);
+  tracks.splice(to - 1, 0, ...moved);
+  // One splice: a song that ends meanwhile never finds the moved one missing.
+  await player.queue.splice(0, tracks.length, tracks);
+  return done(player, ctx, "SONG_MOVED", [moved[0]?.info.title || null, to]);
+}
+
 export function queuePage(player: Player | undefined, page: number): ActionResult<{ page: Page<QueueTrack> }> {
   if (!player) return NOTHING_PLAYING;
   const tracks = player.queue.tracks;

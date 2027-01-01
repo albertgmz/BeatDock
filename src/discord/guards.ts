@@ -49,15 +49,16 @@ export function memberRoleIds(member: MemberRoles | null): string[] {
   return "cache" in member.roles ? [...member.roles.cache.keys()] : [...member.roles];
 }
 
+export function isAllowed({ member, memberPermissions }: PermissionSubject, allowedRoles: readonly string[]): boolean {
+  const isAdmin = memberPermissions?.has(PermissionFlagsBits.Administrator) === true;
+  return isPermitted({ isAdmin, roleIds: memberRoleIds(member) }, allowedRoles);
+}
+
 export async function checkPermission(
   interaction: PermissionSubject & Repliable,
   ctx: { t: Translate; config: Pick<Config, "allowedRoles"> },
 ): Promise<boolean> {
-  const member = {
-    isAdmin: interaction.memberPermissions?.has(PermissionFlagsBits.Administrator) === true,
-    roleIds: memberRoleIds(interaction.member),
-  };
-  if (isPermitted(member, ctx.config.allowedRoles)) return true;
+  if (isAllowed(interaction, ctx.config.allowedRoles)) return true;
   await interaction.reply({ content: ctx.t("NO_PERMISSION"), flags: MessageFlags.Ephemeral }).catch((error: unknown) => {
     if (isExpiredInteraction(error)) logger.warn("Interaction expired while checking permissions");
   });

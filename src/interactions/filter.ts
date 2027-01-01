@@ -2,6 +2,7 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, StringSelectMenuBuilder } from "discord.js";
 import type { Player } from "lavalink-client";
 import { type Repliable, replyEphemeral, requirePlayer, requireSameVoice } from "../discord/guards.ts";
+import { type IconName, icon } from "../discord/icons.ts";
 import type { Translate } from "../discord/text.ts";
 import { logger } from "../logger.ts";
 import {
@@ -64,8 +65,8 @@ export interface FilterResponse {
   components: (ActionRowBuilder<StringSelectMenuBuilder> | ActionRowBuilder<ButtonBuilder>)[];
 }
 
-function navButton(customId: string, emoji: string): ButtonBuilder {
-  return new ButtonBuilder().setCustomId(customId).setEmoji(emoji).setStyle(ButtonStyle.Secondary);
+function navButton(customId: string, name: IconName): ButtonBuilder {
+  return new ButtonBuilder().setCustomId(customId).setEmoji(icon(name)).setStyle(ButtonStyle.Secondary);
 }
 
 function filterEmbed(player: FilterView, page: number, t: Translate): EmbedBuilder {
@@ -95,8 +96,8 @@ export function buildFilterResponse(player: FilterView, page: number, t: Transla
     );
   const components: FilterResponse["components"] = [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(select)];
   const nav: ButtonBuilder[] = [];
-  if (page > 1) nav.push(navButton(`filter:prev:${page - 1}`, "⬅️"));
-  if (page < PAGES.length) nav.push(navButton(`filter:next:${page + 1}`, "➡️"));
+  if (page > 1) nav.push(navButton(`filter:prev:${page - 1}`, "previous"));
+  if (page < PAGES.length) nav.push(navButton(`filter:next:${page + 1}`, "next"));
   if (nav.length > 0) components.push(new ActionRowBuilder<ButtonBuilder>().addComponents(nav));
   return { embeds: [filterEmbed(player, page, t)], components };
 }

@@ -1,5 +1,5 @@
 import { InteractionContextType, MessageFlags, SlashCommandBuilder } from "discord.js";
-import { type PlayerContext, playerInChannel, type SlashRequest, searchTracks, withLavalinkErrors } from "../discord/guildPlayer.ts";
+import { findSongs, type PlayerContext, type SlashRequest, withLavalinkErrors } from "../discord/guildPlayer.ts";
 import { replyEphemeral } from "../discord/guards.ts";
 import { searchPage, searchSessions } from "../discord/searchSessions.ts";
 import { checkSearchQuery } from "../guards/query.ts";
@@ -26,14 +26,12 @@ export async function search(interaction: SlashRequest<SearchEdit>, ctx: PlayerC
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
   const place = { guildId: interaction.guildId, voiceChannelId, textChannelId: interaction.channelId };
   // The player only joins voice once a track is picked.
-  const target = playerInChannel(ctx, place);
-  if (!target) {
+  const tracks = await findSongs(ctx, { place, query: check.query, requester: interaction.user });
+  if (!tracks) {
     await interaction.editReply({ content: ctx.t("ERROR_SAME_VOICE_CHANNEL") });
     return;
   }
-  const { tracks } = await searchTracks(target.player, check.query, interaction.user);
   if (tracks.length === 0) {
-    if (target.created && !target.player.connected) await target.player.destroy();
     await interaction.editReply({ content: ctx.t("NO_RESULTS") });
     return;
   }

@@ -68,7 +68,7 @@ function snapshot(overrides: Partial<StatusSnapshot> = {}): StatusSnapshot {
 }
 
 function rendered(embedSnapshot: StatusSnapshot, secrets: string[] = []): string {
-  return JSON.stringify(buildStatusEmbed(embedSnapshot, t, secrets).toJSON());
+  return JSON.stringify(buildStatusEmbed(embedSnapshot, t, secrets, "Groovy Cat").toJSON());
 }
 
 describe("measureLoopLag", () => {
@@ -96,7 +96,7 @@ describe("statusCommand", () => {
   test("answers a non-administrator privately with the diagnostics", async () => {
     const interaction = Object.assign(recordingInteraction(), {
       memberPermissions: { has: () => false },
-      client: { uptime: 1000, ws: { ping: 5 }, guilds: { cache: { size: 1 } } },
+      client: { user: { username: "Groovy Cat" }, uptime: 1000, ws: { ping: 5 }, guilds: { cache: { size: 1 } } },
     });
     const ctx = {
       t,
@@ -110,7 +110,7 @@ describe("statusCommand", () => {
 
     expect<unknown>(interaction.responses.map(({ method }) => method)).toEqual(["deferReply", "editReply"]);
     expect(interaction.responses[0]?.options).toEqual({ flags: MessageFlags.Ephemeral });
-    expect(JSON.stringify(interaction.responses[1]?.options)).toContain(t("STATUS_TITLE"));
+    expect(JSON.stringify(interaction.responses[1]?.options)).toContain(t("STATUS_TITLE", "Groovy Cat"));
   });
 });
 
@@ -171,8 +171,8 @@ describe("collectLavalink", () => {
 describe("buildStatusEmbed", () => {
   // Arguments are markdown-escaped, so "1.4" reads "1\.4" in the raw text and "1.4" in Discord.
   test("shows the bot, Lavalink, plugin and poToken sections", () => {
-    const embed = buildStatusEmbed(snapshot(), t, []).toJSON();
-    expect(embed.title).toBe("BeatDock status");
+    const embed = buildStatusEmbed(snapshot(), t, [], "Groovy Cat").toJSON();
+    expect(embed.title).toBe("Groovy Cat status");
     expect(embed.fields).toEqual([
       {
         name: "Bot",
@@ -191,13 +191,13 @@ describe("buildStatusEmbed", () => {
 
   test("stats Lavalink has not reported yet are a placeholder, not zeros", () => {
     const lavalink = { ...snapshot().lavalink, stats: "pending" as const };
-    const fields = buildStatusEmbed(snapshot({ lavalink }), t, []).toJSON().fields;
+    const fields = buildStatusEmbed(snapshot({ lavalink }), t, [], "Groovy Cat").toJSON().fields;
     expect(fields?.[1]?.value).toBe("Mode: own server\nNode: lavalink:2333\nConnected: yes\nVersion: 4\\.1.1\nStats: not reported yet");
   });
 
   test("a public node without an allowlist is never shown by address", () => {
     const lavalink = { ...snapshot().lavalink, mode: "public" as const, address: null, plugins: null };
-    const embed = buildStatusEmbed(snapshot({ lavalink, poToken: undefined }), t, []).toJSON();
+    const embed = buildStatusEmbed(snapshot({ lavalink, poToken: undefined }), t, [], "Groovy Cat").toJSON();
     expect(embed.fields?.map((field) => field.name)).toEqual(["Bot", "Lavalink"]);
     expect(embed.fields?.[1]?.value).toStartWith("Mode: public\nNode: public node, address hidden\nConnected: yes");
   });
@@ -213,7 +213,7 @@ describe("buildStatusEmbed", () => {
       ],
     };
     const poToken = { lastSuccessAt: null, lastError: { at: 1_700_000_100_000, message: "mint failed: bgutil answered HTTP 503" } };
-    const fields = buildStatusEmbed(snapshot({ pingMs: -1, lavalink, poToken }), t, []).toJSON().fields;
+    const fields = buildStatusEmbed(snapshot({ pingMs: -1, lavalink, poToken }), t, [], "Groovy Cat").toJSON().fields;
     expect(fields?.[0]?.value).toContain("Gateway ping: n/a");
     expect(fields?.[1]?.value).toBe("Mode: own server\nNode: lavalink:2333\nConnected: no");
     expect(fields?.[2]?.value).toBe("youtube-plugin: old, expected abc\nsoundy: not loaded, expected 2\\.0.0");
@@ -252,7 +252,7 @@ describe("statusSecrets", () => {
   test("leaves out a password too short to redact without mangling the embed's numbers and timestamps", async () => {
     const node = await connectedNode([], "1");
     const secrets = statusSecrets({ token: "discord-token", lavalink: local(2333) }, node);
-    const fields = (secretList: string[]) => buildStatusEmbed(snapshot(), t, secretList).toJSON().fields;
+    const fields = (secretList: string[]) => buildStatusEmbed(snapshot(), t, secretList, "Groovy Cat").toJSON().fields;
     expect(fields(secrets)).toEqual(fields([]));
   });
 

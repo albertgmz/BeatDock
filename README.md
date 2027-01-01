@@ -23,6 +23,7 @@ It plays from YouTube, SoundCloud, Bandcamp and Twitch, and resolves Spotify lin
 
 ## Table of Contents
 
+- [What's new in 3.2](#whats-new-in-32)
 - [What's new in 3.1](#whats-new-in-31)
 - [What's new in 3.0](#whats-new-in-30)
 - [Quick Start](#quick-start)
@@ -37,6 +38,18 @@ It plays from YouTube, SoundCloud, Bandcamp and Twitch, and resolves Spotify lin
 - [Troubleshooting](#troubleshooting)
 - [Contributing](#contributing)
 - [License](#license)
+
+## What's new in 3.2
+
+- `/remove` and `/move` to tidy up the queue, `/seek` to go to a point of the song, and `/help` with the list of commands
+- `/play` suggests songs while you type
+- A song name with no results is also looked for on YouTube Music and SoundCloud
+- [Vote to skip](#vote-to-skip) when 3 or more people are listening (optional)
+- Messages, the control panel, the web API and the MCP server show your bot's own name, and `HIDE_PROJECT_LINKS=true` removes the GitHub buttons
+- The buttons have their own icons, which the bot uploads to its Discord application by itself
+- Fixes a way around the address checks with links behind a search prefix. Update if other people can use your bot
+
+Most of this started in [ar2hh](https://github.com/ar2hh)'s fork. Thank you!
 
 ## What's new in 3.1
 
@@ -76,8 +89,8 @@ LAVALINK_HOST=lavalink
 LAVALINK_PORT=2333
 LAVALINK_PASSWORD=youshallnotpass
 EOF
-curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.1.2/docker-compose.yml
-curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.1.2/application.yml
+curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.2.0/docker-compose.yml
+curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.2.0/application.yml
 docker compose up -d
 ```
 
@@ -140,7 +153,9 @@ All configuration is done through the `.env` file. Only `TOKEN` is required.
 | `EMPTY_CHANNEL_DESTROY_MS` | `60000` | Disconnect from empty channel (ms) |
 | `AUTOPLAY_TARGET_COUNT` | `25` | Tracks autoplay queues per refill |
 | `VOICE_CHANNEL_STATUS` | `false` | Show the current song as the [status of the voice channel](#voice-channel-status) |
+| `VOTE_SKIP` | `false` | With 3 or more listeners, [half of them must agree](#vote-to-skip) to skip or stop |
 | `SPONSORBLOCK_ENABLED` | `false` | Skip sponsors in YouTube videos with [SponsorBlock](#sponsorblock) |
+| `HIDE_PROJECT_LINKS` | `false` | Remove the GitHub buttons from `/about` and the welcome message |
 | `LAVALINK_HOST`, `LAVALINK_PORT` | - | Your Lavalink server (`lavalink`, `2333` with the compose stack). Unless host, port and password are all set, the bot uses public nodes |
 | `POT_REFRESH_INTERVAL` | `1800` | Seconds between YouTube poToken refreshes (at least 60) |
 | `BGUTIL_URL` | `http://bgutil-provider:4416` | poToken provider |
@@ -155,7 +170,11 @@ An invalid value stops the bot at startup with a message naming the variable.
 
 ### Voice channel status
 
-With `VOICE_CHANNEL_STATUS=true` the voice channel shows `🎵 Title - Artist` under its name while a song plays. The bot needs the **Set Voice Channel Status** permission. The link of `/invite` asks for it since 3.1.1; in a server where the bot already was, give the permission to its role or open the link again. After someone moves or kicks the bot out of the channel, the old status can stay there unless the bot also has the **Manage Channels** permission.
+With `VOICE_CHANNEL_STATUS=true` the voice channel shows `🎵 Title - Artist` under its name while a song plays. The bot needs the **Set Voice Channel Status** permission. The link of `/invite` asks for it since 3.1.1; in a server where the bot already was, give the permission to its role or open the link again. After someone moves or kicks the bot out of the channel, the old status can stay there unless the bot also has the **Manage Channels** permission. If the bot stops suddenly, the status it left is cleared the next time it starts or joins that channel.
+
+### Vote to skip
+
+With `VOTE_SKIP=true` and 3 or more people listening, `/skip`, `/stop` and their buttons count as votes, and half of the listeners must agree. Administrators and whoever added the current song decide alone. Until then, other people cannot use `/back`, `/seek` or jump in the queue either. The web API, the control panel and the MCP server do not vote.
 
 ### SponsorBlock
 
@@ -169,12 +188,13 @@ The Lavalink of the compose stack already has the [plugin](https://github.com/to
 
 | Command | Description |
 |---------|-------------|
-| `/play <query> [next]` | Play a song; `next` puts it at the front of the queue |
+| `/play <query> [next]` | Play a song, with suggestions while you type; `next` puts it at the front of the queue |
 | `/radio [song]` **(new)** | Queue songs like the current one, or like the one you name, and keep going with autoplay |
 | `/search <query>` | Search and pick tracks |
 | `/pause` | Pause or resume |
 | `/skip` | Skip the current track |
 | `/back` | Previous track |
+| `/seek <position>` **(new)** | Go to a point of the song, such as `1:30`, `90` or `1m30s` |
 | `/stop` | Stop and disconnect (in 24/7 mode the bot stays) |
 
 ### Queue
@@ -182,11 +202,13 @@ The Lavalink of the compose stack already has the [plugin](https://github.com/to
 | Command | Description |
 |---------|-------------|
 | `/queue` | Show the queue |
+| `/remove <position>` **(new)** | Remove a song from the queue |
+| `/move <from> <to>` **(new)** | Move a song to another place in the queue |
 | `/shuffle` | Shuffle the queue |
 | `/loop` | Toggle loop mode |
 | `/autoplay` | Toggle autoplay |
 | `/clear` | Clear the queue |
-| `/history` **(new)** | Recently played songs |
+| `/history` | Recently played songs |
 
 ### Sound
 
@@ -201,8 +223,9 @@ The Lavalink of the compose stack already has the [plugin](https://github.com/to
 
 | Command | Description |
 |---------|-------------|
-| `/247 <enabled>` **(new)** | Keep the bot in voice around the clock (**administrators only**) |
-| `/status` **(new)** | Bot and Lavalink diagnostics (**open to every member**) |
+| `/help` **(new)** | List of commands |
+| `/247 <enabled>` | Keep the bot in voice around the clock (**administrators only**) |
+| `/status` | Bot and Lavalink diagnostics (**open to every member**) |
 | `/invite` | Get the invite link |
 | `/about` | Bot info |
 

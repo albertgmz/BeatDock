@@ -1,7 +1,8 @@
 // The /search results message: its view and its buttons and track picker.
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, type MessageActionRowComponentBuilder } from "discord.js";
 import type { Track } from "lavalink-client";
-import { createGuildPlayer, type PlayerContext, showPlayer } from "../discord/guildPlayer.ts";
+import { icon } from "../discord/icons.ts";
+import { createGuildPlayer, inTurn, type PlayerContext, playerSettled, showPlayer } from "../discord/guildPlayer.ts";
 import { type Repliable, replyEphemeral } from "../discord/guards.ts";
 import { type SearchSession, searchPage, searchSessions } from "../discord/searchSessions.ts";
 import { escapeTruncated, formatDuration, type Translate } from "../discord/text.ts";
@@ -36,8 +37,8 @@ function searchEmbed(t: Translate, page: Page<Track>, query: string): EmbedBuild
     .addFields(fields);
 }
 
-function navButton(action: "prev" | "next", sessionId: string, emoji: string): ButtonBuilder {
-  return new ButtonBuilder().setCustomId(`search:${action}:${sessionId}`).setEmoji(emoji).setStyle(ButtonStyle.Secondary);
+function navButton(action: "prev" | "next", sessionId: string): ButtonBuilder {
+  return new ButtonBuilder().setCustomId(`search:${action}:${sessionId}`).setEmoji(icon(action === "prev" ? "previous" : "next")).setStyle(ButtonStyle.Secondary);
 }
 
 function resultRows(t: Translate, page: Page<Track>, sessionId: string): ActionRowBuilder<MessageActionRowComponentBuilder>[] {
@@ -47,10 +48,10 @@ function resultRows(t: Translate, page: Page<Track>, sessionId: string): ActionR
     startIndex: page.startIndex,
   });
   const nav = new ActionRowBuilder<MessageActionRowComponentBuilder>();
-  if (page.hasPrevious) nav.addComponents(navButton("prev", sessionId, "⬅️"));
-  if (page.hasNext) nav.addComponents(navButton("next", sessionId, "➡️"));
+  if (page.hasPrevious) nav.addComponents(navButton("prev", sessionId));
+  if (page.hasNext) nav.addComponents(navButton("next", sessionId));
   nav.addComponents(
-    new ButtonBuilder().setCustomId(`search:cancel:${sessionId}`).setLabel(t("SEARCH_CANCEL")).setEmoji("❌").setStyle(ButtonStyle.Danger),
+    new ButtonBuilder().setCustomId(`search:cancel:${sessionId}`).setLabel(t("SEARCH_CANCEL")).setEmoji(icon("cancel")).setStyle(ButtonStyle.Danger),
   );
   return [new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(select), nav];
 }
@@ -97,9 +98,13 @@ const select: SearchAction = async (interaction, ctx, session) => {
     await replyEphemeral(interaction, ctx.t("NOT_IN_VOICE"));
     return;
   }
-  const player = ctx.lavalink.manager.getPlayer(session.guildId) ?? createGuildPlayer(ctx, session);
-  if (!player.connected) await player.connect();
-  await enqueue(player, track, { requester: interaction.user });
+  const player = await inTurn(session.guildId, async () => {
+    await playerSettled(ctx, session.guildId);
+    const live = ctx.lavalink.manager.getPlayer(session.guildId) ?? createGuildPlayer(ctx, session);
+    if (!live.connected) await live.connect();
+    await enqueue(live, track, { requester: interaction.user });
+    return live;
+  });
   await showPlayer(ctx, player, session.textChannelId);
   searchSessions.delete(session.id);
   await interaction.editReply(cleared(ctx.t("SEARCH_TRACK_ADDED", track.info.title || null)));

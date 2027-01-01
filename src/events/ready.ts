@@ -1,6 +1,7 @@
 import { commands } from "../commands/index.ts";
 import { joinableVoiceChannel, rejoinAlwaysOn } from "../discord/alwaysOn.ts";
 import { deployCommands } from "../discord/deploy.ts";
+import { iconStore, loadIcons } from "../discord/icons.ts";
 import { inviteUrl } from "../discord/invite.ts";
 import { updatePresence } from "../discord/presence.ts";
 import type { Lavalink } from "../lavalink/manager.ts";
@@ -19,6 +20,7 @@ export const ready = defineEvent({
   async execute(ctx, client) {
     logger.info(`Bot ready as ${client.user.tag}`);
     await deployCommands(client.rest, client.user.id, commands, ctx.config.devGuildId);
+    void loadIcons(iconStore(client.application));
     await ctx.lavalink.start({ id: client.user.id, username: client.user.username });
     logger.info("Lavalink initialized");
     whenLavalinkAvailable(ctx.lavalink, () => void rejoinAlwaysOn(ctx, (channelId) => joinableVoiceChannel(client, channelId)));

@@ -70,8 +70,8 @@ It only prints a count, never the token.
 ## 4. Download the two files
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.1.2/docker-compose.yml
-curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.1.2/application.yml
+curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.2.0/docker-compose.yml
+curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.2.0/application.yml
 ls
 ```
 
@@ -117,7 +117,7 @@ The person joins a voice channel in Discord and types `/play` with the name of a
 
 **It worked if:** the bot joins the channel and the music plays. The setup is done. Steps 9 and 10 are optional: ask the person if they want them.
 
-Other commands to try: `/radio` adds songs like the current one, `/queue` shows what comes next and `/247` keeps the bot in the channel.
+Other commands to try: `/help` lists them all, `/radio` adds songs like the current one, `/queue` shows what comes next and `/247` keeps the bot in the channel.
 
 ## 9. Optional: turn on the control panel
 
@@ -184,6 +184,8 @@ Each one is a line in `.env`. Recreate the containers after a change, as below.
 | `AUTOPLAY_DEFAULT=true` | Adds related songs when the queue ends. |
 | `DEFAULT_LANGUAGE=es` | Language of the bot: `en`, `es`, `tr`, `it` or `pt-BR`. |
 | `ALLOWED_ROLES=` and role IDs with commas | Only those roles and the administrators can use the bot. |
+| `VOTE_SKIP=true` | With 3 or more people listening, half of them must agree to skip or stop a song. Administrators and whoever added the song decide alone. |
+| `HIDE_PROJECT_LINKS=true` | Removes the GitHub buttons from `/about` and the welcome message. |
 
 ## Common problems
 

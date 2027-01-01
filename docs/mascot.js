@@ -1,5 +1,5 @@
 // The BeatDock mascot in 3D: one fragment shader on a small canvas, no library.
-// It looks at the pointer or the last touch, blinks, sleeps, talks, closes its eyes under the pointer, and dances for a while when clicked.
+// It looks at the pointer or the last touch, blinks, sleeps, talks, closes its eyes under the pointer, and dances for 5 seconds when clicked, or until the next click.
 const VERTEX = "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
 const FRAGMENT = `precision highp float;
 uniform vec2 size,look;uniform float blink,bob,smile,tilt,talk;
@@ -73,7 +73,7 @@ void main(){vec4 c=vec4(0.);
 
 const MAX_SIDE = 520; // drawn pixels: the shader costs per pixel, and past this the extra sharpness does not show
 const FRAME_MS = 31; // about 30 fps: every second frame at 60 Hz
-const DANCE_MS = 6240; // twelve beats
+const DANCE_MS = 5000;
 const REST = { x: 0, y: 0, blink: 0, bob: 0, smile: 0, tilt: 0, talk: 0 };
 
 function startProgram(gl) {
@@ -131,7 +131,10 @@ function animator(canvas) {
   addEventListener("pointerdown", watch, { passive: true });
   canvas.addEventListener("pointerenter", () => (petted = true));
   canvas.addEventListener("pointerleave", () => (petted = false));
-  canvas.addEventListener("click", () => (danceUntil = performance.now() + DANCE_MS));
+  canvas.addEventListener("click", () => {
+    const now = performance.now();
+    danceUntil = now < danceUntil ? 0 : now + DANCE_MS;
+  });
   const follow = (now) => {
     if (now - seenAt > 4000) { look.tx = Math.sin(now / 1900) * 0.35; look.ty = Math.sin(now / 2700) * 0.12; }
     look.x += (look.tx - look.x) * 0.17;
