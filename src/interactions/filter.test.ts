@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { type ButtonBuilder, type EmbedBuilder, MessageFlags, type StringSelectMenuBuilder } from "discord.js";
 import { LavalinkManager, type LavalinkNode, type Player } from "lavalink-client";
+import { forgetIcons, loadIcons } from "../discord/icons.ts";
 import { translator } from "../discord/text.ts";
 import { logger } from "../logger.ts";
 import { PlayerLifecycle } from "../player/lifecycle.ts";
@@ -63,6 +64,14 @@ describe("buildFilterResponse", () => {
     ]);
     expect(navIds).toEqual(["filter:prev:1"]);
     expect(embed.footer?.text).toBe("Page 2/2");
+  });
+
+  test("the page buttons show the bot's own icons", async () => {
+    await loadIcons({ fetch: () => Promise.resolve(new Map()), create: ({ name }) => Promise.resolve({ id: `id-${name}`, name }) });
+    const buttons = [1, 2].map((page) => (buildFilterResponse(playerStub(), page, t).components[1]?.components[0] as ButtonBuilder).toJSON());
+    forgetIcons();
+    expect(buttons[0]).toMatchObject({ emoji: { name: "beatdock2_next" } });
+    expect(buttons[1]).toMatchObject({ emoji: { name: "beatdock2_previous" } });
   });
 
   test("active filters are listed and ticked", () => {

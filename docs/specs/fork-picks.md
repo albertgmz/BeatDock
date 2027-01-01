@@ -16,7 +16,7 @@ Every new user-visible text is in all five locales. README, `.env.example`, `doc
 
 ## Out of scope
 
-Music channel, new cards and icons, progress bar, server manager by DM, removing `/invite`, `/replay`, new player buttons (10 seconds back or forward, volume, autoplay), new voice-channel requirements on existing commands while the vote is off.
+Music channel, new cards, progress bar, server manager by DM, removing `/invite`, `/replay`, new player buttons (10 seconds back or forward, volume, autoplay), new voice-channel requirements on existing commands while the vote is off.
 
 ## Files
 

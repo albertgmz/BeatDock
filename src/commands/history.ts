@@ -8,6 +8,7 @@ import {
   MessageFlags,
   SlashCommandBuilder,
 } from "discord.js";
+import { type IconName, icon } from "../discord/icons.ts";
 import { escapeTruncated, markdownLink, type Translate, truncateText } from "../discord/text.ts";
 import { HISTORY_LIMIT, type HistoryStore, type PlayedTrack } from "../history/store.ts";
 import type { Command } from "./index.ts";
@@ -42,16 +43,16 @@ function historyLine(entry: PlayedTrack, position: number, t: Translate): string
   return `${position}. ${escapeTruncated(entry.title, TITLE_LENGTH)} — ${rest}`;
 }
 
-function navButton(customId: string, emoji: string, disabled: boolean): ButtonBuilder {
-  return new ButtonBuilder().setCustomId(customId).setEmoji(emoji).setStyle(ButtonStyle.Secondary).setDisabled(disabled);
+function navButton(customId: string, name: IconName, disabled: boolean): ButtonBuilder {
+  return new ButtonBuilder().setCustomId(customId).setEmoji(icon(name)).setStyle(ButtonStyle.Secondary).setDisabled(disabled);
 }
 
 function navRow(page: number, totalPages: number): ActionRowBuilder<ButtonBuilder> {
   return new ActionRowBuilder<ButtonBuilder>().addComponents(
-    navButton("history:first:1", "⏮️", page === 1),
-    navButton(`history:prev:${page - 1}`, "◀️", page === 1),
-    navButton(`history:next:${page + 1}`, "▶️", page === totalPages),
-    navButton(`history:last:${totalPages}`, "⏭️", page === totalPages),
+    navButton("history:first:1", "first", page === 1),
+    navButton(`history:prev:${page - 1}`, "previous", page === 1),
+    navButton(`history:next:${page + 1}`, "next", page === totalPages),
+    navButton(`history:last:${totalPages}`, "last", page === totalPages),
   );
 }
 

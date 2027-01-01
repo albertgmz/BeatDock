@@ -13,6 +13,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). This project us
 - `/remove`, `/move`, `/seek` and `/help` commands
 - `/play` suggests songs while you type, from your server's history and from a search
 - A song name with no results is also looked for on YouTube Music and SoundCloud
+- Buttons have their own icons. The bot uploads them to its Discord application on its first start
 - `VOTE_SKIP=true` asks for the votes of half the listeners to skip or stop when 3 or more are listening
 
 All of these come from ideas in [ar2hh](https://github.com/ar2hh)'s fork.

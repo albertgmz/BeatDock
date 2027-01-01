@@ -11,6 +11,7 @@ import {
 import type { LavalinkManager, Player, RepeatMode, Track } from "lavalink-client";
 import { logger } from "../logger.ts";
 import type { PlayerState } from "../player/state.ts";
+import { type IconName, icon } from "./icons.ts";
 import { escapeTruncated, formatDuration, markdownLink, safeLinkUrl, type Translate, truncateText } from "./text.ts";
 
 const EMBED_TITLE_LIMIT = 256;
@@ -73,25 +74,23 @@ export function buildPlayerEmbed(player: PlayerView, track: Track, { t, autoplay
     .setTimestamp();
 }
 
-function button(customId: string, emoji: string, style: ButtonStyle): ButtonBuilder {
-  return new ButtonBuilder().setCustomId(customId).setEmoji(emoji).setStyle(style);
+function button(customId: string, name: IconName, style: ButtonStyle): ButtonBuilder {
+  return new ButtonBuilder().setCustomId(customId).setEmoji(icon(name)).setStyle(style);
 }
-
-const LOOP_EMOJI: Record<RepeatMode, string> = { off: "➡️", track: "🔂", queue: "🔁" };
 
 export function buildPlayerButtons(player: PlayerView): ActionRowBuilder<ButtonBuilder>[] {
   return [
     new ActionRowBuilder<ButtonBuilder>().addComponents(
-      button("player:back", "⏮️", ButtonStyle.Secondary),
-      button("player:playpause", player.paused ? "▶️" : "⏸️", ButtonStyle.Primary),
-      button("player:skip", "⏭️", ButtonStyle.Secondary),
-      button("player:stop", "⏹️", ButtonStyle.Danger),
+      button("player:back", "back", ButtonStyle.Secondary),
+      button("player:playpause", player.paused ? "play" : "pause", ButtonStyle.Primary),
+      button("player:skip", "skip", ButtonStyle.Secondary),
+      button("player:stop", "stop", ButtonStyle.Danger),
     ),
     new ActionRowBuilder<ButtonBuilder>().addComponents(
-      button("player:shuffle", "🔀", ButtonStyle.Secondary),
-      button("player:loop", LOOP_EMOJI[player.repeatMode], player.repeatMode === "off" ? ButtonStyle.Secondary : ButtonStyle.Success),
-      button("player:queue", "📜", ButtonStyle.Secondary),
-      button("player:clear", "🗑️", ButtonStyle.Secondary),
+      button("player:shuffle", "shuffle", ButtonStyle.Secondary),
+      button("player:loop", player.repeatMode === "track" ? "loopone" : "loop", player.repeatMode === "off" ? ButtonStyle.Secondary : ButtonStyle.Success),
+      button("player:queue", "queue", ButtonStyle.Secondary),
+      button("player:clear", "clear", ButtonStyle.Secondary),
     ),
   ];
 }

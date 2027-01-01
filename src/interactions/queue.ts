@@ -14,6 +14,7 @@ import {
 import type { Player } from "lavalink-client";
 import { type PlaybackContext, type PlaybackView, resultText } from "../commands/playbackContext.ts";
 import { refuseWithoutVote } from "../commands/voteSkip.ts";
+import { type IconName, icon } from "../discord/icons.ts";
 import { replyEphemeral, requirePlayer, requireSameVoice } from "../discord/guards.ts";
 import { escapeTruncated, type Translate } from "../discord/text.ts";
 import { createTrackSelectMenu } from "../discord/trackSelectMenu.ts";
@@ -42,17 +43,17 @@ function trackLine(track: QueueItem, position: number): string {
   return `${position}. ${title} — ${escapeTruncated(track.info.author ?? "", ARTIST_LENGTH)}`;
 }
 
-function navButton(customId: string, emoji: string, disabled: boolean): ButtonBuilder {
-  return new ButtonBuilder().setCustomId(customId).setEmoji(emoji).setStyle(ButtonStyle.Secondary).setDisabled(disabled);
+function navButton(customId: string, name: IconName, disabled: boolean): ButtonBuilder {
+  return new ButtonBuilder().setCustomId(customId).setEmoji(icon(name)).setStyle(ButtonStyle.Secondary).setDisabled(disabled);
 }
 
 // Built from the page actually shown, so a stale page number never points past the end.
 function navRow({ currentPage, totalPages, hasPrevious, hasNext }: Page<QueueItem>): ActionRowBuilder<ButtonBuilder> {
   return new ActionRowBuilder<ButtonBuilder>().addComponents(
-    navButton("queue:first:1", "⏮️", currentPage === 1),
-    navButton(`queue:prev:${currentPage - 1}`, "◀️", !hasPrevious),
-    navButton(`queue:next:${currentPage + 1}`, "▶️", !hasNext),
-    navButton(`queue:last:${totalPages}`, "⏭️", currentPage === totalPages),
+    navButton("queue:first:1", "first", currentPage === 1),
+    navButton(`queue:prev:${currentPage - 1}`, "previous", !hasPrevious),
+    navButton(`queue:next:${currentPage + 1}`, "next", !hasNext),
+    navButton(`queue:last:${totalPages}`, "last", currentPage === totalPages),
   );
 }
 

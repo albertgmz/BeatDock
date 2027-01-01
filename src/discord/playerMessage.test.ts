@@ -111,5 +111,7 @@ describe("buildPlayerButtons", () => {
     const [first, second] = buildPlayerButtons({ ...view, paused: true, repeatMode: "queue" }).map((row) => row.toJSON());
     expect(first?.components[1]).toMatchObject({ emoji: { name: "▶️" } });
     expect(second?.components[1]).toMatchObject({ emoji: { name: "🔁" }, style: 3 });
+    const [, one] = buildPlayerButtons({ ...view, repeatMode: "track" }).map((row) => row.toJSON());
+    expect(one?.components[1]).toMatchObject({ emoji: { name: "🔂" }, style: 3 });
   });
 });
