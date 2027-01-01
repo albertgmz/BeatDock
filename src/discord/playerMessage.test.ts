@@ -100,16 +100,16 @@ describe("buildPlayerButtons", () => {
   const ids = (player: PlayerView) =>
     buildPlayerButtons(player).map((row) => row.toJSON().components.map((button) => ("custom_id" in button ? button.custom_id : "")));
 
-  test("same custom ids as 2.x", () => {
+  test("the 2.x custom ids, plus rewind and forward around play/pause", () => {
     expect(ids(view)).toEqual([
-      ["player:back", "player:playpause", "player:skip", "player:stop"],
-      ["player:shuffle", "player:loop", "player:queue", "player:clear"],
+      ["player:back", "player:rewind", "player:playpause", "player:forward", "player:skip"],
+      ["player:stop", "player:shuffle", "player:loop", "player:queue", "player:clear"],
     ]);
   });
 
   test("play/pause and loop reflect the player", () => {
     const [first, second] = buildPlayerButtons({ ...view, paused: true, repeatMode: "queue" }).map((row) => row.toJSON());
-    expect(first?.components[1]).toMatchObject({ emoji: { name: "▶️" } });
-    expect(second?.components[1]).toMatchObject({ emoji: { name: "🔁" }, style: 3 });
+    expect(first?.components[2]).toMatchObject({ emoji: { name: "▶️" } });
+    expect(second?.components[2]).toMatchObject({ emoji: { name: "🔁" }, style: 3 });
   });
 });
