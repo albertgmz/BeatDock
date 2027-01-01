@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { LavalinkManager, type LavalinkNode } from "lavalink-client";
 import { type FakeLavalink, startFakeLavalink } from "../testing/fakeLavalink.ts";
-import { EXPECTED_PLUGINS, findPluginMismatches, verifyNodePlugins } from "./pluginCheck.ts";
+import { EXPECTED_PLUGINS, findPluginMismatches, isConfigOutdated, verifyNodePlugins } from "./pluginCheck.ts";
 
 describe("findPluginMismatches", () => {
   test("reports nothing when every pin matches", () => {
@@ -39,6 +39,20 @@ describe("findPluginMismatches", () => {
       if (name && version) pins[name] = version;
     }
     expect(EXPECTED_PLUGINS).toEqual(pins);
+  });
+});
+
+describe("isConfigOutdated", () => {
+  const pinned = Object.entries(EXPECTED_PLUGINS).map(([name, version]) => ({ name, version }));
+
+  test("is true only for a local Lavalink with other plugins", () => {
+    expect(isConfigOutdated("local", { plugins: [{ name: "youtube-plugin", version: "old" }] })).toBe(true);
+    expect(isConfigOutdated("local", { plugins: pinned })).toBe(false);
+    expect(isConfigOutdated("public", { plugins: [] })).toBe(false);
+  });
+
+  test("is false while the node has not said which plugins it runs", () => {
+    expect(isConfigOutdated("local", null)).toBe(false);
   });
 });
 

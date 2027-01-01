@@ -1,4 +1,5 @@
 import type { LavalinkNode } from "lavalink-client";
+import type { Config } from "../config.ts";
 import { logger } from "../logger.ts";
 
 // A checksum of the pins in application.yml, not an abstraction: bump both together. A mismatch means
@@ -24,6 +25,14 @@ export function findPluginMismatches(
   return Object.entries(expected)
     .filter(([name, version]) => byName.get(name) !== version)
     .map(([name, version]) => ({ name, expected: version, actual: byName.get(name) ?? null }));
+}
+
+// Public nodes run their own plugins, and a node that has not reported its info yet says nothing about its config.
+export function isConfigOutdated(
+  mode: Config["lavalink"]["mode"],
+  info: { plugins: readonly { name: string; version: string }[] } | null,
+): boolean {
+  return mode === "local" && info !== null && findPluginMismatches(info.plugins).length > 0;
 }
 
 export async function verifyNodePlugins(node: LavalinkNode): Promise<PluginMismatch[]> {

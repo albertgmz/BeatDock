@@ -70,8 +70,8 @@ It only prints a count, never the token.
 ## 4. Download the two files
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.2.0/docker-compose.yml
-curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.2.0/application.yml
+curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.2.1/docker-compose.yml
+curl -fsSLO https://raw.githubusercontent.com/albertgmz/BeatDock/v3.2.1/application.yml
 ls
 ```
 
@@ -206,7 +206,7 @@ docker compose up -d --force-recreate
 | The bot says "You must be in a voice channel to use this command." | Join a voice channel first, then use `/play`. |
 | No YouTube song plays | See below. |
 | `VOICE_CHANNEL_STATUS` is on and no song shows under the channel | Give the role of the bot the "Set Voice Channel Status" permission. |
-| `Lavalink plugin drift:` in the log of the bot | `application.yml` is from another version. Update as in "Everyday commands". |
+| `Lavalink plugin drift:` in the log of the bot, or the bot says its music server is set up for another version | `application.yml` is from another version. Update as in "Everyday commands". |
 | No sound on a Raspberry Pi 5 | See below. |
 
 ### No YouTube song plays

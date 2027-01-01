@@ -96,6 +96,7 @@
     "GENERIC_ERROR": "❌ Ocorreu um erro a tentar tocar a música. Por favor, tente novamente.",
     "TRACK_UNPLAYABLE": "⚠️ Não foi possível reproduzir **{0}**.",
     "PLAYBACK_UNAVAILABLE": "❌ A reprodução continua a falhar - a fonte de música está temporariamente indisponível. Parando a fila e desativando a reprodução automática.",
+    "LAVALINK_CONFIG_OUTDATED": "🔧 O servidor de música deste bot tem a configuração de outra versão, por isso as músicas podem falhar. Quem administra o bot precisa baixar o `application.yml` de novo e recriar os contêineres.",
     "PLAYBACK_STUCK": "⚠️ A reprodução travou e não pôde ser recuperada automaticamente. Use /skip ou /stop.",
     "ABOUT_TITLE": "Sobre {0}",
     "ABOUT_DESCRIPTION": "{0} é um bot de música do Discord de código aberto, moderno feito apra playback de alta qualidade e facilidade em hospedagem local.",

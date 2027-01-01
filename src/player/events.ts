@@ -38,6 +38,8 @@ export interface PlayerEventDeps {
   recordPlayed(guildId: string, track: Track): void;
   // 24/7 mode: the guild's player never leaves voice on its own.
   isAlwaysOn(guildId: string): boolean;
+  // The bot's own Lavalink runs an application.yml from another version, the usual reason nothing plays after an update.
+  isConfigOutdated(player: Player): boolean;
   // How long an idle player stays in voice after its queue ended.
   idleDestroyMs: number;
 }
@@ -53,6 +55,11 @@ function errorMessage(error: unknown): string {
 
 function notify(deps: PlayerEventDeps, guildId: string, { key, args }: Notice): void {
   deps.notify(guildId, key, args).catch((error: unknown) => logger.debug(`Player notice failed: ${errorMessage(error)}`));
+}
+
+function notifyFailure(deps: PlayerEventDeps, player: Player, notice: Notice): void {
+  notify(deps, player.guildId, notice);
+  if (deps.isConfigOutdated(player)) notify(deps, player.guildId, { key: "LAVALINK_CONFIG_OUTDATED" });
 }
 
 function cleanup(deps: PlayerEventDeps, guildId: string): void {
@@ -119,10 +126,10 @@ interface EndedQueue {
 }
 
 // The breaker already explains a systemic outage, so a per-track notice on top would be noise.
-function endNotice(deps: PlayerEventDeps, guildId: string, track: QueueTrack | null, payload: QueueEndPayload): Notice | undefined {
-  if (deps.failures.hasNotified(guildId)) return undefined;
-  if (!endedOnFailure(payload)) return { key: "QUEUE_ENDED" };
-  return { key: "TRACK_UNPLAYABLE", args: [track?.info.title || null] };
+function notifyEnd(deps: PlayerEventDeps, { player, track, payload }: EndedQueue): void {
+  if (deps.failures.hasNotified(player.guildId)) return;
+  if (endedOnFailure(payload)) notifyFailure(deps, player, { key: "TRACK_UNPLAYABLE", args: [track?.info.title || null] });
+  else notify(deps, player.guildId, { key: "QUEUE_ENDED" });
 }
 
 export const isBusy = (player: Pick<Player, "queue" | "playing"> | undefined): boolean => Boolean(player?.queue.current || player?.playing);
@@ -144,12 +151,10 @@ export function scheduleIdleDestroy(
 }
 
 function onQueueEnd(deps: PlayerEventDeps, manager: LavalinkManager, ended: EndedQueue): void {
-  const { player, track, payload } = ended;
-  const guildId = player.guildId;
+  const { guildId } = ended.player;
   deps.lifecycle.clearQueueEnd(guildId);
   const finish = (elapsedMs: number): void => {
-    const notice = endNotice(deps, guildId, track, payload);
-    if (notice) notify(deps, guildId, notice);
+    notifyEnd(deps, ended);
     cleanup(deps, guildId);
     scheduleIdleDestroy(deps, manager, guildId, Math.max(0, deps.idleDestroyMs - elapsedMs));
   };
@@ -180,7 +185,7 @@ async function onPlaybackFailure(deps: PlayerEventDeps, player: Player, track: Q
   deps.state.setAutoplay(guildId, false);
   // Races the autoSkip already in flight; if it loses, the next failure is counted and the queue drains anyway.
   await player.stopPlaying().catch((error: unknown) => logger.debug(`Failed to stop player after repeated failures: ${errorMessage(error)}`));
-  notify(deps, guildId, { key: "PLAYBACK_UNAVAILABLE" });
+  notifyFailure(deps, player, { key: "PLAYBACK_UNAVAILABLE" });
 }
 
 // Resolve failures arrive as a raw Error rather than a Lavalink exception payload.
