@@ -1,9 +1,10 @@
 // Player plumbing shared by /play, /search and the search picker: create, search, show, fail.
 import type { Channel, MessageFlags } from "discord.js";
-import type { Player, SearchResult, TrackRequester } from "lavalink-client";
+import type { Player, SearchResult, Track, TrackRequester } from "lavalink-client";
 import type { Config } from "../config.ts";
 import type { Lavalink } from "../lavalink/manager.ts";
 import { logger } from "../logger.ts";
+import { finishWithin } from "../runtime.ts";
 import { isExpiredInteraction, type Repliable, replyLavalinkError } from "./guards.ts";
 import type { PlayerMessages } from "./playerMessage.ts";
 import type { Translate } from "./text.ts";
@@ -100,4 +101,103 @@ export async function withLavalinkErrors(
     logger.error(`Error in ${command} command:`, error);
     await replyLavalinkError(interaction, error, ctx);
   }
+}
+
+const lines = new Map<string, Promise<unknown>>();
+
+// Requests of a server run one after another: songs queue in the order asked, and a request that finds nothing cannot
+// take the player away from the next one.
+export function inTurn<T>(guildId: string, run: () => Promise<T>): Promise<T> {
+  const turn = (lines.get(guildId) ?? Promise.resolve()).then(run);
+  const settled: Promise<void> = turn.then(
+    () => forget(guildId, settled),
+    () => forget(guildId, settled),
+  );
+  lines.set(guildId, settled);
+  return turn;
+}
+
+function forget(guildId: string, last: Promise<void>): void {
+  if (lines.get(guildId) === last) lines.delete(guildId);
+}
+
+// Leaving takes about a second at most; this only covers a Lavalink that never confirms.
+const LEAVE_TIMEOUT_MS = 3000;
+const isLeaving = (player: Player): boolean => player.getData("internal_destroystatus") === true;
+
+// A player that is being destroyed is still the guild's player for a moment, and takes songs it will never play.
+export async function playerSettled({ lavalink: { manager } }: Pick<PlayerContext, "lavalink">, guildId: string): Promise<void> {
+  const leaving = manager.getPlayer(guildId);
+  if (!leaving || !isLeaving(leaving)) return;
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const onDestroy = (player: Player): void => {
+    if (player === leaving) resolve();
+  };
+  manager.on("playerDestroy", onDestroy);
+  await finishWithin(promise, LEAVE_TIMEOUT_MS);
+  manager.off("playerDestroy", onDestroy);
+}
+
+type Target = NonNullable<ReturnType<typeof playerInChannel>>;
+
+async function livePlayer(ctx: PlayerContext, place: PlayerPlace): Promise<Target | undefined> {
+  await playerSettled(ctx, place.guildId);
+  return playerInChannel(ctx, place);
+}
+
+// A player made for a request that queued nothing does not stay.
+async function dropUnused({ player, created }: Target): Promise<void> {
+  if (!created || player.queue.current || player.queue.tracks.length > 0) return;
+  await player.destroy().catch((error: unknown) => logger.debug("Could not drop an unused player:", error));
+}
+
+export interface SongRequest {
+  place: PlayerPlace;
+  query: string;
+  requester: TrackRequester;
+}
+
+// The songs for a picker, without joining voice. Undefined: the bot sits in another voice channel.
+export function findSongs(ctx: PlayerContext, { place, query, requester }: SongRequest): Promise<Track[] | undefined> {
+  return inTurn(place.guildId, async () => {
+    const target = await livePlayer(ctx, place);
+    if (!target) return undefined;
+    let tracks: Track[] = [];
+    try {
+      ({ tracks } = await searchTracks(target.player, query, requester));
+      return tracks;
+    } finally {
+      // With results the player stays for the pick.
+      if (tracks.length === 0) await dropUnused(target);
+    }
+  });
+}
+
+// The player may have been stopped during the search: the song then goes to a new one.
+function stillThere(ctx: PlayerContext, place: PlayerPlace, target: Target): Target | Promise<Target | undefined> {
+  const { player } = target;
+  return !isLeaving(player) && ctx.lavalink.manager.getPlayer(place.guildId) === player ? target : livePlayer(ctx, place);
+}
+
+// Searches, joins and hands both to `use`. Undefined: the bot sits in another voice channel.
+export function requestSongs<T>(
+  ctx: PlayerContext,
+  { place, query, requester }: SongRequest,
+  use: (player: Player, found: TrackSearch) => Promise<T>,
+): Promise<T | undefined> {
+  return inTurn(place.guildId, async () => {
+    let target = await livePlayer(ctx, place);
+    if (!target) return undefined;
+    try {
+      const found = await searchTracks(target.player, query, requester);
+      const current = await stillThere(ctx, place, target);
+      if (!current) return undefined;
+      target = current;
+      // Only joins once there is something to play.
+      if (found.tracks.length > 0 && !target.player.connected) await target.player.connect();
+      return await use(target.player, found);
+    } finally {
+      await dropUnused(target);
+    }
+  });
 }

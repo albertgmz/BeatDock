@@ -176,6 +176,8 @@ export class FakeLavalink {
   connections = 0;
   // Rejects a request with this HTTP status and Lavalink's error body, without applying it; undefined lets it through.
   failWith: ((request: RecordedRequest) => number | undefined) | undefined;
+  // Awaited before a search or link is loaded; an answer replaces the fake's own.
+  onLoad: ((identifier: string) => Promise<JsonObject | undefined>) | undefined;
   // Lavalink without resuming: the next connection after one that claimed the session starts a new one.
   #sessionClaimed = false;
   #port: number;
@@ -284,7 +286,8 @@ export class FakeLavalink {
     this.requests.push(request);
     const status = this.failWith?.(request);
     if (status !== undefined) return errorResponse(status, "Rejected", "Rejected by the test", url.pathname);
-    return this.#route(req.method, url, body);
+    const answer = url.pathname === "/v4/loadtracks" ? await this.onLoad?.(url.searchParams.get("identifier") ?? "") : undefined;
+    return answer ? Response.json(answer) : this.#route(req.method, url, body);
   }
 
   #fixedRoute(method: string, url: URL): Response | undefined {

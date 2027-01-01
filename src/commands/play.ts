@@ -1,5 +1,5 @@
 import { InteractionContextType, SlashCommandBuilder } from "discord.js";
-import { type PlayerContext, playerInChannel, type SlashRequest, searchTracks, showPlayer, withLavalinkErrors } from "../discord/guildPlayer.ts";
+import { type PlayerContext, requestSongs, type SlashRequest, showPlayer, withLavalinkErrors } from "../discord/guildPlayer.ts";
 import { replyEphemeral } from "../discord/guards.ts";
 import { checkPlaybackQuery } from "../guards/query.ts";
 import { enqueue } from "../player/actions.ts";
@@ -26,16 +26,18 @@ export async function play(interaction: SlashRequest<PlayEdit>, ctx: PlayerConte
     return;
   }
   await interaction.deferReply();
-  const target = playerInChannel(ctx, { guildId: interaction.guildId, voiceChannelId, textChannelId: interaction.channelId });
-  if (!target) {
+  const place = { guildId: interaction.guildId, voiceChannelId, textChannelId: interaction.channelId };
+  const next = interaction.options.getBoolean("next") ?? false;
+  const requester = interaction.user;
+  const done = await requestSongs(ctx, { place, query: check.query, requester }, async (player, found) => ({
+    player,
+    result: await enqueue(player, found, { next, requester }),
+  }));
+  if (!done) {
     await interaction.editReply({ content: ctx.t("ERROR_SAME_VOICE_CHANNEL") });
     return;
   }
-  const { player } = target;
-  if (!player.connected) await player.connect();
-  const found = await searchTracks(player, check.query, interaction.user);
-  const next = interaction.options.getBoolean("next") ?? false;
-  const result = await enqueue(player, found, { next, requester: interaction.user });
+  const { player, result } = done;
   await interaction.editReply({ content: ctx.t(result.key, ...(result.args ?? [])), allowedMentions: { parse: [] } });
   if (result.ok) await showPlayer(ctx, player, interaction.channelId);
 }
