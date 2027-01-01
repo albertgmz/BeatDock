@@ -6,6 +6,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). This project us
 
 ## [Unreleased]
 
+### Fixed
+- With `VOTE_SKIP=true`, a stop pressed together with the last vote to skip no longer stops the music without its own votes
+
 ## [3.2.0] - 2027-01-01
 
 ### Added
