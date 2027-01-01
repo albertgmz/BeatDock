@@ -32,16 +32,22 @@ function parseUrlToken(token: string): URL | null {
   return null;
 }
 
+// lavalink-client drops prefixes such as "link:" or "ytsearch:" and loads the address left behind.
+const PREFIXED = /^[a-z][a-z0-9+.-]*:(?!\/\/)(.+)$/i;
+// lavaplayer fetches icy:// as http://.
+const WEB_PROTOCOLS = new Set(["http:", "https:", "icy:"]);
+
 async function isTokenAllowed(token: string): Promise<boolean> {
+  const behindPrefix = PREFIXED.exec(stripToken(token))?.[1];
+  if (behindPrefix && !(await isTokenAllowed(behindPrefix))) return false;
   const url = parseUrlToken(token);
   if (!url) return true;
   if (BLOCKED_PROTOCOLS.has(url.protocol)) return false;
-  if (url.protocol !== "http:" && url.protocol !== "https:") return true;
+  if (!WEB_PROTOCOLS.has(url.protocol)) return true;
   return isSafeExternalHost(url.hostname);
 }
 
 async function isQueryAllowed(query: string): Promise<boolean> {
-  if (hasSearchPrefix(query)) return true;
   for (const token of query.match(/\S+/g) ?? []) {
     if (!(await isTokenAllowed(token))) return false;
   }
