@@ -6,18 +6,17 @@ import { buildPlayerEmbed } from "../discord/playerMessage.ts";
 import type { MessageKey } from "../i18n.ts";
 import { replyQueue } from "../interactions/queue.ts";
 import {
-  back,
   clear,
   cycleLoop,
   nowPlaying,
   setVolume,
   shuffle,
-  skip,
   toggleAutoplay,
   togglePause,
 } from "../player/actions.ts";
 import type { Command } from "./index.ts";
-import { type PlaybackContext, type PlaybackView, type PlayerAction, resultText, stopPlayback } from "./playbackContext.ts";
+import { type PlaybackContext, type PlaybackView, type PlayerAction, resultText } from "./playbackContext.ts";
+import { replyBack, replySkip, replyStop, type VoteView } from "./voteSkip.ts";
 
 interface VolumeView extends PlaybackView {
   options: { getInteger(name: string, required: true): number };
@@ -35,6 +34,17 @@ function actionCommand(name: string, description: string, action: PlayerAction, 
       const player = await requirePlayer(interaction, ctx, { requireQueue });
       if (!player) return;
       await replyEphemeral(interaction, resultText(ctx.t, await action(player, ctx)));
+    },
+  };
+}
+
+// The commands that can end the current song, so others may have a say.
+function votedCommand(name: string, description: string, reply: typeof replySkip): PlaybackCommand<VoteView> {
+  return {
+    data: new SlashCommandBuilder().setName(name).setDescription(description),
+    async execute(interaction, ctx) {
+      const player = await requirePlayer(interaction, ctx);
+      if (player) await reply(interaction, player, ctx);
     },
   };
 }
@@ -89,9 +99,9 @@ const nowplaying: PlaybackCommand = {
 
 export const playback = {
   pause: actionCommand("pause", "Pauses or resumes playback.", togglePause),
-  skip: actionCommand("skip", "Skips the current song.", skip),
-  back: actionCommand("back", "Goes back to the previous song.", back),
-  stop: actionCommand("stop", "Stops playback and clears the queue.", stopPlayback),
+  skip: votedCommand("skip", "Skips the current song.", replySkip),
+  back: votedCommand("back", "Goes back to the previous song.", replyBack),
+  stop: votedCommand("stop", "Stops playback and clears the queue.", replyStop),
   shuffle: actionCommand("shuffle", "Shuffles the queue.", shuffle, true),
   loop: actionCommand("loop", "Toggle loop mode for the current track or queue.", cycleLoop),
   volume,

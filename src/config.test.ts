@@ -33,6 +33,7 @@ describe("loadConfig defaults", () => {
       hideProjectLinks: false,
       sponsorBlock: false,
       voiceChannelStatus: false,
+      voteSkip: false,
     });
   });
 
@@ -258,4 +259,9 @@ describe("loadConfig web API", () => {
     expect(loadConfig({ ...env, API_PORT: "8080" }).api).toMatchObject({ host: "0.0.0.0", port: 8080 });
     expect(errorOf({ ...env, API_PORT: "70000" }).message).toContain("API_PORT");
   });
+});
+
+test("VOTE_SKIP is off unless set to true", () => {
+  expect(loadConfig({ TOKEN: "t" }).voteSkip).toBe(false);
+  expect(loadConfig({ TOKEN: "t", VOTE_SKIP: "true" }).voteSkip).toBe(true);
 });

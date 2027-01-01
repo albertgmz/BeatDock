@@ -13,6 +13,7 @@ import {
 } from "discord.js";
 import type { Player } from "lavalink-client";
 import { type PlaybackContext, type PlaybackView, resultText } from "../commands/playbackContext.ts";
+import { refuseWithoutVote } from "../commands/voteSkip.ts";
 import { replyEphemeral, requirePlayer, requireSameVoice } from "../discord/guards.ts";
 import { escapeTruncated, type Translate } from "../discord/text.ts";
 import { createTrackSelectMenu } from "../discord/trackSelectMenu.ts";
@@ -94,11 +95,13 @@ async function showPage(interaction: QueueComponentView, ctx: PlaybackContext, p
 }
 
 // The picker value is `index:page`; only the index matters.
+const pickedIndex = (values: readonly string[] | undefined): number => Number.parseInt(values?.[0]?.split(":")[0] ?? "", 10);
+
 async function jump(interaction: QueueComponentView, ctx: PlaybackContext): Promise<void> {
   const player = await requirePlayer(interaction, ctx);
   if (!player || !(await requireSameVoice(interaction, player, ctx))) return;
-  const index = Number.parseInt(interaction.values?.[0]?.split(":")[0] ?? "", 10);
-  if (Number.isNaN(index)) return;
+  const index = pickedIndex(interaction.values);
+  if (Number.isNaN(index) || (await refuseWithoutVote(interaction, player, ctx))) return;
   const result = await jumpTo(player, ctx, index);
   if (!result.ok && result.key !== "QUEUE_EMPTY") {
     await replyEphemeral(interaction, resultText(ctx.t, result));

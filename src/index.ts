@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { Client, GatewayIntentBits } from "discord.js";
 import { type ApiServer, startApi } from "./api/server.ts";
+import { resetVotesOnStart } from "./commands/voteSkip.ts";
 import { type Config, ConfigError, loadConfig } from "./config.ts";
 import { openDatabase } from "./db.ts";
 import { rejoinAfterErrorDestroy } from "./discord/alwaysOn.ts";
@@ -78,6 +79,7 @@ function wirePlayback(ctx: BotContext): void {
   });
   if (ctx.config.voiceChannelStatus) showVoiceStatus(lavalink.manager, client.rest);
   rejoinAfterErrorDestroy(ctx);
+  resetVotesOnStart(lavalink.manager);
   // lavalink-client needs the raw voice packets to connect audio.
   client.on("raw", (packet: unknown) => {
     if (isLavalinkPacket(packet)) void lavalink.manager.sendRawData(packet);
