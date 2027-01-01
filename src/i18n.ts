@@ -21,5 +21,5 @@ export function translate(locale: Locale, key: MessageKey, ...args: (string | nu
   const messages: Messages | undefined = MESSAGES[locale];
   // `||` (not `??`) so an empty translation also falls back to English, as in 2.x.
   const template = messages?.[key] || en[key];
-  return args.reduce<string>((text, arg, index) => text.replaceAll(`{${index}}`, String(arg)), template);
+  return args.reduce<string>((text, arg, index) => text.replaceAll(`{${index}}`, () => String(arg)), template);
 }

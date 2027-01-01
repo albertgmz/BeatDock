@@ -109,7 +109,7 @@ export class VoiceStatus {
 
 // Outside the channel Discord asks for one more permission, so the status goes before the bot does. Every way out of
 // voice goes through disconnect(), and lavalink-client has no event before it.
-// shortcut: a song queued while this waits is lost with the player, make new requests wait for it if that is ever reported.
+// shortcut: a song the web API queues while this waits is lost with the player (slash commands wait), make it wait too if that is ever reported.
 function clearBeforeLeaving(player: Player, status: VoiceStatus): void {
   const disconnect = player.disconnect.bind(player);
   player.disconnect = async (force) => {

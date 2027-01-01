@@ -6,12 +6,13 @@ import { formatDuration } from "../discord/text.ts";
 import { moveTrack, removeTrack, seek } from "../player/actions.ts";
 import type { Command } from "./index.ts";
 import { type PlaybackContext, type PlaybackView, resultText } from "./playbackContext.ts";
+import { refuseWithoutVote, type VoteView } from "./voteSkip.ts";
 
 interface PositionView extends PlaybackView {
   options: { getInteger(name: string, required: true): number };
 }
 
-interface SeekView extends PlaybackView {
+interface SeekView extends VoteView {
   options: { getString(name: string, required: true): string };
 }
 
@@ -74,7 +75,8 @@ export const seekCommand = {
     .addStringOption((option) => option.setName("position").setDescription("Where to go, e.g. 1:30, 90 or 1m30s").setRequired(true).setMaxLength(20)),
   async execute(interaction: SeekView, ctx: PlaybackContext): Promise<void> {
     const player = await requirePlayer(interaction, ctx);
-    if (!player) return;
+    // A seek to the last second would end the song without a vote.
+    if (!player || (await refuseWithoutVote(interaction, player, ctx))) return;
     await replyEphemeral(interaction, await seekReply(player, ctx, interaction.options.getString("position", true)));
   },
 } satisfies Command;

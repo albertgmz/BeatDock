@@ -18,6 +18,10 @@ describe("translate", () => {
     expect(translate("en", "SEARCH_PAGINATION_FOOTER", 2, 5, 40)).toBe("Page 2/5 • 40 results");
   });
 
+  test("keeps a title with replacement patterns as it is", () => {
+    expect(translate("en", "SONG_ADDED", "Cash $& $1 $$")).toContain("Cash $& $1 $$");
+  });
+
   test("leaves placeholders without an argument untouched", () => {
     expect(translate("en", "SONG_ADDED")).toBe("Added **{0}** to the queue.");
   });

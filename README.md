@@ -140,6 +140,7 @@ All configuration is done through the `.env` file. Only `TOKEN` is required.
 | `EMPTY_CHANNEL_DESTROY_MS` | `60000` | Disconnect from empty channel (ms) |
 | `AUTOPLAY_TARGET_COUNT` | `25` | Tracks autoplay queues per refill |
 | `VOICE_CHANNEL_STATUS` | `false` | Show the current song as the [status of the voice channel](#voice-channel-status) |
+| `VOTE_SKIP` | `false` | With 3 or more listeners, [half of them must agree](#vote-to-skip) to skip or stop |
 | `SPONSORBLOCK_ENABLED` | `false` | Skip sponsors in YouTube videos with [SponsorBlock](#sponsorblock) |
 | `HIDE_PROJECT_LINKS` | `false` | Remove the GitHub buttons from `/about` and the welcome message |
 | `LAVALINK_HOST`, `LAVALINK_PORT` | - | Your Lavalink server (`lavalink`, `2333` with the compose stack). Unless host, port and password are all set, the bot uses public nodes |
@@ -156,7 +157,11 @@ An invalid value stops the bot at startup with a message naming the variable.
 
 ### Voice channel status
 
-With `VOICE_CHANNEL_STATUS=true` the voice channel shows `🎵 Title - Artist` under its name while a song plays. The bot needs the **Set Voice Channel Status** permission. The link of `/invite` asks for it since 3.1.1; in a server where the bot already was, give the permission to its role or open the link again. After someone moves or kicks the bot out of the channel, the old status can stay there unless the bot also has the **Manage Channels** permission.
+With `VOICE_CHANNEL_STATUS=true` the voice channel shows `🎵 Title - Artist` under its name while a song plays. The bot needs the **Set Voice Channel Status** permission. The link of `/invite` asks for it since 3.1.1; in a server where the bot already was, give the permission to its role or open the link again. After someone moves or kicks the bot out of the channel, the old status can stay there unless the bot also has the **Manage Channels** permission. If the bot stops suddenly, the status it left is cleared the next time it starts or joins that channel.
+
+### Vote to skip
+
+With `VOTE_SKIP=true` and 3 or more people listening, `/skip`, `/stop` and their buttons count as votes, and half of the listeners must agree. Administrators and whoever added the current song decide alone. Until then, other people cannot use `/back`, `/seek` or jump in the queue either. The web API, the control panel and the MCP server do not vote.
 
 ### SponsorBlock
 
@@ -176,6 +181,7 @@ The Lavalink of the compose stack already has the [plugin](https://github.com/to
 | `/pause` | Pause or resume |
 | `/skip` | Skip the current track |
 | `/back` | Previous track |
+| `/seek <position>` **(new)** | Go to a point of the song, such as `1:30`, `90` or `1m30s` |
 | `/stop` | Stop and disconnect (in 24/7 mode the bot stays) |
 
 ### Queue
@@ -183,6 +189,8 @@ The Lavalink of the compose stack already has the [plugin](https://github.com/to
 | Command | Description |
 |---------|-------------|
 | `/queue` | Show the queue |
+| `/remove <position>` **(new)** | Remove a song from the queue |
+| `/move <from> <to>` **(new)** | Move a song to another place in the queue |
 | `/shuffle` | Shuffle the queue |
 | `/loop` | Toggle loop mode |
 | `/autoplay` | Toggle autoplay |
@@ -202,6 +210,7 @@ The Lavalink of the compose stack already has the [plugin](https://github.com/to
 
 | Command | Description |
 |---------|-------------|
+| `/help` **(new)** | List of commands |
 | `/247 <enabled>` **(new)** | Keep the bot in voice around the clock (**administrators only**) |
 | `/status` **(new)** | Bot and Lavalink diagnostics (**open to every member**) |
 | `/invite` | Get the invite link |

@@ -5,6 +5,7 @@ import { handleQueueComponent } from "../interactions/queue.ts";
 import { type PlayerHarness, startPlayerHarness, VOICE, waitUntil } from "../testing/playerHarness.ts";
 import { ephemeralReply, playbackStub } from "../testing/playbackStubs.ts";
 import { playback } from "./playback.ts";
+import { seekCommand } from "./queueEdit.ts";
 import { resetVotesOnStart, votesNeeded } from "./voteSkip.ts";
 
 // The harness queues every song for this user.
@@ -229,6 +230,18 @@ describe("ways around the vote", () => {
     expect(h.player.queue.tracks).toHaveLength(2);
     await handleQueueComponent(interactionOf(memberOf(ANN, [ANN, BOB]), false, "queue:select"), h.ctx);
     await playing(h, "Song C");
+  });
+
+  test("/seek is refused where a skip needs votes, and free for whoever added the song", async () => {
+    const h = await start();
+    const seekAs = async (userId: string) => {
+      const view = interactionOf(memberOf(userId, [userId, BOB, CAT]), false, "");
+      const interaction = Object.assign(view, { options: { getString: () => "0:01" } });
+      await seekCommand.execute(interaction, h.ctx);
+      return interaction.calls;
+    };
+    expect(await seekAs(ANN)).toEqual([ephemeralReply(h.ctx.t("VOTE_REQUIRED"))]);
+    expect(await seekAs(REQUESTER)).not.toEqual([ephemeralReply(h.ctx.t("VOTE_REQUIRED"))]);
   });
 
   test("going back needs the right to skip alone, by command or button", async () => {
