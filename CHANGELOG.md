@@ -8,7 +8,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). This project us
 
 ### Added
 - `HIDE_PROJECT_LINKS=true` removes the GitHub buttons from `/about` and the welcome message
-- `/remove`, `/move` and `/seek`, a `/help` command, and buttons to go back or forward 10 seconds
+- `/remove`, `/move`, `/seek` and `/help` commands
 - `/play` suggests songs while you type, from your server's history and from a search
 - A song name with no results is also looked for on YouTube Music and SoundCloud
 - `VOTE_SKIP=true` asks for the votes of half the listeners to skip or stop when 3 or more are listening

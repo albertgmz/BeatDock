@@ -358,19 +358,6 @@ export async function seek(player: Player | undefined, ctx: ActionContext, posit
   return done(player, ctx, "SEEKED");
 }
 
-// The library's clock runs on between two reports of a paused player.
-const currentPosition = (player: Player): number => (player.paused ? player.lastPosition : player.position);
-
-// True when moving that far forward leaves the current song behind.
-export function endsSong(player: Player, stepMs: number): boolean {
-  const info = player.queue.current?.info;
-  return !!info && !info.isStream && info.isSeekable && currentPosition(player) + stepMs >= info.duration;
-}
-
-export function seekBy(player: Player, ctx: ActionContext, stepMs: number): Promise<ActionResult> {
-  return seek(player, ctx, Math.max(0, currentPosition(player) + stepMs));
-}
-
 // Positions count from 1, as /queue shows them. Single-song edits are allowed during autoplay.
 function positionRefusal(player: Player, positions: readonly number[]): Failure | undefined {
   const { length } = player.queue.tracks;

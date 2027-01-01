@@ -2,9 +2,9 @@
 import type { APIInteractionGuildMember, GuildMember } from "discord.js";
 import type { Player } from "lavalink-client";
 import { type PlaybackContext, type PlaybackView, type PlayerAction, resultText } from "../commands/playbackContext.ts";
-import { refuseWithoutVote, replyBack, replySkip, replyStop } from "../commands/voteSkip.ts";
+import { replyBack, replySkip, replyStop } from "../commands/voteSkip.ts";
 import { replyEphemeral, requirePlayer, requireSameVoice } from "../discord/guards.ts";
-import { clear, cycleLoop, endsSong, seekBy, shuffle, togglePause } from "../player/actions.ts";
+import { clear, cycleLoop, shuffle, togglePause } from "../player/actions.ts";
 import type { ComponentHandler } from "./index.ts";
 import { replyQueue } from "./queue.ts";
 
@@ -20,24 +20,10 @@ const answer =
   async (interaction, player, ctx) =>
     replyEphemeral(interaction, resultText(ctx.t, await action(player, ctx)));
 
-const SEEK_STEP_MS = 10_000;
-
-const rewind = answer((player, ctx) => seekBy(player, ctx, -SEEK_STEP_MS));
-
-// Past the end it is a skip, which also wakes a paused song.
-const seekForward = answer((player, ctx) => seekBy(player, ctx, SEEK_STEP_MS));
-const forward: Press = async (interaction, player, ctx) => {
-  if (endsSong(player, SEEK_STEP_MS)) return replySkip(interaction, player, ctx);
-  // Pressed again and again it would reach the end without a vote.
-  if (!(await refuseWithoutVote(interaction, player, ctx))) await seekForward(interaction, player, ctx);
-};
-
 const BUTTONS = new Map<string, Press>([
   ["back", replyBack],
   ["playpause", answer(togglePause)],
   ["skip", replySkip],
-  ["rewind", rewind],
-  ["forward", forward],
   ["stop", replyStop],
   ["shuffle", answer(shuffle)],
   ["clear", answer(clear)],

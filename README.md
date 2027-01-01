@@ -161,7 +161,7 @@ With `VOICE_CHANNEL_STATUS=true` the voice channel shows `🎵 Title - Artist` u
 
 ### Vote to skip
 
-With `VOTE_SKIP=true` and 3 or more people listening, `/skip`, `/stop` and their buttons count as votes, and half of the listeners must agree. Administrators and whoever added the current song decide alone. Until then, other people cannot use `/back`, `/seek`, the forward button or jump in the queue either. The web API, the control panel and the MCP server do not vote.
+With `VOTE_SKIP=true` and 3 or more people listening, `/skip`, `/stop` and their buttons count as votes, and half of the listeners must agree. Administrators and whoever added the current song decide alone. Until then, other people cannot use `/back`, `/seek` or jump in the queue either. The web API, the control panel and the MCP server do not vote.
 
 ### SponsorBlock
 

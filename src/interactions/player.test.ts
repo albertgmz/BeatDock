@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { MessageFlags } from "discord.js";
-import { type PlayerHarness, startPlayerHarness, waitUntil } from "../testing/playerHarness.ts";
+import { type PlayerHarness, startPlayerHarness } from "../testing/playerHarness.ts";
 import { contents, embedOf, playbackStub } from "../testing/playbackStubs.ts";
 import { handlePlayerButton, playerComponents } from "./player.ts";
 
@@ -95,52 +95,5 @@ describe("player buttons", () => {
     const h = await start(["Song A"]);
     expect(await press(h, "constructor")).toEqual([]);
     expect(await press(h, "")).toEqual([]);
-  });
-});
-
-describe("rewind and forward buttons", () => {
-  const position = (h: PlayerHarness) => h.fake.players.get(h.player.guildId)?.state.position;
-
-  test("move 10 seconds, and rewind stops at the start", async () => {
-    const h = await start(["Song A"]);
-    await h.player.pause();
-    await h.player.seek(15_000);
-    expect(contents(await press(h, "forward"))).toEqual([h.ctx.t("SEEKED")]);
-    expect(position(h)).toBe(25_000);
-    await press(h, "rewind");
-    await press(h, "rewind");
-    expect(position(h)).toBe(5_000);
-    await press(h, "rewind");
-    expect(position(h)).toBe(0);
-  });
-
-  // lavalink-client's clock keeps running while paused, once Lavalink has reported a position.
-  test("a paused song moves from where it was paused", async () => {
-    const h = await start(["Song A"]);
-    await h.player.pause();
-    h.player.lastPosition = 30_000;
-    h.player.lastPositionChange = Date.now() - 60_000;
-    await press(h, "forward");
-    expect(position(h)).toBe(40_000);
-  });
-
-  test("forward past the end skips, even while paused", async () => {
-    const h = await start(["Song A", "Song B"]);
-    await h.player.pause();
-    await h.player.seek(175_000);
-    expect(contents(await press(h, "forward"))).toEqual([h.ctx.t("SONG_SKIPPED")]);
-    await waitUntil(() => h.fake.players.get(h.player.guildId)?.track?.info.title === "Song B");
-  });
-
-  test("a live stream is refused", async () => {
-    const h = await start(["Song A", "Song B"]);
-    Object.assign(h.player.queue.current?.info ?? {}, { isStream: true, duration: 0 });
-    for (const action of ["rewind", "forward"]) expect(contents(await press(h, action))).toEqual([h.ctx.t("SEEK_UNAVAILABLE")]);
-    expect(h.player.queue.tracks).toHaveLength(1);
-  });
-
-  test("need the member in the player's voice channel", async () => {
-    const h = await start(["Song A"]);
-    for (const action of ["rewind", "forward"]) expect(contents(await press(h, action, null))).toEqual([h.ctx.t("NOT_IN_VOICE")]);
   });
 });

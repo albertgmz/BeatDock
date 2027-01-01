@@ -250,24 +250,4 @@ describe("ways around the vote", () => {
     expect(await pressButton(h, "back", [ANN, BOB, CAT])).toBe(h.ctx.t("VOTE_REQUIRED"));
     expect(await pressButton(h, "back", [ANN, BOB])).toBe(h.ctx.t("NO_PREVIOUS_SONG"));
   });
-
-  test("forward is refused where a skip needs votes: pressed often enough it would end the song", async () => {
-    const h = await start();
-    await h.player.pause();
-    await h.player.seek(100_000);
-    expect(await pressButton(h, "forward", [ANN, BOB, CAT])).toBe(h.ctx.t("VOTE_REQUIRED"));
-    expect(h.player.lastPosition).toBe(100_000);
-  });
-
-  test("forward moves the song for two people, and counts as a skip where it would end it", async () => {
-    const h = await start();
-    const people = [ANN, BOB, CAT];
-    await h.player.pause();
-    await h.player.seek(100_000);
-    expect(await pressButton(h, "forward", [ANN, BOB])).toBe(h.ctx.t("SEEKED"));
-    expect(h.player.lastPosition).toBe(110_000);
-    await h.player.seek(175_000);
-    expect(await pressButton(h, "forward", people)).toContain("wants to skip **Song A**: 1 of 2 votes");
-    expect(current(h)).toBe("Song A");
-  });
 });
