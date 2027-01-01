@@ -1,4 +1,7 @@
 import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
   ChannelType,
   EmbedBuilder,
   type Guild,
@@ -33,8 +36,11 @@ export const guildCreate = defineEvent({
       .setThumbnail(user.displayAvatarURL())
       .setFooter({ text: user.username })
       .setTimestamp();
+    const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder().setLabel("GitHub").setStyle(ButtonStyle.Link).setURL("https://github.com/albertgmz/BeatDock"),
+    );
     try {
-      await channel.send({ embeds: [embed] });
+      await channel.send({ embeds: [embed], components: ctx.config.hideProjectLinks ? [] : [row] });
     } catch (error) {
       logger.warn(`Could not send welcome message in ${guild.name}: ${error instanceof Error ? error.message : String(error)}`);
     }

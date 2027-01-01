@@ -137,7 +137,7 @@
     "ALWAYS_ON_ENABLED": "Modo 24/7 ativado: vou ficar neste canal de voz até que seja desativado.",
     "ALWAYS_ON_ENABLED_LATER": "Modo 24/7 ativado: será aplicado na próxima vez que eu entrar em um canal de voz.",
     "ALWAYS_ON_DISABLED": "Modo 24/7 desativado: vou sair do canal de voz de novo quando a fila acabar ou o canal esvaziar.",
-    "PANEL_TITLE": "Painel de controle do Music Bot",
+    "PANEL_TITLE": "Painel de controle do {0}",
     "PANEL_SKIP_TO_CONTENT": "Pular para o conteúdo principal",
     "PANEL_SIGN_IN_TITLE": "Entrar",
     "PANEL_SIGN_IN_DESC": "Conecte-se com seu token da API. Ele fica neste navegador e é enviado apenas no cabeçalho Authorization.",

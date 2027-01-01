@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { translator } from "../discord/text.ts";
-import { type AboutStats, buildAboutEmbed, formatUptime } from "./about.ts";
+import { recordingInteraction } from "../testing/lavalinkHarness.ts";
+import { aboutCommand, type AboutStats, buildAboutEmbed, formatUptime } from "./about.ts";
 
 const t = translator("en");
 
@@ -41,5 +42,30 @@ describe("buildAboutEmbed", () => {
   test("a ping of -1 means the first heartbeat has not been acknowledged yet", () => {
     const embed = buildAboutEmbed({ ...stats, pingMs: -1 }, t).toJSON();
     expect(embed.fields?.[1]?.value).toBe("**API:** `Pinging...`");
+  });
+});
+
+describe("aboutCommand", () => {
+  async function reply(hideProjectLinks: boolean): Promise<string> {
+    const user = { username: "Groovy Cat", displayAvatarURL: () => "https://cdn.discordapp.com/avatars/1/a.png" };
+    const interaction = Object.assign(recordingInteraction(), {
+      client: { user, uptime: 1000, ws: { ping: 5 }, guilds: { cache: { size: 1 } } },
+    });
+    const ctx = { t, state: { activeCount: 0 }, config: { hideProjectLinks } };
+    await aboutCommand.execute(interaction as never, ctx as never);
+    return JSON.stringify(interaction.responses[1]?.options);
+  }
+
+  test("links to the repository and its issues", async () => {
+    const sent = await reply(false);
+    expect(sent).toContain("About Groovy Cat");
+    expect(sent).toContain('"url":"https://github.com/albertgmz/BeatDock"');
+    expect(sent).toContain('"url":"https://github.com/albertgmz/BeatDock/issues"');
+  });
+
+  test("HIDE_PROJECT_LINKS removes the buttons", async () => {
+    const sent = await reply(true);
+    expect(sent).toContain("About Groovy Cat");
+    expect(sent).not.toContain("github.com");
   });
 });

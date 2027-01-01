@@ -39,6 +39,8 @@ export interface Config {
   logLevel: LogLevel;
   potRefresh?: PotRefreshConfig;
   publicNodeHostAllowlist: readonly string[];
+  // Removes the links to the BeatDock repository from /about and the welcome message.
+  hideProjectLinks: boolean;
   sponsorBlock: boolean;
   // Shows the current track as the voice channel's status.
   voiceChannelStatus: boolean;
@@ -184,6 +186,7 @@ export function loadConfig(env: Env): Config {
     logLevel: reader.choice("LOG_LEVEL", "info", { isValid: isLogLevel, hint: "one of debug, info, warn, error", normalize: toLower }),
     potRefresh: readPotRefresh(reader, lavalink),
     publicNodeHostAllowlist: reader.list("PUBLIC_NODE_HOST_ALLOWLIST", normalizeHost),
+    hideProjectLinks: reader.flag("HIDE_PROJECT_LINKS"),
     sponsorBlock: reader.flag("SPONSORBLOCK_ENABLED"),
     voiceChannelStatus: reader.flag("VOICE_CHANNEL_STATUS"),
   };

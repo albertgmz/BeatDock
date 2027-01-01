@@ -2,7 +2,7 @@
 import { logger } from "../logger.ts";
 import { handleMcp, type McpApi } from "../mcp/handler.ts";
 import { createAuth } from "./auth.ts";
-import type { ApiContext } from "./context.ts";
+import { type ApiContext, botName } from "./context.ts";
 import { API_PREFIX, openApiDocument } from "./openapi.ts";
 import { ApiError, type Route, ROUTES } from "./routes.ts";
 import { bodyProblem } from "./schema.ts";
@@ -31,7 +31,7 @@ const DOCUMENT: Route = {
   method: "GET",
   path: "/openapi.json",
   summary: "This document",
-  handle: () => openApiDocument(ALL_ROUTES),
+  handle: (ctx) => openApiDocument(ALL_ROUTES, botName(ctx)),
 };
 const ALL_ROUTES: readonly Route[] = [...ROUTES, DOCUMENT];
 
@@ -112,6 +112,9 @@ function authError(retryAfterSeconds: number | undefined): ApiError {
 
 function createMcpApi(ctx: ApiContext): McpApi {
   return {
+    get botName() {
+      return botName(ctx);
+    },
     call: (method, path, body = {}) =>
       callRoute(ctx, { method, path: `${API_PREFIX}${path}`, readBody: () => body }).catch((error: unknown) => {
         throw toApiError(error);
@@ -120,7 +123,7 @@ function createMcpApi(ctx: ApiContext): McpApi {
 }
 
 function createHandler(ctx: ApiContext, authenticate: ReturnType<typeof createAuth>): (request: Request, address: string) => Promise<Response> {
-  const panel = panelFiles(ctx.config.defaultLanguage);
+  const panel = panelFiles(ctx.config.defaultLanguage, () => botName(ctx));
   const mcpApi = createMcpApi(ctx);
 
   return async (request, address) => {

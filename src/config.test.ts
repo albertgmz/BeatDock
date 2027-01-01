@@ -30,6 +30,7 @@ describe("loadConfig defaults", () => {
       lavalink: { mode: "public" },
       logLevel: "info",
       publicNodeHostAllowlist: [],
+      hideProjectLinks: false,
       sponsorBlock: false,
       voiceChannelStatus: false,
     });
@@ -73,9 +74,11 @@ describe("loadConfig parsing", () => {
       PUBLIC_NODE_HOST_ALLOWLIST: " Lava.Example.com. ,*.Nodes.Example ,[::1],",
       SPONSORBLOCK_ENABLED: "true",
       VOICE_CHANNEL_STATUS: "true",
+      HIDE_PROJECT_LINKS: "true",
     });
     expect(config).toMatchObject({
       allowedRoles: ["123", "456"],
+      hideProjectLinks: true,
       autoplayDefault: true,
       autoplayTargetCount: 10,
       defaultLanguage: "pt-BR",

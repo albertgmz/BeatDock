@@ -23,6 +23,7 @@ interface Stub {
 function stubApi(respond: (call: ApiCall) => unknown = () => ({ ok: true })): Stub {
   const calls: ApiCall[] = [];
   const api: McpApi = {
+    botName: "Groovy Cat",
     call: (method, path, body) => {
       const call = { method, path, body };
       calls.push(call);
@@ -155,7 +156,7 @@ describe("MCP lifecycle", () => {
         result: {
           protocolVersion: version,
           capabilities: { tools: { listChanged: false } },
-          serverInfo: { name: "music-bot", version: pkg.version },
+          serverInfo: { name: "Groovy Cat", version: pkg.version },
         },
       });
     }
@@ -512,7 +513,7 @@ const META = {
   "io.modelcontextprotocol/clientCapabilities": {},
   "io.modelcontextprotocol/clientInfo": { name: "test", version: "1" },
 };
-const SERVER_META = { "io.modelcontextprotocol/serverInfo": { name: "music-bot", version: pkg.version } };
+const SERVER_META = { "io.modelcontextprotocol/serverInfo": { name: "Groovy Cat", version: pkg.version } };
 
 // A request of the current revision: no handshake, the version in the body and in the headers.
 function currentRpc(api: McpApi, method: string, params: Record<string, unknown> = {}, headers: Record<string, string> = {}) {

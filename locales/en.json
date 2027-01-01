@@ -137,7 +137,7 @@
     "ALWAYS_ON_ENABLED": "Enabled 24/7 mode: I will stay in this voice channel until it is turned off.",
     "ALWAYS_ON_ENABLED_LATER": "Enabled 24/7 mode: it applies the next time I join a voice channel.",
     "ALWAYS_ON_DISABLED": "Disabled 24/7 mode: I will leave voice again when the queue ends or the channel empties.",
-    "PANEL_TITLE": "Music Bot Control Panel",
+    "PANEL_TITLE": "{0} Control Panel",
     "PANEL_SKIP_TO_CONTENT": "Skip to main content",
     "PANEL_SIGN_IN_TITLE": "Sign in",
     "PANEL_SIGN_IN_DESC": "Connect with your API token. It stays in this browser and is sent only in the Authorization header.",

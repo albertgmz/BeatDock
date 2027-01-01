@@ -184,6 +184,7 @@ Each one is a line in `.env`. Recreate the containers after a change, as below.
 | `AUTOPLAY_DEFAULT=true` | Adds related songs when the queue ends. |
 | `DEFAULT_LANGUAGE=es` | Language of the bot: `en`, `es`, `tr`, `it` or `pt-BR`. |
 | `ALLOWED_ROLES=` and role IDs with commas | Only those roles and the administrators can use the bot. |
+| `HIDE_PROJECT_LINKS=true` | Removes the GitHub buttons from `/about` and the welcome message. |
 
 ## Common problems
 

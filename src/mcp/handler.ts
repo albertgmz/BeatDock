@@ -1,7 +1,9 @@
 // Stateless Streamable HTTP MCP endpoint: one JSON-RPC 2.0 message over the shared web API.
-import { bodyVersion, isRecord, MODERN_VERSION, modernProblem, modernResult, type RpcError, SERVER_INFO } from "./modern.ts";
+import { bodyVersion, isRecord, MODERN_VERSION, modernProblem, modernResult, type RpcError, serverInfo } from "./modern.ts";
 
 export type McpApi = {
+  // What the server calls itself.
+  readonly botName: string;
   call(method: "GET" | "POST", path: string, body?: Record<string, unknown>): Promise<unknown>;
 };
 
@@ -502,12 +504,12 @@ async function callTool(tool: ToolSpec, args: Record<string, unknown>, api: McpA
   }
 }
 
-function initializeResult(params: unknown): object {
+function initializeResult(params: unknown, botName: string): object {
   const requested = isRecord(params) ? params.protocolVersion : undefined;
   return {
     protocolVersion: HANDSHAKE_VERSIONS.includes(requested) ? requested : LATEST_HANDSHAKE_VERSION,
     capabilities: CAPABILITIES,
-    serverInfo: SERVER_INFO,
+    serverInfo: serverInfo(botName),
     instructions: INSTRUCTIONS,
   };
 }
@@ -527,18 +529,19 @@ async function callToolRequest(params: unknown, api: McpApi): Promise<Outcome> {
 }
 
 // The methods that only one of the two kinds of revision has.
-function lifecycleResult(method: string, params: unknown, modern: boolean): object | undefined {
+function lifecycleResult({ method, params }: ParsedMessage, botName: string, modern: boolean): object | undefined {
   if (modern) {
     return method === "server/discover" ? { supportedVersions: PROTOCOL_VERSIONS, capabilities: CAPABILITIES, instructions: INSTRUCTIONS } : undefined;
   }
-  if (method === "initialize") return initializeResult(params);
+  if (method === "initialize") return initializeResult(params, botName);
   return method === "ping" ? {} : undefined;
 }
 
-async function dispatch({ method, params }: ParsedMessage, api: McpApi, modern: boolean): Promise<Outcome> {
+async function dispatch(message: ParsedMessage, api: McpApi, modern: boolean): Promise<Outcome> {
+  const { method, params } = message;
   if (method === "tools/list") return { result: { tools: mcpTools() } };
   if (method === "tools/call") return callToolRequest(params, api);
-  const result = lifecycleResult(method, params, modern);
+  const result = lifecycleResult(message, api.botName, modern);
   return result ? { result } : { error: { code: METHOD_NOT_FOUND, message: `Method not found: ${method}` } };
 }
 
@@ -563,7 +566,7 @@ async function answer(message: ParsedMessage, headers: Headers, api: McpApi): Pr
   const modern = isModern(message, headers);
   const outcome = await dispatch(message, api, modern);
   if ("error" in outcome) return errorResponse(id, outcome.error, modern && outcome.error.code === METHOD_NOT_FOUND ? 404 : 200);
-  return Response.json({ jsonrpc: "2.0", id, result: modern ? modernResult(method, outcome.result) : outcome.result });
+  return Response.json({ jsonrpc: "2.0", id, result: modern ? modernResult(method, outcome.result, api.botName) : outcome.result });
 }
 
 export async function handleMcp(request: Request, api: McpApi): Promise<Response> {

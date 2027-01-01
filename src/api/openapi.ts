@@ -24,14 +24,14 @@ function operation({ path, summary, body }: Pick<Route, "path" | "summary" | "bo
   };
 }
 
-export function openApiDocument(routes: readonly Pick<Route, "method" | "path" | "summary" | "body">[]): object {
+export function openApiDocument(routes: readonly Pick<Route, "method" | "path" | "summary" | "body">[], name: string): object {
   const paths: Record<string, Record<string, object>> = {};
   for (const route of routes) {
     (paths[`${API_PREFIX}${route.path}`] ??= {})[route.method.toLowerCase()] = operation(route);
   }
   return {
     openapi: "3.1.0",
-    info: { title: "Music Bot API", version: pkg.version },
+    info: { title: `${name} API`, version: pkg.version },
     // Paths are absolute, so the document works on whatever address served it.
     servers: [{ url: "/" }],
     components: { securitySchemes: { bearer: { type: "http", scheme: "bearer" } } },

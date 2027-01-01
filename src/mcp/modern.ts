@@ -2,7 +2,7 @@
 import pkg from "../../package.json";
 
 export const MODERN_VERSION = "2026-07-28";
-export const SERVER_INFO = { name: "music-bot", version: pkg.version };
+export const serverInfo = (name: string): object => ({ name, version: pkg.version });
 
 const VERSION_KEY = "io.modelcontextprotocol/protocolVersion";
 const CAPABILITIES_KEY = "io.modelcontextprotocol/clientCapabilities";
@@ -49,11 +49,11 @@ export function modernProblem({ method, params }: RpcRequest, headers: Headers):
   return wrong && { code: -32020, message: `Header mismatch: ${wrong[0]} is missing or differs from the body` };
 }
 
-export function modernResult(method: string, result: object): object {
+export function modernResult(method: string, result: object, botName: string): object {
   return {
     resultType: "complete",
     ...result,
     ...(method === "tools/call" ? undefined : CACHE),
-    _meta: { "io.modelcontextprotocol/serverInfo": SERVER_INFO },
+    _meta: { "io.modelcontextprotocol/serverInfo": serverInfo(botName) },
   };
 }

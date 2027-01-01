@@ -1,8 +1,10 @@
 import { platform } from "node:os";
-import { EmbedBuilder, InteractionContextType, MessageFlags, SlashCommandBuilder } from "discord.js";
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, InteractionContextType, MessageFlags, SlashCommandBuilder } from "discord.js";
 import pkg from "../../package.json";
 import type { Translate } from "../discord/text.ts";
 import type { Command } from "./index.ts";
+
+const REPO_URL = "https://github.com/albertgmz/BeatDock";
 
 export function formatUptime(ms: number): string {
   const totalSeconds = Math.floor(ms / 1000);
@@ -52,6 +54,10 @@ export function buildAboutEmbed(stats: AboutStats, t: Translate): EmbedBuilder {
     .setTimestamp();
 }
 
+function linkButton(label: string, url: string, emoji: string): ButtonBuilder {
+  return new ButtonBuilder().setLabel(label).setStyle(ButtonStyle.Link).setURL(url).setEmoji(emoji);
+}
+
 export const aboutCommand: Command = {
   data: new SlashCommandBuilder()
     .setName("about")
@@ -71,6 +77,10 @@ export const aboutCommand: Command = {
       platform: platform(),
       avatarUrl: client.user.displayAvatarURL(),
     };
-    await interaction.editReply({ embeds: [buildAboutEmbed(stats, ctx.t)] });
+    const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+      linkButton("GitHub Repository", REPO_URL, "⭐"),
+      linkButton("Report an Issue", `${REPO_URL}/issues`, "🐛"),
+    );
+    await interaction.editReply({ embeds: [buildAboutEmbed(stats, ctx.t)], components: ctx.config.hideProjectLinks ? [] : [row] });
   },
 };

@@ -141,6 +141,7 @@ All configuration is done through the `.env` file. Only `TOKEN` is required.
 | `AUTOPLAY_TARGET_COUNT` | `25` | Tracks autoplay queues per refill |
 | `VOICE_CHANNEL_STATUS` | `false` | Show the current song as the [status of the voice channel](#voice-channel-status) |
 | `SPONSORBLOCK_ENABLED` | `false` | Skip sponsors in YouTube videos with [SponsorBlock](#sponsorblock) |
+| `HIDE_PROJECT_LINKS` | `false` | Remove the GitHub buttons from `/about` and the welcome message |
 | `LAVALINK_HOST`, `LAVALINK_PORT` | - | Your Lavalink server (`lavalink`, `2333` with the compose stack). Unless host, port and password are all set, the bot uses public nodes |
 | `POT_REFRESH_INTERVAL` | `1800` | Seconds between YouTube poToken refreshes (at least 60) |
 | `BGUTIL_URL` | `http://bgutil-provider:4416` | poToken provider |

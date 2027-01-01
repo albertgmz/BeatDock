@@ -137,7 +137,7 @@
     "ALWAYS_ON_ENABLED": "7/24 modu açıldı: kapatılana kadar bu ses kanalında kalacağım.",
     "ALWAYS_ON_ENABLED_LATER": "7/24 modu açıldı: bir sonraki ses kanalına katılışımda geçerli olacak.",
     "ALWAYS_ON_DISABLED": "7/24 modu kapatıldı: sıra bittiğinde veya kanal boşaldığında ses kanalından yine ayrılacağım.",
-    "PANEL_TITLE": "Music Bot Kontrol Paneli",
+    "PANEL_TITLE": "{0} Kontrol Paneli",
     "PANEL_SKIP_TO_CONTENT": "Ana içeriğe geç",
     "PANEL_SIGN_IN_TITLE": "Giriş yap",
     "PANEL_SIGN_IN_DESC": "API tokeninizle bağlanın. Bu tarayıcıda kalır ve yalnızca Authorization başlığında gönderilir.",

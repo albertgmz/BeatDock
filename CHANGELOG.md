@@ -6,6 +6,13 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). This project us
 
 ## [Unreleased]
 
+### Added
+- `HIDE_PROJECT_LINKS=true` removes the GitHub buttons from `/about` and the welcome message
+
+### Changed
+- Messages, the control panel, the web API and the MCP server show your bot's own name instead of
+  BeatDock. Suggested by [ar2hh](https://github.com/ar2hh) (#191)
+
 ## [3.1.2] - 2026-12-26
 
 ### Fixed

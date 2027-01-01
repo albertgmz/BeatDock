@@ -101,7 +101,7 @@ function fakeContext(started: PlayerHarness): ApiContext {
     client: {
       guilds: { cache: new Map(guilds.map((guild) => [guild.id, guild])) },
       channels: { fetch: (id) => Promise.resolve({ id, isSendable: () => true } as unknown as Channel) },
-      user: { id: "123456789012345678" } as unknown as ClientUser,
+      user: { id: "123456789012345678", username: "Groovy Cat" } as unknown as ClientUser,
       uptime: 5000,
       ws: { ping: 20 },
     },
@@ -188,6 +188,23 @@ describe("panel", () => {
   });
 });
 
+describe("the bot's name", () => {
+  test("follows a rename without a restart, and is BeatDock before Discord sends the user", async () => {
+    const { ctx, send, rpc } = await setup();
+    const names = async () => ({
+      page: /<title>(.*)<\/title>/.exec(await (await send("/", { token: null })).text())?.[1],
+      openApi: ((await (await send("/api/v1/openapi.json")).json()) as { info: { title: string } }).info.title,
+      mcp: ((await rpc("initialize", {})).result as unknown as { serverInfo: { name: string } }).serverInfo.name,
+    });
+
+    expect(await names()).toEqual({ page: "Groovy Cat", openApi: "Groovy Cat API", mcp: "Groovy Cat" });
+    ctx.client.user = { username: "Night Owl" } as unknown as ClientUser;
+    expect(await names()).toEqual({ page: "Night Owl", openApi: "Night Owl API", mcp: "Night Owl" });
+    ctx.client.user = null;
+    expect(await names()).toEqual({ page: "BeatDock", openApi: "BeatDock API", mcp: "BeatDock" });
+  });
+});
+
 describe("paths and the login lockout", () => {
   test("unknown paths and other methods answer 404 and never lock the address out", async () => {
     const { send } = await setup();
@@ -256,7 +273,7 @@ describe("MCP protocol", () => {
     expect(result).toMatchObject({
       protocolVersion: "2025-03-26",
       capabilities: { tools: {} },
-      serverInfo: { name: "music-bot", version: pkg.version },
+      serverInfo: { name: "Groovy Cat", version: pkg.version },
     });
     expect((await rpc("initialize", { protocolVersion: "1999-01-01" })).result.protocolVersion).toBe("2025-11-25");
   });
