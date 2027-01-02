@@ -4,7 +4,13 @@ All notable changes to BeatDock are documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/). This project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [3.2.1] - 2027-01-01
+
+### Added
+- When playback fails (the last song, or three in a row) and the deployed `application.yml` is from another version, the bot says so in the channel. An old `application.yml` is a common reason for no sound after an update
+
+### Fixed
+- With `VOTE_SKIP=true`, a stop pressed together with the last vote to skip no longer stops the music without its own votes
 
 ## [3.2.0] - 2027-01-01
 

@@ -14,6 +14,7 @@ import { registerEvents } from "./events/index.ts";
 import { isAlone } from "./events/voiceStateUpdate.ts";
 import { openHistoryStore, playedEntry } from "./history/store.ts";
 import { createLavalink } from "./lavalink/manager.ts";
+import { isConfigOutdated } from "./lavalink/pluginCheck.ts";
 import { startPotRefresher } from "./lavalink/potRefresher.ts";
 import { logger } from "./logger.ts";
 import { autoplayFunction, registerPlayerEvents } from "./player/events.ts";
@@ -76,6 +77,7 @@ function wirePlayback(ctx: BotContext, db: Database): void {
     cleanupGuild: (guildId) => void playerMessages.delete(guildId),
     recordPlayed: (guildId, track) => ctx.history.record(playedEntry(guildId, track)),
     isAlwaysOn: (guildId) => ctx.settings.get(guildId).alwaysOn,
+    isConfigOutdated: (player) => isConfigOutdated(ctx.config.lavalink.mode, player.node.info),
     idleDestroyMs: ctx.config.queueEmptyDestroyMs,
   });
   const voiceStatus = new VoiceStatus(client.rest, openVoiceStatuses(db));

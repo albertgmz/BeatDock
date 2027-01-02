@@ -112,11 +112,16 @@ async function skipDone(player: Player): Promise<void> {
   if (other?.ballot === "skip") await other.work.catch(() => {});
 }
 
-// Another vote may have started it already: then its result is enough, except a skip's for a stop.
-async function runOrJoin(player: Player, ctx: PlaybackContext, ballot: Ballot): Promise<ActionResult> {
+// What another vote already started, if its result is enough here: a skip's is not, for a stop.
+function shared(player: Player, ballot: Ballot): Promise<ActionResult> | undefined {
   const other = running.get(player);
-  if (!other) return runOnce(player, ctx, ballot);
-  if (ballot === "skip" || other.ballot === "stop") return other.work;
+  return ballot === "stop" && other?.ballot === "skip" ? undefined : other?.work;
+}
+
+async function runOrJoin(player: Player, ctx: PlaybackContext, ballot: Ballot): Promise<ActionResult> {
+  const work = shared(player, ballot);
+  if (work) return work;
+  if (!running.has(player)) return runOnce(player, ctx, ballot);
   await skipDone(player);
   return runOrJoin(player, ctx, ballot);
 }
@@ -124,7 +129,7 @@ async function runOrJoin(player: Player, ctx: PlaybackContext, ballot: Ballot): 
 // Counts the press; returns the result once it is enough, or undefined after answering the vote.
 async function tally(interaction: VoteView, player: Player, ctx: PlaybackContext, ballot: Ballot): Promise<ActionResult | undefined> {
   if (ballot === "stop") await skipDone(player);
-  if (!running.has(player)) {
+  if (!shared(player, ballot)) {
     // Without a next song, skip() refuses by itself.
     const hasNext = player.queue.tracks.length > 0 || ctx.state.isAutoplay(player.guildId);
     const voter = ballot === "stop" || hasNext ? voterOf(interaction, player) : undefined;

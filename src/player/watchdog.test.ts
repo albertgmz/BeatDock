@@ -353,6 +353,7 @@ function recordPlays(target: PlayerHarness): string[] {
     cleanupGuild: () => undefined,
     recordPlayed: (guildId: string, track: Track) => played.push(`${guildId}:${track.info.title}`),
     isAlwaysOn: () => false,
+    isConfigOutdated: () => false,
     idleDestroyMs: 30_000,
   });
   return played;

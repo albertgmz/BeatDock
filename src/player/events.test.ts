@@ -77,10 +77,12 @@ async function playFirstSong(lavalink: LavalinkManager): Promise<Player> {
 // A real lavalink-client manager on the fake node, wired like the bot; the first title is playing.
 interface StartOptions {
   autoplayDefault?: boolean;
+  configOutdated?: boolean;
   recordPlayed?: (guildId: string, track: Track) => void;
 }
 
-async function startPlayer(titles: string[], { autoplayDefault = false, recordPlayed }: StartOptions = {}): Promise<Harness> {
+async function startPlayer(titles: string[], options: StartOptions = {}): Promise<Harness> {
+  const { autoplayDefault = false, configOutdated = false, recordPlayed } = options;
   const server = await startFakeLavalink({ tracks: [...titles.map((title) => fakeTrack(title)), MIX_PICK] });
   fake = server;
   const state = new PlayerState(autoplayDefault);
@@ -115,6 +117,7 @@ async function startPlayer(titles: string[], { autoplayDefault = false, recordPl
     cleanupGuild: (guildId) => cleaned.push(guildId),
     recordPlayed: recordPlayed ?? ((guildId, track) => played.push(`${guildId}:${track.info.title}`)),
     isAlwaysOn: (guildId) => alwaysOn.has(guildId),
+    isConfigOutdated: () => configOutdated,
     idleDestroyMs: IDLE_DESTROY_MS,
   });
   const connected = new Promise<LavalinkNode>((resolve) => lavalink.nodeManager.once("connect", resolve));
@@ -605,6 +608,35 @@ describe("playback failures", () => {
     expect(h.failures.hasNotified(GUILD)).toBe(true);
     await h.player.destroy();
     expect(h.failures.hasNotified(GUILD)).toBe(false);
+  });
+});
+
+describe("playback failures with an application.yml from another version", () => {
+  test("a last track that failed also says the config is outdated", async () => {
+    const h = await startPlayer(["Song A"], { configOutdated: true });
+    const ended = nextEvent(h, "queueEnd");
+    endTrack(h, "loadFailed");
+    await ended;
+    expect(h.notices).toEqual([
+      { guildId: GUILD, key: "TRACK_UNPLAYABLE", args: ["Song A"] },
+      { guildId: GUILD, key: "LAVALINK_CONFIG_OUTDATED" },
+    ]);
+  });
+
+  test("three failures in a row also say it, once", async () => {
+    const h = await startPlayer(["Song A", "Song B"], { configOutdated: true });
+    const ended = nextEvent(h, "queueEnd");
+    await failures(h, 3);
+    await ended;
+    expect(h.notices).toEqual([{ guildId: GUILD, key: "PLAYBACK_UNAVAILABLE" }, { guildId: GUILD, key: "LAVALINK_CONFIG_OUTDATED" }]);
+  });
+
+  test("a queue that ends normally does not mention it", async () => {
+    const h = await startPlayer(["Song A"], { configOutdated: true });
+    const ended = nextEvent(h, "queueEnd");
+    endTrack(h, "finished");
+    await ended;
+    expect(h.notices).toEqual([{ guildId: GUILD, key: "QUEUE_ENDED" }]);
   });
 });
 
